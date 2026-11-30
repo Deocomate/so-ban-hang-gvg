@@ -6,7 +6,7 @@ import { useFunds, groupNames } from '../lib/lookups.js';
 import { exportXlsx, loadSheets, readPriceBookFile } from '../lib/excel.js';
 import { Btn, Icon, Pill, Field, Input, TextArea, Select, DateInput, NumInput, Check, Search, ErrorBox, Note, Table, Modal, ConfirmBtn, ListPage, FilterBox, RadioList, Section, Loading } from '../components/ui.jsx';
 import { useTimeFilter, TimeFilter } from '../components/DocFilters.jsx';
-import { OrderDetail } from './Sales.jsx';
+import { SalesReturnDetail } from './SalesReturn.jsx';
 import { DriverSelect } from '../components/DriverSelect.jsx';
 
 // ===================== BẢNG GIÁ =====================
@@ -295,7 +295,7 @@ export function SalesReturnsPage() {
       filters={<TimeFilter filter={time} />}
       search={<Search value={search} onChange={setSearch} placeholder="Tìm mã phiếu trả, mã đơn, khách…" />}>
       <ErrorBox error={q.error} />
-      <Table rows={q.data ? rows : null} expand={(r, close) => <OrderDetail id={r.order_id} onClose={close} />}
+      <Table rows={q.data ? rows : null} expand={(r, close) => <SalesReturnDetail id={r.id} onClose={close} />}
         empty={time.from ? 'Không có phiếu trả hàng nào trong khoảng thời gian này. Chọn "Toàn thời gian" để xem các tháng khác.' : 'Chưa có phiếu trả hàng'}
         foot={rows.length ? { c: `${rows.length} phiếu`, v: money(rows.reduce((t, r) => t + (r.revenue || 0), 0)) } : null} columns={[
         { key: 'c', label: 'Phiếu trả', render: (r) => <><b>{r.code}</b><div className="cell-sub">{dmy(r.return_date)}</div></> },

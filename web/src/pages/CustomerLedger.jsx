@@ -8,6 +8,7 @@ import { CustomerFiles } from './CustomerFiles.jsx';
 import { CustomerDocsWorkspace } from './OrderDocs.jsx';
 import { PaymentDetail } from './Cash.jsx';
 import { SaleDetail } from './OrderInvoice.jsx';
+import { SalesReturnDetail } from './SalesReturn.jsx';
 import { Btn, Pill, StatusPill, DELIVERY, Field, Input, Select, DateInput, NumInput, Check, Tabs, Loading, ErrorBox, Note, Table, Modal } from '../components/ui.jsx';
 
 const METHODS = ['Chuyển khoản', 'Tiền mặt', 'Quẹt thẻ', 'Bù trừ'];
@@ -200,7 +201,7 @@ function OrdersTab({ id, L, c }) {
         <span className="grow" />
       </div>
       <ErrorBox error={iq.error || rq.error} />
-      <Table rows={rows} rowKey="key" expand={(o, close) => <SaleDetail orderId={o.order_id} deliveryId={o.delivery_id} onClose={close} />}
+      <Table rows={rows} rowKey="key" expand={(o, close) => (o.type === 'tra' ? <SalesReturnDetail id={o.key} onClose={close} /> : <SaleDetail orderId={o.order_id} deliveryId={o.delivery_id} onClose={close} />)}
         rowClass={(o) => (o.overdue_days > 0 ? 'row-late' : '')}
         empty={only ? 'Không có đơn nào còn nợ' : 'Khách chưa mua hàng'}
         foot={rows?.length ? { c: `${rows.length} chứng từ`, t: money(tot('net_total')), p: money(tot('paid_net')), d: money(tot('receivable')) } : null}

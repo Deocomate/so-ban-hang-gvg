@@ -585,7 +585,7 @@ export function OrderDetail({ id, onClose }) {
               </div>
             </div>
           )}
-          {(rets.data || []).length > 0 && <Table dense rows={rets.data} columns={[
+          {(rets.data || []).length > 0 && <Table dense rows={rets.data} onRow={(r) => open('sale-return', { id: r.id })} columns={[
             { key: 'c', label: 'Phiếu trả', render: (r) => <><b>{r.code}</b><div className="cell-sub">{dmy(r.return_date)} · {r.reason}</div></> },
             { key: 'l', label: 'Hàng', render: (r) => (r.lines || []).map((x) => `${x.sku} × ${fq(x.qty)}${x.restock ? '' : ' (lỗi, không nhập kho)'}`).join('; ') },
             { key: 'v', label: 'Giảm doanh thu', align: 'right', render: (r) => money(r.revenue) },

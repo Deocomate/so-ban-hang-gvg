@@ -21,6 +21,8 @@ import { BankTxnDialog, BankSimDialog } from './BankTxns.jsx';
 import { QrBox } from './SettingsExtra.jsx';
 import { DocDialog } from './Documents.jsx';
 import { OrderPos } from './OrderPos.jsx';
+import { SalesReturnDetail, SalesReturnSlip } from './SalesReturn.jsx';
+import { SaleDetail } from './OrderInvoice.jsx';
 import { OrderProcess } from './OrderProcess.jsx';
 import { InvoiceToOrderDialog } from './InvoiceToOrder.jsx';
 import { DriverForm, TripForm, PayDriverDialog, PriceBookForm, PriceBookImport } from './Catalog.jsx';
@@ -36,7 +38,7 @@ import { orderTransferContent } from '../lib/vietqr.js';
 
 const MAP = {
   'order-form': OrderPos, 'order-process': OrderProcess, 'invoice-to-order': InvoiceToOrderDialog, order: OrderDetail, deliver: DeliverDialog, return: ReturnDialog,
-  'po-form': PurchasePos, po: PoDetail, receive: ReceiveDialog, 'po-return': ReturnPos, sret: SupplierReturnDetail, 'po-print': PurchaseSlip,
+  'po-form': PurchasePos, po: PoDetail, receive: ReceiveDialog, 'po-return': ReturnPos, sret: SupplierReturnDetail, 'po-print': PurchaseSlip, 'sale-return': SalesReturnDetail, 'sale-return-print': SalesReturnSlip, 'sale-invoice': SaleDetail,
   payment: PaymentForm, 'pay-detail': PaymentDetail, expense: ExpenseForm, recurring: RecurringForm, receipt: ReceiptForm,
   product: ProductForm, 'product-detail': ProductDetail, 'price-book': PriceBookForm, 'price-book-import': PriceBookImport, stockcard: StockCard, adjust: AdjustForm, production: ProductionForm, 'customer-group': CustomerGroupForm,
   employee: EmployeeForm, schedule: ScheduleForm, 'paysheet-new': PaysheetNewForm, paysheet: PaysheetDetail, commission: CommissionForm, shift: ShiftForm,
