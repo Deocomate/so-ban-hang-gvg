@@ -4,6 +4,8 @@
 // Kiểm: hóa đơn chuyến / bán ngay (giá trị, đã thanh toán, còn phải thanh toán = công nợ khách), đơn đặt hàng,
 // đối chiếu công nợ theo đơn và gộp theo khách, phiếu yêu cầu xuất hóa đơn VAT. Không ghi gì vào bản chụp gốc.
 import fs from 'node:fs';
+// Dòng còn phải thanh toán của bảng theo tiến độ: = (1) − (2) [− (3) | − (3a) − (3b)] hoặc khách đã thanh toán dư
+const PROGRESS_DUE = /(CÒN PHẢI THANH TOÁN = \(1\) − \(2\)(?: − \(3[ab]?\))*|KHÁCH ĐÃ THANH TOÁN DƯ) ([\d,.]+)/;
 const R = new URL('../', import.meta.url).href;
 const { openDb } = await import(R + 'server/src/db/index.js');
 const { makeApi } = await import(R + 'server/test/harness.js');
@@ -80,7 +82,7 @@ for (const b of db.prepare(`select b.id, b.short_name, b.name, b.settings, (sele
           // Biên bản theo tiến độ giao hàng (chọn ở hộp in hoặc trên đơn): còn phải thanh toán khớp cách tính của máy chủ
           const pinfo = { ...r.info, pay_term: 'don_lon' };
           const ph = tokenValues('doi_chieu_tt', r.data, ds, pinfo).v.Bang_Doi_Chieu_Cong_No.h.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
-          const pm = ph.match(/(CÒN PHẢI THANH TOÁN = \(1\) − \(2\)(?: − \(3\))?|KHÁCH ĐÃ THANH TOÁN DƯ) ([\d,.]+)/);
+          const pm = ph.match(PROGRESS_DUE);
           const at = progressAt(o.id, String(pinfo.date_doi_chieu_tt).slice(0, 10));
           if (!pm) report('Rà không đọc được số trên đối chiếu theo tiến độ', tag(o.code));
           else {
@@ -105,6 +107,19 @@ for (const b of db.prepare(`select b.id, b.short_name, b.name, b.settings, (sele
       const data = await loadDocData(q, rpc, { kind: 'invoices', id: cid, keys });
       const info = { ...defaults('doi_chieu_tt', data, ds), ...(data.info || {}) };
       const html = tokenValues('doi_chieu_tt', data, ds, info).v.Bang_Doi_Chieu_Cong_No.h;
+      // Hóa đơn của đơn thanh toán theo tiến độ: bảng theo tiến độ (tiền cọc chỉ trừ qua cấn trừ) — còn phải thanh toán khớp máy chủ
+      if (data.payBase && (info.pay_term || data.payBase.term) === 'don_lon') {
+        const ph = html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' '); const pm = ph.match(PROGRESS_DUE);
+        const oid = [...new Set(ci.map((x) => x.order_id))];
+        if (!pm) { report('Rà không đọc được số trên đối chiếu gộp theo tiến độ', tag(cid.slice(0, 8))); continue; }
+        seen.custProgress = (seen.custProgress || 0) + 1;
+        const gotP = (pm[1].startsWith('KHÁCH') ? -1 : 1) * num(pm[2]);
+        if (oid.length === 1 && !co.length) {
+          const at = progressAt(oid[0], String(info.date_doi_chieu_tt || '').slice(0, 10) || undefined);
+          if (Math.abs(gotP - at.remaining) >= 1) report('Đối chiếu gộp theo tiến độ: còn phải thanh toán khác máy chủ', tag(`${cid.slice(0, 8)} in ${gotP} máy chủ ${at.remaining}`));
+        }
+        continue;
+      }
       const grab = (re) => { const m = html.match(re); return m ? num(m[1]) : NaN; };
       const t1 = grab(/TỔNG THANH TOÁN \(1\)<\/strong><\/p><\/td><td><p style="text-align:right"><strong>([\d,.-]+)/);
       const p2 = grab(/ĐÃ THANH TOÁN \(2\)<\/strong><\/p><\/td><td><p style="text-align:right"><strong>([\d,.-]+)/);
