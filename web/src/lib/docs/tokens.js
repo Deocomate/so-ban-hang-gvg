@@ -3,8 +3,8 @@
 // Giá trị là chuỗi (in nguyên văn) hoặc { h: '<html>' } (đoạn HTML dựng sẵn: logo, bảng đối chiếu…);
 // { h, block: true } là khối lớn (bảng) — đặt riêng một dòng trong mẫu thì thay luôn cả dòng đó.
 import { specText, addDays } from '../format.js';
-import { invoiceMoney, progressStatement } from '../pay-term.js';
-import { fmtNum, phoneFmt, dateLine, moneyWords, profileFor, goodsLines, packLabel, totalKg, fmtKg, weightPerUnit, DEFAULT_TEXTS, runsOf, PER_DELIVERY, RECONCILE, qtyFigures, invoiceReturned, invoiceVat, pendingOffset, offsetDate } from './model.js';
+import { invoiceMoney } from '../pay-term.js';
+import { fmtNum, phoneFmt, dateLine, moneyWords, profileFor, goodsLines, packLabel, totalKg, fmtKg, weightPerUnit, DEFAULT_TEXTS, runsOf, PER_DELIVERY, RECONCILE, qtyFigures, invoiceReturned, invoiceVat, progressRound } from './model.js';
 
 const T = (k, label, desc) => ({ k, label, desc: desc || label });
 
@@ -262,7 +262,7 @@ export function tokenValues(type, data, ds, info, sep = ',') {
   const paid = money ? money.total : Number(o.paid_net || 0);
   const old = isInv ? Number(info.old_debt || 0) : 0;
   const total = goods - disc + old + ship + vat - ret; const due = total - paid;
-  const pays = (money?.payments || []).map((p, i, ls) => ({ Nhan_Dot_Thanh_Toan: `${p.amount < 0 ? 'Hoàn tiền' : ls.length > 1 ? `Thanh toán đợt ${i + 1}` : 'Thanh toán'} (${dmy(p.date)})`,
+  const pays = (money?.payments || []).map((p, i, ls) => ({ Nhan_Dot_Thanh_Toan: `${p.amount < 0 ? 'Hoàn tiền' : `Thanh toán đợt ${i + 1}`} (${dmy(p.date)})`,
     Ngay_Dot_Thanh_Toan: dmy(p.date), Tien_Dot_Thanh_Toan: N(p.amount) }));
   Object.assign(v, {
     Tong_Tien_Hang: N(goods), Tong_Tien_Hang_Bang_Chu: moneyWords(goods), Chiet_Khau: disc > 0 ? N(-disc) : '', No_Cu: N(old),
@@ -412,11 +412,7 @@ function payTable(data, N, info = {}) {
 // không bao giờ in ra đây.
 function progressTable(data, N, info = {}) {
   const base = data.payBase;
-  const ratio = Number(info.pay_ratio) > 0 && Number(info.pay_ratio) <= 100 ? Number(info.pay_ratio) : base.ratio;
-  const cutoff = String(info.date_doi_chieu_tt || '').slice(0, 10) || '9999-12-31';
-  const pending = pendingOffset(info);
-  const adjustments = pending ? [...base.adjustments, { id: 'pending', kind: 'can_tru_coc', adj_date: offsetDate(info), amount: pending, note: 'đợt này' }] : base.adjustments;
-  const st = progressStatement({ ratio, invoices: base.invoices, pays: base.pays, adjustments, cutoff });
+  const { st, ratio, cutoff, cur, prev } = progressRound(data, info);
   const W = 8;
   const span = (text, o = {}) => [{ text, colSpan: W, b: true, ...o }, ...Array(W - 1).fill(null)];
   const sumRow = (label, val, o = {}) => [{ text: '', colSpan: 3 }, null, null, { text: label, colSpan: 4, b: true, ...o }, null, null, null, { text: N(val), align: 'right', b: true }];
@@ -443,8 +439,6 @@ function progressTable(data, N, info = {}) {
   for (const p of st.payments) body.push(payRow(dmy(p.date), [p.amount < 0 ? `Hoàn tiền ${p.code}` : p.code, p.ref_no && `mã giao dịch ${p.ref_no}`].filter(Boolean).join(' · '), p.amount));
   if (!st.payments.length) body.push(payRow('', 'Chưa có khoản khách thanh toán đến ngày chốt', 0));
   // Tiền cọc: tổng cọc đã nhận, cấn trừ các đợt trước (nếu có), cấn trừ đợt này (ngày chốt), cọc còn lại
-  const thisDay = offsetDate(info);
-  const cur = st.offsets.filter((x) => x.date >= thisDay).reduce((s, x) => s + x.amount, 0); const prev = st.offset - cur;
   const showDep = st.deposit > 0 || st.offset > 0;
   if (showDep) {
     body.push(sumRow('TỔNG TIỀN CỌC', st.deposit));

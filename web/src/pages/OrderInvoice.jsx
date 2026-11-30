@@ -67,7 +67,7 @@ export function OrderInvoiceDetail({ id, onClose }) {
           {back > 0 && <><span>Khách trả lại hàng</span><span className="r">{money(back)}</span></>}
           <span>Tổng giá trị hóa đơn</span><span className="r strong">{money(inv.total)}</span>
           {m.deposit !== 0 && <><span>Tiền cọc đã nhận</span><span className="r">{money(m.deposit)}</span></>}
-          {m.payments.map((p, i) => <React.Fragment key={p.payment_id}><span>{m.payments.length > 1 ? `Thanh toán đợt ${i + 1}` : 'Thanh toán'} ({dmy(p.date)} · {p.code})</span><span className="r">{money(p.amount)}</span></React.Fragment>)}
+          {m.payments.map((p, i) => <React.Fragment key={p.payment_id}><span>{p.amount < 0 ? 'Hoàn tiền' : `Thanh toán đợt ${i + 1}`} ({dmy(p.date)} · {p.code})</span><span className="r">{money(p.amount)}</span></React.Fragment>)}
           {m.total === 0 && <><span>Khách đã trả</span><span className="r strong">{money(inv.paid)}</span></>}
           {inv.debt > 0 && <><span className="strong bad">Còn phải thanh toán</span><span className="r strong bad">{money(inv.debt)}</span></>}
           {inv.overdue_days > 0 && <><span className="bad">Quá hạn thanh toán</span><span className="r bad">{inv.overdue_days} ngày</span></>}

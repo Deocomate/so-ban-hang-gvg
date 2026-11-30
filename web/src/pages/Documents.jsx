@@ -19,7 +19,7 @@ import { SignatureLibrary, SignLayers, SIGN_DRAG } from '../components/Signature
 // Thẻ xếp theo trình tự công việc: bán hàng → đóng & giao hàng → đối chiếu sau giao
 const TYPES_FOR = { quote: ['bao_gia'], contract: ['de_nghi_tam_ung', 'doi_chieu_sl', 'doi_chieu_tt', 'de_nghi_tt'],
   order: ['hoa_don', 'don_dat_hang', 'yeu_cau_vat', 'phieu_dong_hang', 'bien_ban', 'phieu_xuat_kho', 'hd_van_chuyen', 'cn_xuat_xuong', 'doi_chieu_tt', 'doi_chieu_sl'],
-  delivery: ['hoa_don', 'don_dat_hang', 'yeu_cau_vat', 'phieu_dong_hang', 'bien_ban', 'phieu_xuat_kho', 'hd_van_chuyen', 'cn_xuat_xuong'], payment: ['phieu_thu'],
+  delivery: ['hoa_don', 'yeu_cau_vat', 'phieu_dong_hang', 'bien_ban', 'phieu_xuat_kho', 'hd_van_chuyen', 'cn_xuat_xuong'], payment: ['phieu_thu'],
   invoices: ['doi_chieu_tt', 'doi_chieu_sl'] };
 // Giai đoạn của từng loại chứng từ: thẻ khác giai đoạn được tách bằng một vạch ngăn
 const TAB_STAGE = { hoa_don: 'ban', don_dat_hang: 'ban', yeu_cau_vat: 'ban', bao_gia: 'ban', phieu_thu: 'thu', phieu_dong_hang: 'giao', bien_ban: 'giao', phieu_xuat_kho: 'giao', hd_van_chuyen: 'giao',
@@ -575,7 +575,8 @@ export function DocDialog({ kind, id, keys, type: type0, pay, page, onClose }) {
 
   const dels = data?.dels || [];
   const title = withPay ? 'Phiếu thu & chứng từ giao hàng' : 'In / xuất chứng từ';
-  const sub = subtitle ?? (data?.o ? `Đơn ${data.o.code} · ${data.o.customer_name || ''}` : '');
+  // Lập theo một hóa đơn HD (phiếu giao): ghi rõ là hóa đơn đó, không phải cả đơn đặt hàng
+  const sub = subtitle ?? (data?.o ? `${data.d ? `Hóa đơn ${data.d.code} · đơn ${data.o.code}` : `Đơn ${data.o.code}`} · ${data.o.customer_name || ''}` : '');
   const footer = <>
     <span className="muted small grow">{offsetNow > 0 ? `Tiền cọc cấn trừ ${money(offsetNow)} đ chỉ được ghi khi bấm Lưu thông tin.` : dirty ? 'Có thay đổi chưa lưu — bấm In / Tải PDF sẽ tự lưu.' : `${PAPERS[doc?.paper]?.label || 'Khổ A4'}${PAPERS[doc?.paper]?.roll ? '' : doc?.orient === 'landscape' ? ' ngang' : ' dọc'}${opts.scale !== 1 ? ` · chữ ${Math.round(opts.scale * 100)}%` : ''} · chữ trong PDF chọn và sao chép được.`}</span>
     <Btn onClick={onClose}>Đóng</Btn>
@@ -616,7 +617,7 @@ export function DocDialog({ kind, id, keys, type: type0, pay, page, onClose }) {
                 const v = info[f.key];
                 const set = (x) => setEdit((s) => ({ ...s, [f.key]: x }));
                 return (
-                  <Field key={f.key} label={f.label}>
+                  <Field key={f.key} label={f.label} hint={f.hint}>
                     {f.kind === 'driver' ? <DriverPick value={v || ''} drivers={drivers} onPick={(d) => setEdit((s) => ({ ...s, driver_name: d.name, driver_phone: d.phone || '', vehicle: d.plate || '', id_no: d.id_no || '' }))} onText={set} />
                       : f.kind === 'date' ? <DateInput value={v || ''} onChange={set} />
                       : f.kind === 'money' ? <NumInput value={v === '' || v === undefined ? null : Number(v)} onChange={(x) => set(x === null ? (f.blank ? '' : '0') : String(x))} />

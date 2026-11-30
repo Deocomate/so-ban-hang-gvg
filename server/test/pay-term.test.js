@@ -95,13 +95,13 @@ const docData = { kind: 'order', o: od, lines: [], prods: {}, cust: {}, allDl: [
     pays: await api.q('doc_payments', TH, [['doc_id', 'eq', big.id]]), adjustments: await api.q('order_adjustments', TH, [['order_id', 'eq', big.id]]) } };
 const rec = tokenValues('doi_chieu_tt', docData, ds, { date_doi_chieu_tt: D(0) });
 const html = rec.v.Bang_Doi_Chieu_Cong_No.h;
-C('Có dòng tiền cọc cấn trừ 100.000.000', /TIỀN CỌC CẤN TRỪ \(3\)/.test(html) && html.includes('100,000,000'), true);
+C('Có dòng tiền cọc cấn trừ 100.000.000', /TIỀN CỌC (CẤN TRỪ ĐỢT NÀY|ĐÃ CẤN TRỪ CÁC ĐỢT TRƯỚC) \(3a?\)/.test(html) && html.includes('100,000,000'), true);
 C('Còn phải thanh toán 160.000.000', /CÒN PHẢI THANH TOÁN/.test(html) && html.includes('160,000,000'), true);
 C('Có tổng giá trị đơn hàng và 5 chuyến', [html.includes('1,500,000,000'), (html.match(/Chuyến \d/g) || []).length], [true, 5]);
-C('Không in số dư cọc 400 triệu và phần chưa đến hạn 240 triệu', [html.includes('400,000,000'), html.includes('240,000,000'), /chưa sử dụng|chưa đến hạn/i.test(html)], [false, false, false]);
+C('In tiền cọc còn lại 400 triệu; không in phần chưa đến hạn 240 triệu', [/TIỀN CỌC CÒN LẠI 400,000,000/.test(html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ')), html.includes('240,000,000'), /chưa sử dụng|chưa đến hạn/i.test(html)], [true, false, false]);
 C('Dòng bằng chữ theo số còn phải thanh toán', rec.v.Con_No_Doi_Chieu_Bang_Chu, 'Một trăm sáu mươi triệu đồng chẵn');
 const before = tokenValues('doi_chieu_tt', docData, ds, { date_doi_chieu_tt: D(6) }).v.Bang_Doi_Chieu_Cong_No.h;
-C('Ngày chốt trước khi cấn trừ: không có dòng cấn trừ, còn 260 triệu', [/CẤN TRỪ/.test(before), before.includes('260,000,000')], [false, true]);
+C('Ngày chốt trước khi cấn trừ: cấn trừ 0, còn 260 triệu', [/CẤN TRỪ ĐỢT NÀY \(3\)/.test(before) && !/CÁC ĐỢT TRƯỚC/.test(before), before.includes('260,000,000')], [true, true]);
 
 G('5. Quyết toán và khách thanh toán dư');
 await E('Quyết toán không vượt phần chưa đến hạn', () => adjust(big.id, 'quyet_toan', 241 * M, D(0)), /chưa đến hạn/);
@@ -179,13 +179,14 @@ const recK = tokenValues('doi_chieu_tt', await pkData(false), ds, { date_doi_chi
 const plainText = recK.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
 C('Biên bản: bảng hàng theo hóa đơn có tên hàng và giá trị hàng từng chuyến', [plainText.includes('Ngói'), plainText.includes('600,000,000'), plainText.includes('400,000,000')], [true, true, true]);
 C('Biên bản: tổng giá trị hàng đã giao, tiền vận chuyển và tổng số tiền đến hạn là các dòng riêng',
-  [/TỔNG GIÁ TRỊ HÀNG ĐÃ GIAO 1,000,000,000/.test(plainText), /TIỀN VẬN CHUYỂN 2,000,000/.test(plainText), /TỔNG SỐ TIỀN ĐẾN HẠN \(1\) 702,000,000/.test(plainText)], [true, true, true]);
+  [/TỔNG GIÁ TRỊ HÀNG ĐÃ GIAO 1,000,000,000/.test(plainText), /TIỀN VẬN CHUYỂN 2,000,000/.test(plainText), /SỐ TIỀN ĐẾN HẠN THEO TIẾN ĐỘ .*\(1\) 702,000,000/.test(plainText)], [true, true, true]);
 C('Biên bản: từng khoản khách trả theo ngày nhận, mã phiếu thu, số tiền; tổng (2) = 600 triệu',
   [plainText.includes(`${D(20).split('-').reverse().join('/')} ${loose.code} 300,000,000`), /TỔNG TIỀN KHÁCH ĐÃ THANH TOÁN \(2\) 600,000,000/.test(plainText)], [true, true]);
-C('Biên bản: tiền cọc cấn trừ 100 triệu, còn phải thanh toán 2 triệu; không in tiền cọc 500 triệu',
-  [/TIỀN CỌC CẤN TRỪ \(3\) 100,000,000/.test(plainText), /CÒN PHẢI THANH TOÁN = \(1\) − \(2\) − \(3\) 2,000,000/.test(plainText), plainText.includes('500,000,000')], [true, true, false]);
+C('Biên bản: tổng tiền cọc 500 triệu, cấn trừ 100 triệu, cọc còn lại 400 triệu, còn phải thanh toán 2 triệu',
+  [/TỔNG TIỀN CỌC 500,000,000/.test(plainText), /TIỀN CỌC (CẤN TRỪ ĐỢT NÀY \(3\)|ĐÃ CẤN TRỪ CÁC ĐỢT TRƯỚC \(3a\)) 100,000,000/.test(plainText),
+    /TIỀN CỌC CÒN LẠI 400,000,000/.test(plainText), /CÒN PHẢI THANH TOÁN = \(1\) − \(2\) − \(3a?\)( − \(3b\))? 2,000,000/.test(plainText)], [true, true, true, true]);
 const recNo = tokenValues('doi_chieu_tt', await pkData(true), ds, { date_doi_chieu_tt: D(0) }).v.Bang_Doi_Chieu_Cong_No.h.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
-C('Chưa cấn trừ: không có dòng tiền cọc cấn trừ, còn = đến hạn − khách trả (702 − 600 = 102)', [/CẤN TRỪ/.test(recNo), /CÒN PHẢI THANH TOÁN = \(1\) − \(2\) 102,000,000/.test(recNo)], [false, true]);
+C('Chưa cấn trừ: cấn trừ đợt này 0, còn = đến hạn − khách trả (702 − 600 = 102)', [/TIỀN CỌC CẤN TRỪ ĐỢT NÀY \(3\) 0 /.test(recNo), /CÒN PHẢI THANH TOÁN = \(1\) − \(2\) − \(3\) 102,000,000/.test(recNo)], [true, true]);
 // Phiếu thu đã có lấy qua "Thêm đợt thanh toán" (số tiền và ngày theo phiếu), kèm cấn cọc cùng đợt
 const loose2 = await api.call('create_payment', { book_id: TH, request_id: rid(), kind: 'thu_khach', date: D(5), fund_id: TM, party_id: K, amount: 1 * M });
 const viaForm = await pay(pk.id, 'thanh_toan', undefined, undefined, { payment_id: loose2.id, offset: 1 * M });

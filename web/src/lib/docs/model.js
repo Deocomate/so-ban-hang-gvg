@@ -1,5 +1,5 @@
 import { buildExtraDoc } from './contract-docs.js';
-import { invoiceMoney } from '../pay-term.js';
+import { invoiceMoney, progressStatement } from '../pay-term.js';
 
 // Chứng từ xuất cho khách: hóa đơn bán hàng, đơn đặt hàng, biên bản bàn giao, phiếu xuất kho, phiếu thu/chi.
 // Mỗi chứng từ được dựng thành một danh sách "khối" (blocks) trung gian; cùng một danh sách đó
@@ -354,6 +354,12 @@ export const isCompany = (c, settings) => isCompanyGroup(settings, c?.kind) || !
 // Các ô sửa được cho từng loại chứng từ
 // Ghi chú của đơn hàng: in trên mọi chứng từ của đơn, trừ phiếu đóng hàng (phiếu cho kho)
 const NOTE = { key: 'note', label: 'Ghi chú', wide: true };
+const vnd = (v) => `${fmtNum(v, '.')} đ`;
+function depositHint(data, info) {
+  const r = progressRound(data, info);
+  return [`Tổng tiền cọc: ${vnd(r.st.deposit)}`, r.prev ? `Đã cấn trừ các đợt trước: ${vnd(r.prev)}` : '', `Cấn trừ đợt này: ${vnd(r.cur)}`,
+    `Tiền cọc còn lại: ${vnd(r.left)}`].filter(Boolean).join(' · ');
+}
 // Tiền cọc cấn trừ nhập ở bảng đối chiếu công nợ (theo tiến độ): chỉ xem trước cho tới khi bấm "Lưu thông tin",
 // (chỉ hiện khi chính đơn thanh toán theo tiến độ, vì chỉ đơn đó mới ghi được cấn trừ), lúc đó ghi thành một khoản cấn trừ cọc của đơn vào ngày chốt (ngày chốt ở tương lai thì lấy hôm nay) rồi ô trở về trống.
 export const OFFSET_KEY = 'deposit_offset';
@@ -362,6 +368,18 @@ export function offsetDate(info) {
   const today = new Date(Date.now() + 7 * 3600e3).toISOString().slice(0, 10);
   const d = String(info?.date_doi_chieu_tt || '').slice(0, 10);
   return d && d < today ? d : today;
+}
+// Bảng đối chiếu theo tiến độ đến hết ngày chốt, gồm cả tiền cọc cấn trừ đang nhập (chưa lưu). Cấn trừ "đợt này" là các khoản ghi từ
+// ngày chốt trở đi (khoản nhập ở đây cũng ghi vào ngày đó); trước ngày chốt là các đợt trước.
+export function progressRound(data, info = {}) {
+  const base = data.payBase;
+  const ratio = Number(info.pay_ratio) > 0 && Number(info.pay_ratio) <= 100 ? Number(info.pay_ratio) : base.ratio;
+  const cutoff = String(info.date_doi_chieu_tt || '').slice(0, 10) || '9999-12-31';
+  const pending = pendingOffset(info); const day = offsetDate(info);
+  const adjustments = pending ? [...base.adjustments, { id: 'pending', kind: 'can_tru_coc', adj_date: day, amount: pending, note: 'đợt này' }] : base.adjustments;
+  const st = progressStatement({ ratio, invoices: base.invoices, pays: base.pays, adjustments, cutoff });
+  const cur = st.offsets.filter((x) => x.date >= day).reduce((t, x) => t + x.amount, 0);
+  return { st, ratio, cutoff, cur, prev: st.offset - cur, left: st.deposit - st.offset };
 }
 export function editableFields(type, data, info) {
   const dateKey = type === 'phieu_thu' ? 'doc_date' : `date_${type}`;
@@ -381,7 +399,7 @@ export function editableFields(type, data, info) {
     return [{ ...D, label: 'Ngày chốt (lũy kế đến hết ngày này)' }, { key: 'pay_term', label: 'Phương thức thanh toán', kind: 'select', options: [{ value: '', label: `Theo đơn hàng (${own})` },
       { value: 'mac_dinh', label: 'Thanh toán trên hóa đơn – bảng tổng hợp' }, { value: 'don_lon', label: 'Thanh toán theo tiến độ giao hàng' }] },
       { key: 'pay_ratio', label: 'Theo tiến độ: mỗi chuyến đến hạn (%)', kind: 'num', placeholder: String(data.payBase.ratio) },
-      ...(data.payBase.term === 'don_lon' && (info?.pay_term || 'don_lon') === 'don_lon' ? [{ key: OFFSET_KEY, label: 'Tiền cọc cấn trừ đợt này (đ)', kind: 'money', blank: true }] : []), NOTE];
+      ...(data.payBase.term === 'don_lon' && (info?.pay_term || 'don_lon') === 'don_lon' ? [{ key: OFFSET_KEY, label: 'Tiền cọc cấn trừ đợt này (đ)', kind: 'money', blank: true, hint: depositHint(data, info) }] : []), NOTE];
   }
   if (data.kind === 'contract' || type === 'bao_gia' || RECONCILE.includes(type)) return type === 'bao_gia' ? [] : data.o ? [D, NOTE] : [D];
   if (type === 'don_dat_hang') return [D, { key: 'recv_phone', label: 'SĐT nhận hàng' }, { key: 'recv_address', label: 'Địa chỉ nhận hàng', wide: true }, NOTE];
