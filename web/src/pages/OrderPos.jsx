@@ -21,6 +21,18 @@ let seq = 0;
 const METHODS = ['Tiền mặt', 'Chuyển khoản', 'Thẻ / POS', 'TikTok Shop', 'COD'];
 const lsGet = (k) => { try { return localStorage.getItem(k) || ''; } catch (e) { return ''; } };
 const lsSet = (k, v) => { try { localStorage.setItem(k, v); } catch (e) { /* bỏ qua */ } };
+const lsDel = (k) => { try { localStorage.removeItem(k); } catch (e) { /* bỏ qua */ } };
+// Đơn mới đang làm dở (chưa lưu) giữ trên máy này theo từng sổ: đóng màn hình / chuyển trang / tải lại rồi mở Bán hàng vẫn còn nguyên.
+// Chỉ xóa khi đã lưu đơn hoặc bấm "Bỏ đơn".
+const draftKey = (book) => `gomsu.pos_draft.${book?.id || ''}`;
+function readDraft(book, kind0, cust0) {
+  try {
+    const d = JSON.parse(localStorage.getItem(draftKey(book)) || 'null');
+    if (!d?.f?.lines?.length || (cust0 && d.f.customer_id && d.f.customer_id !== cust0)) return null;
+    seq = Math.max(seq, ...d.f.lines.map((l) => Number(l.key) || 0));
+    return { ...d, f: { ...d.f, ...(cust0 ? { customer_id: cust0 } : {}), ...(kind0 ? { kind: kind0 } : {}) } };
+  } catch (e) { return null; }
+}
 
 // Ô tìm hàng hóa: chọn là thêm dòng; máy quét mã vạch (gõ mã + Enter) thêm ngay nếu trùng SKU
 export function ProductSearch({ products, tier, book, onPick, inputRef }) {
@@ -84,17 +96,20 @@ export function OrderPos({ id, copy_id, kind: kind0, customer_id: cust0, quote_i
   const funds = useFunds(can('thu_chi'));
   const { run, busy } = useAction();
   const searchRef = useRef(null); const rootRef = useRef(null); const lastAdded = useRef(null);
-  const [loaded, setLoaded] = useState(!id && !quote_id && !copy_id);
+  const fresh = !id && !quote_id && !copy_id;
+  const [draft] = useState(() => (fresh ? readDraft(book, kind0, cust0) : null));
+  const [loaded, setLoaded] = useState(fresh);
   const [upd, setUpd] = useState(null); // hộp "Cập nhật hóa đơn": báo trước những gì phần mềm sẽ tự làm khi lưu
   const [armClose, setArmClose] = useState(false);
   const [showCharges, setShowCharges] = useState(false);
   const [promos, setPromos] = useState([]); const [showPromo, setShowPromo] = useState(false); const [ask, setAsk] = useState(null);
   // Đơn đặt: chọn luôn nơi sản xuất / mua, tạo đơn nhập ngay khi xác nhận đơn
-  const [source, setSource] = useState({ kind: '', supplier_id: '', expected_date: '' });
+  const [source, setSource] = useState(draft?.source || { kind: '', supplier_id: '', expected_date: '' });
   const [f, setF] = useState({
     kind: kind0 || 'ban_san', customer_id: cust0 || '', channel: (settings.channels || [])[0] || '', order_date: todayVN(), due_date: '',
     staff: lsGet('gomsu.staff'), note: '', discount: 0, shipping_fee: 0, vat_rate: 0, transport: null, lines: [], price_book_id: '', price_level: '', pay_term: 'mac_dinh', pay_ratio: 70,
     pay: { amount: null, fund_id: '', method: 'Tiền mặt', fee: null },
+    ...(draft?.f || {}),
   });
   const set = (k, v) => setF((s) => ({ ...s, [k]: v }));
   const setPay = (k, v) => setF((s) => ({ ...s, pay: { ...s.pay, [k]: v } }));
@@ -262,7 +277,18 @@ export function OrderPos({ id, copy_id, kind: kind0, customer_id: cust0, quote_i
   const ready = loaded && !!products.data && !!customers.data;
   useEffect(() => { if (ready) setTimeout(() => searchRef.current?.focus(), 50); }, [ready]);
   useEffect(() => { if (!armClose) return undefined; const t = setTimeout(() => setArmClose(false), 4000); return () => clearTimeout(t); }, [armClose]);
-  const tryClose = () => { if (f.lines.length && !armClose) { setArmClose(true); return; } onClose(); };
+  // Đơn mới: đóng là giữ lại đơn đang làm; bỏ đơn bằng nút "Bỏ đơn". Sửa đơn đã có: đóng là bỏ các thay đổi (bấm hai lần)
+  const tryClose = () => {
+    if (fresh) { if (f.lines.length) toast('Đã giữ lại đơn đang làm — bấm Bán hàng để làm tiếp'); onClose(); return; }
+    if (f.lines.length && !armClose) { setArmClose(true); return; } onClose();
+  };
+  const discard = () => { if (!armClose) { setArmClose(true); return; } lsDel(draftKey(book)); onClose(); };
+  const firstSave = useRef(true);
+  useEffect(() => {
+    if (!fresh) return;
+    if (firstSave.current) { firstSave.current = false; if (!f.lines.length) return; }
+    if (f.lines.length) lsSet(draftKey(book), JSON.stringify({ f, source })); else lsDel(draftKey(book));
+  }, [f, source]);
 
   const submit = async (mode, print, confirmed, agreed) => {
     const lines = f.lines.filter((l) => l.product_id && Number(l.qty) > 0);
@@ -304,6 +330,7 @@ export function OrderPos({ id, copy_id, kind: kind0, customer_id: cust0, quote_i
       } catch (e) { toast('Đã lưu đơn nhưng chưa đặt được xưởng / nhà cung cấp: ' + e.message, 'err'); }
     }
     if (r) {
+      if (fresh) lsDel(draftKey(book));
       onClose();
       if (r.notices?.length) toast(`Đã tự động xử lý đơn ${r.code}: ${r.notices.join('; ')}`);
       if (r.warnings?.length) toast('Lưu ý tồn kho: ' + r.warnings.join('; '), 'err');
@@ -330,7 +357,7 @@ export function OrderPos({ id, copy_id, kind: kind0, customer_id: cust0, quote_i
           <button className={isDat ? 'on' : ''} onClick={() => set('kind', 'dat_hang')}>Đặt riêng</button>
         </div>
         <PosMenu screen="sale" dirty={f.lines.length > 0} onClose={onClose} onImport={file.pick} keys={[['F3', 'Tìm hàng hóa'], ['F4', 'Tìm khách hàng']]} />
-        <button className={`pos-close${armClose ? ' armed' : ''}`} onClick={tryClose} title="Đóng">{armClose ? <span className="small">Bỏ đơn đang làm? Bấm lần nữa</span> : <Icon name="x" />}</button>
+        <button className={`pos-close${armClose && !fresh ? ' armed' : ''}`} onClick={tryClose} title="Đóng">{armClose && !fresh ? <span className="small">Bỏ đơn đang làm? Bấm lần nữa</span> : <Icon name="x" />}</button>
       </div>
 
       {showCharges && <ChargesDialog goods={goods} vatRate={f.vat_rate} shippingFee={f.shipping_fee} transport={f.transport} onClose={() => setShowCharges(false)}
@@ -504,6 +531,7 @@ export function OrderPos({ id, copy_id, kind: kind0, customer_id: cust0, quote_i
           <span className="grow" />
           <div className="pos-links">
             <button className="link-btn small" disabled={busy} onClick={() => submit('draft')}>Lưu nháp</button>
+            {fresh && f.lines.length > 0 && <button className="link-btn small" disabled={busy} onClick={discard}>{armClose ? 'Bấm lần nữa để bỏ đơn' : 'Bỏ đơn'}</button>}
             {!isDat && !savingConfirmed && <button className="link-btn small" disabled={busy} onClick={() => submit('confirm')}>Chỉ xác nhận, giao sau</button>}
             {!isDat && savingConfirmed && <button className="link-btn small" disabled={busy} onClick={() => submit('deliver')}>Lưu & giao ngay</button>}
           </div>

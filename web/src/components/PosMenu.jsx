@@ -52,7 +52,8 @@ export function PosMenu({ screen = 'sale', onClose, onImport, keys = [] }) {
         <div className={`dd-menu ${side} pos-menu-list`} role="menu">
           <div className="pos-menu-user"><Icon name="users" size={20} /><b>{userName}</b></div>
           <div className="pos-menu-tiles">
-            <button type="button" role="menuitem" onClick={leave()}>
+            {/* Quản lý mở ở tab mới: màn hình tạo đơn ở tab này giữ nguyên đơn đang làm */}
+            <button type="button" role="menuitem" onClick={run(() => window.open(location.href, '_blank', 'noopener'))}>
               <span className="pos-menu-tile tile-a"><Icon name="dashboard" size={20} /></span>Quản lý
             </button>
             {can('xem_bao_cao') && <button type="button" role="menuitem" onClick={run(() => open('pos-eod', {}))}>
