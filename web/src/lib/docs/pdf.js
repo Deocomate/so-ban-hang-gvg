@@ -159,6 +159,8 @@ function tableOf(el, ctx, maxW) {
       const cell = { stack: stack.length ? stack : [{ text: '' }] };
       if (track) markFirstLeaf(cell.stack[0], `ct${ti}:${ri}:${ci}`); // mã phải khác nhau trong cả tệp
       if (cs > 1) cell.colSpan = cs; if (rs > 1) cell.rowSpan = rs;
+      // Ô nối dọc (data-join): bỏ đường kẻ trên / dưới để các ô liền nhau trông như một ô gộp
+      const jn = td.getAttribute('data-join') || ''; if (jn) cell.border = [true, !jn.includes('t'), true, !jn.includes('b')];
       // pdfmake không canh giữa theo chiều dọc: ô gộp nhiều dòng canh giữa thì đẩy xuống nửa chiều cao các dòng một hàng chữ
       if (rs > 1 && /middle/.test(tst['vertical-align'] || '')) cell.margin = [0, ((Math.min(rs, rows.length - ri) - 1) * ((tc.fontSize || 10) * 1.2 + 2 * padY)) / 2, 0, 0];
       const bg = colorOf(tst['background-color'] || tst.background); if (bg) cell.fillColor = bg;

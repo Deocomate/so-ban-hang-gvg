@@ -134,7 +134,8 @@ const nowText = () => { const d = new Date(); const p = (n) => String(n).padStar
 // Văn bản nhiều dòng có **đậm** → HTML
 export const richText = (txt) => String(txt || '').split('\n').map((ln) => runsOf(ln).map((r) => (r.b ? `<strong>${esc(r.text)}</strong>` : esc(r.text))).join('')).join('<br>');
 // Bảng dựng sẵn (cùng kiểu bảng có viền của mẫu)
-// Ô: { text | h, b, i, align, sub, colSpan, rowSpan, mid (canh giữa theo chiều dọc), bg }; opt.headBg: nền dòng tiêu đề
+// Ô: { text | h, b, i, align, sub, colSpan, rowSpan, mid (canh giữa theo chiều dọc), bg, join ('t' / 'b' / 'tb': bỏ đường kẻ trên / dưới để
+// các ô liền nhau trông như một ô gộp — không dùng rowspan vì ô gộp qua chỗ ngắt trang làm PDF dựng một hàng cao cả trang) }; opt.headBg: nền dòng tiêu đề
 function htmlTable(head, rows, widthsPt, size, opt = {}) {
   const col = widthsPt.map((w) => (w === '*' ? '<col>' : `<col style="width:${Math.round(w * 4 / 3)}px">`)).join('');
   const cell = (c) => {
@@ -144,7 +145,7 @@ function htmlTable(head, rows, widthsPt, size, opt = {}) {
     if (c.h === undefined && c.i) inner = `<em>${inner}</em>`;
     if (c.h === undefined && c.b) inner = `<strong>${inner}</strong>`;
     const sub = c.sub ? `<br><em>${esc(c.sub).replace(/\n/g, '<br>')}</em>` : '';
-    return `<td${c.colSpan ? ` colspan="${c.colSpan}"` : ''}${c.rowSpan > 1 ? ` rowspan="${c.rowSpan}"` : ''}${tdSt ? ` style="${tdSt}"` : ''}><p${c.align ? ` style="text-align:${c.align}"` : ''}>${inner}${sub}</p></td>`;
+    return `<td${c.colSpan ? ` colspan="${c.colSpan}"` : ''}${c.rowSpan > 1 ? ` rowspan="${c.rowSpan}"` : ''}${c.join ? ` data-join="${c.join}"` : ''}${tdSt ? ` style="${tdSt}"` : ''}><p${c.align ? ` style="text-align:${c.align}"` : ''}>${inner}${sub}</p></td>`;
   };
   const tr = (r) => `<tr>${r.filter((c) => c !== null).map(cell).join('')}</tr>`;
   const hd = head.map((h) => ({ ...(typeof h === 'string' ? { text: h } : h), b: true, align: 'center', mid: true, bg: opt.headBg }));
@@ -371,16 +372,17 @@ function paysByReceipt(rows, first) {
 }
 // Từng đợt giao / hóa đơn, VAT, các lần thanh toán, còn phải thanh toán và dòng bằng chữ. Không gộp ô theo chiều dọc: STT, ngày / mã hóa đơn
 // và tổng của hóa đơn ghi ở dòng đầu mỗi nhóm (ô gộp dọc qua chỗ ngắt trang làm PDF dựng ra một hàng cao cả trang)
+const joinOf = (j, n) => (n < 2 ? undefined : j === 0 ? 'b' : j === n - 1 ? 't' : 'tb');
 function payTable(data, N, info = {}) {
   if (data.payBase && (info.pay_term || data.payBase.term) === 'don_lon') return progressTable(data, N, info);
   const f = payFigures(data); const body = [];
   f.groups.forEach((g, i) => {
     const sum = g.lines.reduce((s, r) => s + Number(r.revenue), 0);
-    g.lines.forEach((l, j) => body.push([
-      { text: j ? '' : String(i + 1), align: 'center' }, j ? { text: '' } : { text: dmy(g.date), sub: g.sub, align: 'center' },
+    g.lines.forEach((l, j) => { const join = joinOf(j, g.lines.length); body.push([
+      { text: j ? '' : String(i + 1), align: 'center', join }, j ? { text: '', join } : { text: dmy(g.date), sub: g.sub, align: 'center', join },
       { text: l.product_name }, { text: N(l.qty), align: 'center' }, { text: l.unit, align: 'center' }, { text: N(l.unit_price_net), align: 'right' }, { text: N(l.revenue), align: 'right' },
-      { text: j ? '' : N(sum), align: 'right', b: true },
-    ]));
+      { text: j ? '' : N(sum), align: 'right', b: true, join },
+    ]); });
   });
   const sumRow = (label, val) => [{ text: '', colSpan: 3 }, null, null, { text: label, colSpan: 4, b: true }, null, null, null, { text: N(val), align: 'right', b: true }];
   const payRow = (left, label, val, b) => [{ text: '', colSpan: 2 }, null, { text: left, align: 'center' }, { text: label, colSpan: 4, b }, null, null, null, { text: N(val), align: 'right', b }];
@@ -425,26 +427,33 @@ function progressTable(data, N, info = {}) {
     const first = { no: { text: String(t.no), align: 'center' }, day: { text: dmy(t.date), sub: `Chuyến ${t.no} · ${t.code}`, align: 'center' },
       sum: { text: N(t.goods), sub: t.ship ? `+ vận chuyển ${N(t.ship)}` : undefined, align: 'right', b: true } };
     if (!ls.length) body.push([first.no, first.day, { text: '' }, { text: '' }, { text: '' }, { text: '' }, { text: '' }, first.sum]);
-    ls.forEach((l, j) => body.push([j ? { text: '' } : first.no, j ? { text: '' } : first.day,
+    ls.forEach((l, j) => { const join = joinOf(j, ls.length); body.push([{ ...(j ? { text: '' } : first.no), join }, { ...(j ? { text: '' } : first.day), join },
       { text: l.product_name }, { text: N(l.qty), align: 'center' }, { text: l.unit, align: 'center' }, { text: N(l.unit_price_net), align: 'right' }, { text: N(l.revenue), align: 'right' },
-      j ? { text: '' } : first.sum]));
+      { ...(j ? { text: '' } : first.sum), join }]); });
   }
   if (!st.trips.length) body.push(span('Chưa giao chuyến nào đến ngày chốt', { b: false, i: true, align: 'center' }));
   const vat = Number(data.o?.vat_rate) > 0;
   body.push(sumRow(`TỔNG GIÁ TRỊ HÀNG ĐÃ GIAO${vat ? ' (GỒM VAT)' : ''}`, st.goods));
   if (st.ship) body.push(sumRow('TIỀN VẬN CHUYỂN', st.ship));
-  body.push(sumRow(`SỐ TIỀN ĐẾN HẠN THEO TIẾN ĐỘ (${fmtNum(ratio)}% GIÁ TRỊ HÀNG${st.ship ? ' + TIỀN VẬN CHUYỂN' : ''})`, st.dueTrips));
+  const settle = st.settlements.length > 0;
+  body.push(sumRow(`SỐ TIỀN ĐẾN HẠN THEO TIẾN ĐỘ (${fmtNum(ratio)}% GIÁ TRỊ HÀNG${st.ship ? ' + TIỀN VẬN CHUYỂN' : ''})${settle ? '' : ' (1)'}`, st.dueTrips));
   for (const x of st.settlements) body.push(payRow(dmy(x.date), `Khoản đến hạn bổ sung khi quyết toán${x.note ? ` – ${x.note}` : ''}`, x.amount));
-  body.push(sumRow('TỔNG SỐ TIỀN ĐẾN HẠN (1)', st.due));
+  if (settle) body.push(sumRow('TỔNG SỐ TIỀN ĐẾN HẠN (1)', st.due));
   body.push(sumRow('TỔNG TIỀN KHÁCH ĐÃ THANH TOÁN (2)', st.paid));
   for (const p of st.payments) body.push(payRow(dmy(p.date), [p.amount < 0 ? `Hoàn tiền ${p.code}` : p.code, p.ref_no && `mã giao dịch ${p.ref_no}`].filter(Boolean).join(' · '), p.amount));
   if (!st.payments.length) body.push(payRow('', 'Chưa có khoản khách thanh toán đến ngày chốt', 0));
-  if (st.offset) {
-    body.push(sumRow('TIỀN CỌC CẤN TRỪ (3)', st.offset));
-    if (st.offsets.length > 1) for (const x of st.offsets) body.push(payRow(dmy(x.date), `Tiền cọc cấn trừ${x.note ? ` – ${x.note}` : ''}`, x.amount));
+  // Tiền cọc: tổng cọc đã nhận, cấn trừ các đợt trước (nếu có), cấn trừ đợt này (ngày chốt), cọc còn lại
+  const thisDay = offsetDate(info);
+  const cur = st.offsets.filter((x) => x.date >= thisDay).reduce((s, x) => s + x.amount, 0); const prev = st.offset - cur;
+  const showDep = st.deposit > 0 || st.offset > 0;
+  if (showDep) {
+    body.push(sumRow('TỔNG TIỀN CỌC', st.deposit));
+    if (prev) body.push(sumRow('TIỀN CỌC ĐÃ CẤN TRỪ CÁC ĐỢT TRƯỚC (3a)', prev));
+    body.push(sumRow(`TIỀN CỌC CẤN TRỪ ĐỢT NÀY ${prev ? '(3b)' : '(3)'}`, cur));
+    body.push(sumRow('TIỀN CỌC CÒN LẠI', st.deposit - st.offset));
   }
   const over = st.remaining < 0; const amount = Math.abs(st.remaining);
-  body.push(sumRow(over ? 'KHÁCH ĐÃ THANH TOÁN DƯ' : `CÒN PHẢI THANH TOÁN = (1) − (2)${st.offset ? ' − (3)' : ''}`, amount));
+  body.push(sumRow(over ? 'KHÁCH ĐÃ THANH TOÁN DƯ' : `CÒN PHẢI THANH TOÁN = (1) − (2)${prev ? ' − (3a) − (3b)' : showDep ? ' − (3)' : ''}`, amount));
   body.push(span(`Bằng chữ: ${moneyWords(amount, false)}.`, { align: 'center', i: true }));
   const headInfo = `<p style="font-size:11pt; margin-bottom:4pt">Mã đơn hàng: <strong>${esc(base.order_code)}</strong> · Tổng giá trị đơn hàng: <strong>${N(base.total)} đồng</strong>`
     + ` · Ngày chốt: <strong>${cutoff === '9999-12-31' ? '' : dmy(cutoff)}</strong></p>`;
