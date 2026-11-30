@@ -121,7 +121,7 @@ export function DocPreview({ doc, opts, setOpt, extra, signs, onSign, onDropSign
 // Kéo đường kẻ dọc giữa hai cột của bảng trên trang PDF: hai cột kề nhau đổi độ rộng cho nhau (tổng bảng giữ nguyên);
 // thả chuột thì lưu và dựng lại tệp với độ rộng mới. Vị trí bảng (pt) lấy từ pdfPreview().
 const MIN_COL_PT = 12;
-function useColumnDrag(on, boxRef, geo, saveRef) {
+export function useColumnDrag(on, boxRef, geo, saveRef) {
   useEffect(() => {
     const box = boxRef.current; if (!on || !box) return undefined;
     let drag = null; let guide = null;

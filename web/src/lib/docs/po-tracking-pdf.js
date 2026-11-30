@@ -80,7 +80,10 @@ function deliveriesOf(receipts) {
   return { cols, val: (lineId, c) => c.dates.reduce((s, d) => s + (by[d][lineId] || 0), 0) };
 }
 
-// opts: { orient: '' | 'portrait' | 'landscape' (mặc định ngang), scale: hệ số cỡ chữ }
+// Khóa lưu độ rộng cột đã kéo (opts.cols của tùy chọn xuất) theo hướng giấy
+export const poColsKey = (orient) => `po_tracking:${orient === 'portrait' ? 'portrait' : 'landscape'}`;
+// opts: { orient: '' | 'portrait' | 'landscape' (mặc định ngang), scale: hệ số cỡ chữ, cols: độ rộng cột đã kéo }
+// Trả về { blob, geo }: geo là vị trí bảng chính (pt) để kéo đường kẻ cột trên bản xem trước
 export async function poTrackingPdf({ supplier, orders, lines, receipts = [], today, opts = {} }) {
   const orient = opts.orient === 'portrait' ? 'portrait' : 'landscape';
   const scale = Number(opts.scale) || 1;
@@ -122,10 +125,15 @@ export async function poTrackingPdf({ supplier, orders, lines, receipts = [], to
   // Khổ dọc hẹp hơn: thu các cột cố định theo tỷ lệ, chừa ~110pt cho cột Tên sản phẩm
   const PAD = 4; const avail = (orient === 'portrait' ? 595.28 : 841.89) - 48;
   const WK = Math.min(1, (avail - 110) / 608);
-  const WIDTHS = [110, '*', 56, 46, 170, 50, 66, 110].map((w) => (w === '*' ? w : Math.round(w * WK)));
+  // Độ rộng đã kéo (tỷ lệ theo bề rộng trang) thì dùng; không thì độ rộng mặc định, cột Tên sản phẩm co giãn
+  const saved = opts.cols?.[poColsKey(orient)]?.[0];
+  const WIDTHS = saved?.n === 8 ? saved.w.map((r) => Math.max(20, Math.round(r * avail)))
+    : [110, '*', 56, 46, 170, 50, 66, 110].map((w) => (w === '*' ? w : Math.round(w * WK)));
+  const fixedSum = WIDTHS.reduce((s, w) => s + (w === '*' ? 0 : w), 0);
+  const colsPt = WIDTHS.map((w) => (w === '*' ? avail - fixedSum : w));
   const inner = (w) => (w === '*' ? '*' : w - 2 * PAD);
   const hd = (text, color) => ({ text, bold: true, alignment: 'center', color, fillColor: '#f2f2f2', fontSize: 10.5, margin: [PAD, 3.5, PAD, 3.5] });
-  const body = [[hd('Tên KH'), hd('Tên sản phẩm'), hd('Số lượng đặt'), hd('ĐVT'), hd('Đã giao'), hd('Còn SX', RED), hd('Tiến độ'), hd('Ngày trả dự kiến')]];
+  const body = [[{ ...hd('Tên KH'), id: 'po-head' }, hd('Tên sản phẩm'), hd('Số lượng đặt'), hd('ĐVT'), hd('Đã giao'), hd('Còn SX', RED), hd('Tiến độ'), hd('Ngày trả dự kiến')]];
   const innerLayout = {
     hLineWidth: (i, node) => (i === 0 || i === node.table.body.length ? 0 : 0.6), vLineWidth: (i, node) => (i === 0 || i === node.table.widths.length ? 0 : 0.6),
     hLineColor: () => LINE, vLineColor: () => LINE, paddingLeft: () => PAD, paddingRight: () => PAD, paddingTop: () => 3.5, paddingBottom: () => 3.5,
@@ -138,7 +146,7 @@ export async function poTrackingPdf({ supplier, orders, lines, receipts = [], to
     const k = Math.max(dv.cols.length, 1);
     const head = dv.cols.length > 0; const rs = ls.length + (head ? 1 : 0);
     const nameCell = { text: o.sales_customer_name || o.code, bold: true, fontSize: 11, rowSpan: rs, fillColor: fill, margin: [0, 1, 0, 1] };
-    const widths = [inner(WIDTHS[0]), '*', inner(WIDTHS[2]), inner(WIDTHS[3]), ...Array(k).fill(WIDTHS[4] / k - 2 * PAD), inner(WIDTHS[5]), inner(WIDTHS[6]), inner(WIDTHS[7])];
+    const widths = [inner(WIDTHS[0]), inner(WIDTHS[1]), inner(WIDTHS[2]), inner(WIDTHS[3]), ...Array(k).fill(WIDTHS[4] / k - 2 * PAD), inner(WIDTHS[5]), inner(WIDTHS[6]), inner(WIDTHS[7])];
     const rows = [];
     if (head) {
       const sub = { text: '', fillColor: '#f7f7f7' };
@@ -167,10 +175,14 @@ export async function poTrackingPdf({ supplier, orders, lines, receipts = [], to
 
   // Cùng chuẩn giấy tờ: Times New Roman, chữ không nhỏ hơn cỡ cơ bản 13
   const base = Math.round(DEFAULT_BASE * scale * 10) / 10;
-  return pdfFromDef({
+  let head = null;
+  const blob = await pdfFromDef({
+    pageBreakBefore: (node) => { if (node.id === 'po-head' && node.startPosition && !head) head = { page: node.startPosition.pageNumber, top: node.startPosition.top }; return false; },
     pageSize: 'A4', pageOrientation: orient, pageMargins: [24, 24, 24, 30], content: scaleSizes(floorSizes(content, DEFAULT_BASE), scale),
     info: { title: `Đơn đặt hàng xưởng – ${supplier.name}`, creator: 'Sổ bán hàng gốm sứ' },
     defaultStyle: { font: 'Tinos', fontSize: base, lineHeight: 1.05 },
     footer: (page, pages) => ({ columns: [{ text: `${supplier.name} · ${list.length} đơn · xuất ngày ${dmy(today)}`, fontSize: base, color: '#777777' }, { text: `Trang ${page}/${pages}`, alignment: 'right', fontSize: base, color: '#777777' }], margin: [24, 8, 24, 0] }),
   });
+  const pageH = orient === 'portrait' ? 841.89 : 595.28;
+  return { blob, geo: { cols: colsPt, left: 24, head: head || { page: 1, top: 24 }, bottom: pageH - 30 } };
 }

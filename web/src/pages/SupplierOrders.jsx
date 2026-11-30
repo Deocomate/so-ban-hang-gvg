@@ -6,7 +6,8 @@ import { money, dmy, qty, todayVN } from '../lib/format.js';
 import { saveFile } from '../lib/excel.js';
 import { trackOf, pctText, TRACK_RANK, SOON_DAYS } from '../lib/po-tracking.js';
 import { Btn, Icon, Pill, StatusPill, RECEIVE, Loading, ErrorBox, Modal } from '../components/ui.jsx';
-import { ExportOpts, useExportOpts } from './Documents.jsx';
+import { ExportOpts, useExportOpts, useColumnDrag } from './Documents.jsx';
+import { poColsKey } from '../lib/docs/po-tracking-pdf.js';
 
 const TONE = { late: 'bad', soon: 'warn', ok: 'info', nodate: 'neutral', done: 'good', nhap: 'neutral', huy: 'mute' };
 const FILTERS = [
@@ -29,9 +30,10 @@ function Progress({ t }) {
 }
 
 // Xem trước tệp PDF trước khi tải về: vẽ từng trang bằng pdf.js nên điện thoại cũng xem được.
-// make(opts) dựng lại tệp khi đổi hướng giấy / cỡ chữ; Tải về lưu đúng bản đang xem.
+// make(opts) dựng lại tệp khi đổi hướng giấy / cỡ chữ / độ rộng cột; Tải về lưu đúng bản đang xem.
+// Kéo đường kẻ dọc giữa hai cột của bảng trên trang để chỉnh độ rộng cột (nhớ trên máy này theo hướng giấy).
 function PdfPreview({ make, name, count, onClose, onSave }) {
-  const box = useRef(null); const blobRef = useRef(null);
+  const box = useRef(null); const blobRef = useRef(null); const geo = useRef({ tables: [] });
   const [state, setState] = useState({ ready: false, error: null, pages: 0 });
   const [saving, setSaving] = useState(false);
   const [opts, setOpt] = useExportOpts();
@@ -39,27 +41,42 @@ function PdfPreview({ make, name, count, onClose, onSave }) {
     let alive = true; setState((s) => ({ ...s, ready: false, error: null }));
     (async () => {
       try {
-        const blob = await make(opts);
+        const { blob, geo: g } = await make(opts);
         const { pdfPages } = await import('../lib/docs/image.js');
         const pages = await pdfPages(blob, () => 2);
         if (!alive || !box.current) return;
-        pages.forEach((c, i) => { c.className = 'pdf-page'; c.setAttribute('aria-label', `Trang ${i + 1}`); });
-        box.current.replaceChildren(...pages); blobRef.current = blob;
+        const sheets = pages.map((c, i) => {
+          const w = document.createElement('div'); w.className = 'pdf-sheet'; w.dataset.page = String(i + 1);
+          c.className = 'pdf-sheet-canvas'; c.setAttribute('aria-label', `Trang ${i + 1}`); w.appendChild(c); return w;
+        });
+        // Bảng chính: trang có dòng tiêu đề tính từ dòng tiêu đề, các trang sau tính từ lề trên
+        const bands = Object.fromEntries(pages.map((_, i) => i + 1).filter((p) => p >= g.head.page).map((p) => [p, { top: p === g.head.page ? g.head.top - 4 : 24, bottom: g.bottom }]));
+        geo.current = { tables: [{ n: g.cols.length, cols: g.cols, left: g.left, pages: bands }] };
+        box.current.replaceChildren(...sheets); blobRef.current = blob;
         setState({ ready: true, error: null, pages: pages.length });
       } catch (e) { if (alive) setState({ ready: false, error: e.message, pages: 0 }); }
     })();
     return () => { alive = false; };
   }, [make, opts]);
+  const key = poColsKey(opts.orient || 'landscape');
+  const saveRef = useRef(null);
+  saveRef.current = (ti, ws) => { const total = ws.reduce((a, b) => a + b, 0); setOpt('cols', { ...(opts.cols || {}), [key]: { 0: { n: ws.length, w: ws.map((w) => Math.round((w / total) * 10000) / 10000) } } }); };
+  useColumnDrag(true, box, geo, saveRef);
+  const custom = !!opts.cols?.[key];
   return createPortal(
     <Modal title="Xem trước PDF" subtitle={`${name} · ${count} đơn${state.pages ? ` · ${state.pages} trang` : ''}`} size="xl" onClose={onClose}
       footer={<><Btn onClick={onClose}>Đóng</Btn><span className="grow" /><Btn kind="primary" icon="dl" busy={saving} disabled={!state.ready}
         onClick={async () => { setSaving(true); try { await onSave(blobRef.current); } finally { setSaving(false); } }}>Tải PDF về</Btn></>}>
       <div className="row gap" style={{ flexWrap: 'wrap', alignItems: 'flex-end' }}>
         <div style={{ minWidth: 200 }}><ExportOpts opts={{ ...opts, orient: opts.orient || 'landscape' }} set={setOpt} /></div>
+        <div className="stack-s">
+          <span className="muted small">Kéo đường kẻ giữa hai cột trên trang để chỉnh độ rộng cột.</span>
+          {custom && <button type="button" className="link-btn small" onClick={() => { const n = { ...(opts.cols || {}) }; delete n[key]; setOpt('cols', n); }}>Dùng lại độ rộng cột tự động</button>}
+        </div>
       </div>
       {!state.ready && !state.error && <Loading />}
       {state.error && <ErrorBox error={'Không xem trước được: ' + state.error} />}
-      <div ref={box} className="pdf-preview" hidden={!state.ready} />
+      <div ref={box} className="pdf-preview pdf-sheets doc-resizable" hidden={!state.ready} />
     </Modal>,
     document.body,
   );
