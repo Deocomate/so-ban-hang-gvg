@@ -178,11 +178,21 @@ function Dropdown({ label, icon, active, align = 'left', className = '', btnClas
 const Badge = ({ text }) => (text ? <span className="badge-new">{text}</span> : null);
 const linksOf = (m) => (m.groups ? m.groups.flatMap((g) => g.items) : [m]);
 
+// Mục menu là liên kết thật (#trang/mục con): chuột phải có "Mở trong thẻ mới", Ctrl/chuột giữa mở thẻ mới;
+// bấm thường vẫn chuyển trang ngay trong thẻ hiện tại.
+function NavLink({ id, sub = '', go, children, ...rest }) {
+  const onClick = (e) => {
+    if (e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
+    e.preventDefault(); go(id, sub);
+  };
+  return <a href={'#' + id + (sub ? '/' + sub : '')} {...rest} onClick={onClick}>{children}</a>;
+}
+
 function MenuLinks({ items, isOn, go }) {
   return items.map((x) => (
-    <button key={x.key} role="menuitem" className={`dd-item${isOn(x) ? ' on' : ''}`} onClick={() => go(x.id, x.sub)}>
+    <NavLink key={x.key} id={x.id} sub={x.sub} go={go} role="menuitem" className={`dd-item${isOn(x) ? ' on' : ''}`}>
       <Icon name={x.icon} size={16} /><span className="grow">{x.label}</span><Badge text={x.badge} />
-    </button>
+    </NavLink>
   ));
 }
 
@@ -199,7 +209,7 @@ function MenuPanel({ groups, isOn, go }) {
 }
 
 function TopItem({ m, isOn, go }) {
-  if (!m.groups) return <button className={`mnav${isOn(m) ? ' on' : ''}`} onClick={() => go(m.id, m.sub)}><Icon name={m.icon} size={17} />{m.label}<Badge text={m.badge} /></button>;
+  if (!m.groups) return <NavLink id={m.id} sub={m.sub} go={go} className={`mnav${isOn(m) ? ' on' : ''}`}><Icon name={m.icon} size={17} />{m.label}<Badge text={m.badge} /></NavLink>;
   return (
     <Dropdown label={<>{m.label}<Badge text={m.badge} /></>} icon={m.icon} active={linksOf(m).some(isOn)} menuClass={m.groups.length > 1 ? 'dd-mega' : ''}>
       <MenuPanel groups={m.groups} isOn={isOn} go={go} />
@@ -258,11 +268,11 @@ function GearMenu({ active, go }) {
   return (
     <Dropdown className="hdr-gear-dd" btnClass={`icon-btn hdr-gear${active ? ' on' : ''}`} align="right" menuClass="gear-menu" label={<><Icon name="gear" size={20} /><span className="sr-only">Thiết lập</span></>} noCaret>
       {items.map((m) => (
-        <button key={m.to} role="menuitem" className="dd-item gear-item" onClick={() => go('cai-dat', m.to)}>
+        <NavLink key={m.to} id="cai-dat" sub={m.to} go={go} role="menuitem" className="dd-item gear-item">
           <Icon name={m.icon} size={20} /><span className="gear-text"><span className="gear-label">{m.label}</span><span className="gear-sub">{m.sub}</span></span>
-        </button>
+        </NavLink>
       ))}
-      <div className="gear-foot"><button className="btn btn-ghost gear-all" onClick={() => go('cai-dat')}>Xem tất cả thiết lập</button></div>
+      <div className="gear-foot"><NavLink id="cai-dat" go={go} className="btn btn-ghost gear-all">Xem tất cả thiết lập</NavLink></div>
     </Dropdown>
   );
 }
@@ -363,8 +373,8 @@ function Shell() {
           {byId['cai-dat'] && <GearMenu active={cur.id === 'cai-dat'} go={go} />}
           <Dropdown className="hdr-user" btnClass="user-btn" align="right" icon="users" label={<span className="user-name">{userName}</span>}>
             <div className="dd-info"><b>{userName}</b>{session?.user?.email && <span className="muted small">{session.user.email}</span>}</div>
-            <button className="dd-item" role="menuitem" onClick={() => go('cai-dat', 'tai-khoan')}><Icon name="users" size={16} />Tài khoản của tôi (đổi mật khẩu)</button>
-            <button className="dd-item" role="menuitem" onClick={() => go('cai-dat')}><Icon name="gear" size={16} />Thiết lập</button>
+            <NavLink id="cai-dat" sub="tai-khoan" go={go} className="dd-item" role="menuitem"><Icon name="users" size={16} />Tài khoản của tôi (đổi mật khẩu)</NavLink>
+            <NavLink id="cai-dat" go={go} className="dd-item" role="menuitem"><Icon name="gear" size={16} />Thiết lập</NavLink>
             <button className="dd-item" role="menuitem" onClick={signOut}><Icon name="logout" size={16} />Đăng xuất</button>
           </Dropdown>
         </div>

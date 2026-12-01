@@ -127,6 +127,7 @@ a { color: var(--accent); }
 .dd-item:hover { background: var(--accent-2); color: var(--accent); }
 .dd-item:hover svg, .dd-item.on svg { color: var(--accent); }
 .dd-item.on { color: var(--accent); font-weight: 500; background: var(--accent-2); }
+a.mnav, a.dd-item, a.gear-all { text-decoration: none; }
 .dd-info { display: flex; flex-direction: column; padding: 8px 12px 10px; border-bottom: 1px solid var(--line); margin-bottom: 4px; }
 .sell-btn { display: inline-flex; align-items: center; gap: 8px; height: 36px; padding: 0 16px; border: 0; border-radius: 8px; background: var(--action); color: var(--action-ink); font-weight: 600; cursor: pointer; white-space: nowrap; box-shadow: 0 1px 0 rgba(0,0,0,.15); }
 .sell-btn:hover { background: var(--action-hover); }
