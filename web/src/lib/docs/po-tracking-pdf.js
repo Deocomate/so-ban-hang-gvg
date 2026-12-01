@@ -134,7 +134,7 @@ export async function poTrackingPdf({ supplier, orders, lines, receipts = [], to
   const colsPt = WIDTHS.map((w) => (w === '*' ? avail - fixedSum : w));
   const inner = (w) => (w === '*' ? '*' : w - 2 * PAD);
   const hd = (text, color) => ({ text, bold: true, alignment: 'center', color, fillColor: '#f2f2f2', fontSize: 10.5, margin: [PAD, 3.5, PAD, 3.5] });
-  const body = [[{ ...hd('Tên KH'), id: 'po-head' }, hd('Tên sản phẩm'), hd('Số lượng đặt'), hd('ĐVT'), hd('Đã giao'), hd('Còn SX', RED), hd('Tiến độ'), hd('Ngày trả dự kiến')]];
+  const body = [[hd('Tên KH'), hd('Tên sản phẩm'), hd('Số lượng đặt'), hd('ĐVT'), hd('Đã giao'), hd('Còn SX', RED), hd('Tiến độ'), hd('Ngày trả dự kiến')]];
   const innerLayout = {
     hLineWidth: (i, node) => (i === 0 || i === node.table.body.length ? 0 : 0.6), vLineWidth: (i, node) => (i === 0 || i === node.table.widths.length ? 0 : 0.6),
     hLineColor: () => LINE, vLineColor: () => LINE, paddingLeft: () => PAD, paddingRight: () => PAD, paddingTop: () => 3.5, paddingBottom: () => 3.5,
@@ -170,6 +170,7 @@ export async function poTrackingPdf({ supplier, orders, lines, receipts = [], to
     body.push([{ table: { widths, body: rows }, layout: innerLayout, colSpan: 8 }, {}, {}, {}, {}, {}, {}, {}]);
   }
   content.push({
+    id: 'po-table',
     table: { headerRows: 1, dontBreakRows: true, widths: WIDTHS, body },
     layout: { hLineWidth: () => 0.6, vLineWidth: () => 0.6, hLineColor: () => LINE, vLineColor: () => LINE, paddingLeft: () => 0, paddingRight: () => 0, paddingTop: () => 0, paddingBottom: () => 0 },
   });
@@ -178,7 +179,9 @@ export async function poTrackingPdf({ supplier, orders, lines, receipts = [], to
   const base = Math.round(DEFAULT_BASE * scale * 10) / 10;
   let head = null;
   const blob = await pdfFromDef({
-    pageBreakBefore: (node) => { if (node.id === 'po-head' && node.startPosition && !head) head = { page: node.startPosition.pageNumber, top: node.startPosition.top }; return false; },
+    // Vị trí đầu bảng chính: khi bảng dài sang nhiều trang, pdfmake ghi số trang của startPosition thành trang cuối
+    // (độ cao top vẫn đúng) nên lấy trang bắt đầu = trang nhỏ nhất trong pageNumbers
+    pageBreakBefore: (node) => { if (node.id === 'po-table' && node.startPosition) head = { page: Math.min(...(node.pageNumbers?.length ? node.pageNumbers : [node.startPosition.pageNumber])), top: node.startPosition.top }; return false; },
     pageSize: 'A4', pageOrientation: orient, pageMargins: [24, 24, 24, 30], content: scaleSizes(floorSizes(content, DEFAULT_BASE), scale),
     info: { title: `Đơn đặt hàng xưởng – ${supplier.name}`, creator: 'Sổ bán hàng gốm sứ' },
     defaultStyle: { font: 'Tinos', fontSize: base, lineHeight: 1.05 },
