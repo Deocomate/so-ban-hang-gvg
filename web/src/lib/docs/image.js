@@ -1,6 +1,5 @@
 // Chuyển tệp PDF chứng từ thành ảnh PNG độ phân giải cao để gửi khách xem trên điện thoại.
-// Vẽ lại chính tệp PDF (pdf.js) nên ảnh giống hệt PDF. Tệp dựng với pdfBlob(…, { onePage: true }) nên mỗi chứng từ là một trang dài;
-// gộp nhiều chứng từ thì các trang nối dọc trên nền trắng.
+// Vẽ lại chính tệp PDF (pdf.js) nên ảnh giống hệt PDF: mỗi trang khổ giấy là một ảnh, không nối thành ảnh dài.
 import workerUrl from 'pdfjs-dist/legacy/build/pdf.worker.min.mjs?url';
 
 let pdfjsP = null;
@@ -8,8 +7,6 @@ function loadPdfjs() {
   if (!pdfjsP) pdfjsP = import('pdfjs-dist/legacy/build/pdf.mjs').then((m) => { m.GlobalWorkerOptions.workerSrc = workerUrl; return m; });
   return pdfjsP;
 }
-
-const GAP = 48; // khoảng trắng giữa các chứng từ khi gộp (px)
 
 // pdfBlob → mỗi trang một canvas; scale(số trang) chọn độ nét
 export async function pdfPages(pdfBlob, scaleOf = () => 2) {
@@ -33,15 +30,19 @@ export async function pdfPages(pdfBlob, scaleOf = () => 2) {
   } finally { pdf.destroy(); }
 }
 
-// pdfBlob → PNG (Blob). scale 3 ≈ 216 dpi: A4 rộng khoảng 1785 px; nhiều trang thì giảm bớt để ảnh không quá lớn.
-export async function pdfToImageBlob(pdfBlob) {
-  const pages = await pdfPages(pdfBlob, (n) => (n > 3 ? 2 : 3));
-  const out = pages.length === 1 ? pages[0] : (() => {
-    const o = document.createElement('canvas'); o.width = Math.max(...pages.map((p) => p.width));
-    o.height = pages.reduce((s, p) => s + p.height, 0) + GAP * (pages.length - 1);
-    const g = o.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, o.width, o.height);
-    let y = 0; for (const p of pages) { g.drawImage(p, 0, y); y += p.height + GAP; }
-    return o;
-  })();
-  return new Promise((res, rej) => out.toBlob((b) => (b ? res(b) : rej(new Error('Không tạo được ảnh'))), 'image/png'));
+const png = (c) => new Promise((res, rej) => c.toBlob((b) => (b ? res(b) : rej(new Error('Không tạo được ảnh'))), 'image/png'));
+
+// items: [{ name: 'ten-tep' (không đuôi), pdf: Blob }] → tệp để lưu { name, blob }.
+// Tổng cộng một trang → một ảnh .png; nhiều trang → các ảnh (ten-tep_trang-1.png …) gộp trong zipName.zip.
+// scale 3 ≈ 216 dpi: A4 rộng khoảng 1785 px.
+export async function imagesFile(items, zipName) {
+  const files = [];
+  for (const it of items) {
+    const pages = await pdfPages(it.pdf, () => 3);
+    for (let i = 0; i < pages.length; i++) files.push({ name: pages.length > 1 ? `${it.name}_trang-${i + 1}.png` : `${it.name}.png`, blob: await png(pages[i]) });
+  }
+  if (files.length === 1) return { name: `${items[0].name}.png`, blob: files[0].blob, count: 1 };
+  const { makeZip } = await import('../zip.js');
+  const data = await Promise.all(files.map(async (f) => ({ name: f.name, data: new Uint8Array(await f.blob.arrayBuffer()) })));
+  return { name: `${zipName}.zip`, blob: await makeZip(data), count: files.length };
 }

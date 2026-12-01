@@ -91,10 +91,11 @@ export function SalesReturnSlip({ id, onClose }) {
   const downloadImage = async () => {
     setBusy(true);
     try {
-      const [{ pdfBlob }, { pdfToImageBlob }, { esc }] = await Promise.all([import('../lib/docs/pdf.js'), import('../lib/docs/image.js'), import('../lib/docs/tokens.js')]);
+      const [{ pdfBlob }, { imagesFile }, { esc }] = await Promise.all([import('../lib/docs/pdf.js'), import('../lib/docs/image.js'), import('../lib/docs/tokens.js')]);
       const doc = { html: slipHtml(r, ls, t, book, settings, esc), font: 'Tinos', base: 11, paper: 'A4', title: 'Hóa đơn trả hàng', code: r.code };
-      const name = `hoa-don-tra-hang_${r.code}.png`;
-      if (await saveFile(name, await pdfToImageBlob(await pdfBlob(doc, { onePage: true })))) toast(`Đã tạo ${name}`);
+      const base = `hoa-don-tra-hang_${r.code}`;
+      const f = await imagesFile([{ name: base, pdf: await pdfBlob(doc) }], base);
+      if (await saveFile(f.name, f.blob)) toast(`Đã tạo ${f.name}${f.count > 1 ? ` (${f.count} ảnh)` : ''}`);
     } catch (e) { toast('Không tạo được ảnh: ' + e.message, 'err'); } finally { setBusy(false); }
   };
   return (

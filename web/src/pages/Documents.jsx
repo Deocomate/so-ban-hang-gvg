@@ -31,7 +31,6 @@ const STANDALONE = ['payment', 'contract', 'quote', 'invoices'];
 // ---------- Bản xem trước: vẽ từ chính tệp PDF sẽ tải / in, nên chia trang và xuống dòng giống hệt đầu ra ----------
 // "PDF / In": từng trang theo khổ giấy; "Ảnh": cả chứng từ trên một trang dài như khi Tải ảnh.
 // opts / setOpt (tùy chọn xuất): có thì kéo được đường kẻ giữa hai cột của bảng có viền để chỉnh độ rộng cột
-const PREVIEW_KEY = 'gomsu.preview_mode';
 const ZOOM_KEY = 'gomsu.preview_zoom';
 const ZOOMS = [0.5, 0.75, 1, 1.25, 1.5, 2];
 // Bề rộng trang trên màn hình: khổ thật (pt → px) nhân tỷ lệ; vừa khung thì không vượt bề rộng khung xem
@@ -43,8 +42,6 @@ function applyZoom(el, zoom) {
 // signs / onSign / onDropSign: chữ ký đặt trên trang (chỉ ở chế độ PDF / In) — sửa vị trí, bỏ, thả mẫu chữ ký mới vào trang
 export function DocPreview({ doc, opts, setOpt, extra, signs, onSign, onDropSign }) {
   useDocFonts(); // phông dùng khi đo độ rộng cột
-  const [mode, setModeState] = useState(() => { try { return localStorage.getItem(PREVIEW_KEY) === 'image' ? 'image' : 'pdf'; } catch (e) { return 'pdf'; } });
-  const setMode = (v) => { setModeState(v); try { localStorage.setItem(PREVIEW_KEY, v); } catch (e) { /* bỏ qua */ } };
   const boxRef = React.useRef(null); const zoomRef = React.useRef('fit'); const geo = React.useRef({ tables: [] });
   const [st, setSt] = useState({ busy: true, error: null, pages: 0 });
   // Thu phóng: 'fit' = vừa khung (không to hơn khổ thật), số = tỷ lệ so với khổ thật
@@ -59,7 +56,7 @@ export function DocPreview({ doc, opts, setOpt, extra, signs, onSign, onDropSign
     const timer = setTimeout(async () => {
       try {
         const [{ pdfPreview }, { pdfPages }] = await Promise.all([import('../lib/docs/pdf.js'), import('../lib/docs/image.js')]);
-        const { blob, tables } = await pdfPreview(doc, { onePage: mode === 'image' });
+        const { blob, tables } = await pdfPreview(doc);
         const canvases = await pdfPages(blob, () => 2);
         if (!alive || !boxRef.current) return;
         const sheets = canvases.map((c, i) => {
@@ -77,7 +74,7 @@ export function DocPreview({ doc, opts, setOpt, extra, signs, onSign, onDropSign
       } catch (e) { if (alive) setSt({ busy: false, error: e.message, pages: 0 }); }
     }, 250);
     return () => { alive = false; clearTimeout(timer); };
-  }, [doc, mode]);
+  }, [doc]);
   zoomRef.current = zoom;
   useEffect(() => { for (const sh of sheets) applyZoom(sh.el, zoom); }, [sheets, zoom]);
   // Lưu độ rộng (tỷ lệ) của bảng thứ ti cho loại chứng từ + mẫu + hướng giấy đang xem
@@ -90,31 +87,26 @@ export function DocPreview({ doc, opts, setOpt, extra, signs, onSign, onDropSign
   return (
     <div className="doc-preview">
       <div className="doc-preview-bar">
-        <div className="seg" role="group" aria-label="Xem như">
-          <button type="button" className={mode === 'pdf' ? 'on' : ''} onClick={() => setMode('pdf')} title="Từng trang theo khổ giấy, giống tệp PDF và bản in">PDF / In</button>
-          <button type="button" className={mode === 'image' ? 'on' : ''} onClick={() => setMode('image')} title="Cả chứng từ trên một trang dài, giống ảnh khi bấm Tải ảnh">Ảnh</button>
-        </div>
         <div className="zoom-ctl" role="group" aria-label="Thu phóng">
           <button type="button" className="icon-btn" onClick={() => stepZoom(-1)} disabled={zi === 0} aria-label="Thu nhỏ" title="Thu nhỏ">−</button>
           <button type="button" className="zoom-val" onClick={() => setZoom(zoom === 'fit' ? 1 : 'fit')} title={zoom === 'fit' ? 'Xem đúng khổ thật (100%)' : 'Vừa khung xem'}>{zoom === 'fit' ? 'Vừa khung' : `${Math.round(zoom * 100)}%`}</button>
           <button type="button" className="icon-btn" onClick={() => stepZoom(1)} disabled={zi === ZOOMS.length - 1} aria-label="Phóng to" title="Phóng to">+</button>
         </div>
-        <span className="muted small doc-preview-status">{st.busy ? <><span className="spin-dot" aria-hidden="true" />Đang dựng…</> : mode === 'image' ? 'Một trang dài' : `${st.pages} trang`}</span>
+        <span className="muted small doc-preview-status">{st.busy ? <><span className="spin-dot" aria-hidden="true" />Đang dựng…</> : `${st.pages} trang`}</span>
         {extra && <><span className="grow" />{extra}</>}
       </div>
       {st.error && <ErrorBox error={'Không xem trước được: ' + st.error} />}
       <div className={`doc-scroll pdf-sheets${zoom === 'fit' ? '' : ' is-zoomed'}${st.busy ? ' is-busy' : ''}${setOpt ? ' doc-resizable' : ''}`} ref={boxRef}
-        onDragOver={(e) => { if (onDropSign && mode === 'pdf' && e.dataTransfer.types.includes(SIGN_DRAG)) { e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; } }}
+        onDragOver={(e) => { if (onDropSign && e.dataTransfer.types.includes(SIGN_DRAG)) { e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; } }}
         onDrop={(e) => {
           const id = e.dataTransfer.getData(SIGN_DRAG); const el = e.target.closest?.('.pdf-sheet');
-          if (!id || !el || !onDropSign || mode !== 'pdf') return;
+          if (!id || !el || !onDropSign) return;
           e.preventDefault();
           const sh = sheets.find((x) => x.el === el); if (!sh) return;
           const r = el.getBoundingClientRect(); const k = r.width / sh.wPt;
           onDropSign(id, sh.page, (e.clientX - r.left) / k, (e.clientY - r.top) / k);
         }} />
-      {signs && mode === 'pdf' && !st.busy && <SignLayers sheets={sheets} signs={signs} onChange={onSign} />}
-      {signs?.length > 0 && mode !== 'pdf' && <div className="muted small">Chữ ký đã đặt có trong ảnh tải về; chuyển sang "PDF / In" để dời hoặc bỏ chữ ký.</div>}
+      {signs && !st.busy && <SignLayers sheets={sheets} signs={signs} onChange={onSign} />}
     </div>
   );
 }
@@ -301,15 +293,23 @@ function BatchExport({ deliveryId, pay, ds, beforeExport, company, onDone, xopts
       const docs = chosen.map((t) => { const data = t === 'phieu_thu' ? pd : dd; return applyExportOpts(buildPrintDoc(t, data, ds, { ...defaults(t, data, ds), ...(currentInfo(t, data) || {}) }), xopts); });
       const { pdfBlob, printDocs } = await import('../lib/docs/pdf.js');
       if (asImage === 'print') { await printDocs(docs); onDone?.(chosen); return; }
-      const { pdfToImageBlob } = asImage ? await import('../lib/docs/image.js') : {};
-      const out = async (list) => { const b = await pdfBlob(list, { onePage: !!asImage }); return asImage ? pdfToImageBlob(b) : b; };
-      const ext = asImage ? 'png' : 'pdf'; const what = asImage ? 'ảnh' : 'tệp PDF';
+      const base = (d) => d.filename.replace(/\.pdf$/i, '');
+      if (asImage) {
+        // Mỗi trang một ảnh; nhiều ảnh thì gộp tệp .zip (gộp chung một tệp, hoặc mỗi chứng từ một tệp)
+        const { imagesFile } = await import('../lib/docs/image.js');
+        const items = async (list) => Promise.all(list.map(async (d) => ({ name: base(d), pdf: await pdfBlob(d) })));
+        const groups = merge && docs.length > 1 ? [[docs, `chung-tu-giao-hang_${dd.d.code}`]] : docs.map((d) => [[d], base(d)]);
+        const outs = [];
+        for (const [list, zipName] of groups) { const f = await imagesFile(await items(list), zipName); await saveFile(f.name, f.blob); outs.push(f); }
+        toast(outs.length === 1 ? `Đã tạo ${outs[0].name}${outs[0].count > 1 ? ` (${outs[0].count} ảnh)` : ''}` : `Đã tạo ảnh của ${outs.length} chứng từ`);
+        onDone?.(chosen); return;
+      }
       if (merge && docs.length > 1) {
-        const name = `chung-tu-giao-hang_${dd.d.code}.${ext}`;
-        if (await saveFile(name, await out(docs))) toast(`Đã tạo ${name} (${docs.length} chứng từ)`);
+        const name = `chung-tu-giao-hang_${dd.d.code}.pdf`;
+        if (await saveFile(name, await pdfBlob(docs))) toast(`Đã tạo ${name} (${docs.length} chứng từ)`);
       } else {
-        for (const doc of docs) await saveFile(doc.filename.replace(/\.pdf$/i, '.' + ext), await out(doc));
-        toast(`Đã tạo ${docs.length} ${what}`);
+        for (const doc of docs) await saveFile(doc.filename, await pdfBlob(doc));
+        toast(`Đã tạo ${docs.length} tệp PDF`);
       }
       onDone?.(chosen);
     } catch (e) { toast(`Không ${asImage === 'print' ? 'in được' : `tạo được ${asImage ? 'ảnh' : 'PDF'}`}: ` + e.message, 'err'); } finally { setBusy(false); setImgBusy(false); }
@@ -587,9 +587,10 @@ export function DocDialog({ kind, id, keys, type: type0, pay, page, onClose }) {
     setBusy(true);
     try {
       await save();
-      const [{ pdfBlob }, { pdfToImageBlob }] = await Promise.all([import('../lib/docs/pdf.js'), import('../lib/docs/image.js')]);
-      const name = doc.filename.replace(/\.pdf$/i, '') + '.png';
-      if (await saveFile(name, await pdfToImageBlob(await pdfBlob(outDoc, { onePage: true })))) { toast(`Đã tạo ${name}`); afterExport([type]); }
+      const [{ pdfBlob }, { imagesFile }] = await Promise.all([import('../lib/docs/pdf.js'), import('../lib/docs/image.js')]);
+      const base = doc.filename.replace(/\.pdf$/i, '');
+      const f = await imagesFile([{ name: base, pdf: await pdfBlob(outDoc) }], base);
+      if (await saveFile(f.name, f.blob)) { toast(`Đã tạo ${f.name}${f.count > 1 ? ` (${f.count} ảnh)` : ''}`); afterExport([type]); }
     } catch (e) { toast('Không tạo được ảnh: ' + e.message, 'err'); } finally { setBusy(false); }
   };
 
