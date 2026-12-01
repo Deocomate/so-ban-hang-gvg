@@ -72,6 +72,7 @@ export function DocPreview({ doc, opts, setOpt, extra, signs, onSign, onDropSign
         boxRef.current.replaceChildren(...sheets);
         setSheets(sheets.map((el, i) => ({ el, page: i + 1, wPt: Number(canvases[i].dataset.w) })));
         geo.current = { tables };
+        if (setOpt) drawColumnHandles(sheets, tables);
         setSt({ busy: false, error: null, pages: canvases.length });
       } catch (e) { if (alive) setSt({ busy: false, error: e.message, pages: 0 }); }
     }, 250);
@@ -121,6 +122,25 @@ export function DocPreview({ doc, opts, setOpt, extra, signs, onSign, onDropSign
 // Kéo đường kẻ dọc giữa hai cột của bảng trên trang PDF: hai cột kề nhau đổi độ rộng cho nhau (tổng bảng giữ nguyên);
 // thả chuột thì lưu và dựng lại tệp với độ rộng mới. Vị trí bảng (pt) lấy từ pdfPreview().
 const MIN_COL_PT = 12;
+// Tay nắm luôn hiện ở đầu mỗi đường kẻ kéo được (đầu bảng, mỗi trang) để người dùng thấy chỗ kéo.
+// Vị trí tính theo % trang nên tự theo khi thu phóng; không bắt chuột (thao tác vẫn do useColumnDrag xử lý).
+export function drawColumnHandles(sheets, tables) {
+  for (const sheet of sheets) {
+    sheet.querySelectorAll('.col-handle').forEach((h) => h.remove());
+    const c = sheet.querySelector('canvas'); const W = Number(c?.dataset.w); const H = Number(c?.dataset.h); if (!W || !H) continue;
+    const page = Number(sheet.dataset.page);
+    for (const t of tables || []) {
+      const band = t.pages?.[page]; if (!t.cols || t.cols.length < 2 || !band) continue;
+      let b = t.left;
+      for (let i = 0; i < t.cols.length - 1; i++) {
+        b += t.cols[i];
+        const h = document.createElement('div'); h.className = 'col-handle'; h.title = 'Kéo để đổi độ rộng cột';
+        h.style.left = `${(b / W) * 100}%`; h.style.top = `${(band.top / H) * 100}%`;
+        sheet.appendChild(h);
+      }
+    }
+  }
+}
 export function useColumnDrag(on, boxRef, geo, saveRef) {
   useEffect(() => {
     const box = boxRef.current; if (!on || !box) return undefined;
@@ -151,13 +171,13 @@ export function useColumnDrag(on, boxRef, geo, saveRef) {
         drag.a = Math.min(pair - MIN_COL_PT, Math.max(MIN_COL_PT, t.cols[i] + (e.clientX - drag.x0) / k));
         showGuide(sheet, b + drag.a - t.cols[i], band, k); return;
       }
-      const h = find(e, 5);
+      const h = find(e, 8);
       box.style.cursor = h ? 'col-resize' : '';
       if (h) showGuide(h.sheet, h.b, h.band, h.k); else hideGuide();
     };
     const down = (e) => {
       if (e.button !== 0) return;
-      const h = find(e, e.pointerType === 'touch' ? 12 : 5); if (!h) return;
+      const h = find(e, e.pointerType === 'touch' ? 16 : 8); if (!h) return;
       e.preventDefault(); drag = { ...h, x0: e.clientX, a: h.t.cols[h.i] };
       try { box.setPointerCapture(e.pointerId); } catch (x) { /* bỏ qua */ }
       showGuide(h.sheet, h.b, h.band, h.k);

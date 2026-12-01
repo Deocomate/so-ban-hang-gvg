@@ -615,6 +615,8 @@ code { font-size: 12px; background: var(--surface-2); padding: 1px 5px; border-r
 .doc-group-body { padding: 12px; display: flex; flex-direction: column; gap: 12px; }
 .pdf-sheet-canvas { display: block; width: 100%; height: auto; }
 /* Kéo đường kẻ giữa hai cột của bảng trên bản xem trước để đổi độ rộng cột */
+.col-handle { position: absolute; width: 8px; height: 18px; margin-left: -4px; border-radius: 3px; background: var(--accent, #1f6feb); box-shadow: 0 0 0 1.5px #fff; opacity: .55; pointer-events: none; z-index: 1; }
+.doc-resizable:hover .col-handle { opacity: .85; }
 .col-guide { position: absolute; width: 3px; background: var(--accent, #1f6feb); opacity: .7; pointer-events: none; border-radius: 2px; z-index: 2; }
 .doc-rule { height: 3pt; background: #1f3864; border-bottom: 3pt solid #fff; box-shadow: 0 0.6pt 0 0 #8ea2c6; margin-bottom: 8pt; }
 .doc-lh { display: flex; gap: 14pt; align-items: flex-start; }

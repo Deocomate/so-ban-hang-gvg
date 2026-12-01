@@ -6,7 +6,7 @@ import { money, dmy, qty, todayVN } from '../lib/format.js';
 import { saveFile } from '../lib/excel.js';
 import { trackOf, pctText, TRACK_RANK, SOON_DAYS } from '../lib/po-tracking.js';
 import { Btn, Icon, Pill, StatusPill, RECEIVE, Loading, ErrorBox, Modal } from '../components/ui.jsx';
-import { ExportOpts, useExportOpts, useColumnDrag } from './Documents.jsx';
+import { ExportOpts, useExportOpts, useColumnDrag, drawColumnHandles } from './Documents.jsx';
 import { poColsKey } from '../lib/docs/po-tracking-pdf.js';
 
 const TONE = { late: 'bad', soon: 'warn', ok: 'info', nodate: 'neutral', done: 'good', nhap: 'neutral', huy: 'mute' };
@@ -52,6 +52,7 @@ function PdfPreview({ make, name, count, onClose, onSave }) {
         // Bảng chính: trang có dòng tiêu đề tính từ dòng tiêu đề, các trang sau tính từ lề trên
         const bands = Object.fromEntries(pages.map((_, i) => i + 1).filter((p) => p >= g.head.page).map((p) => [p, { top: p === g.head.page ? g.head.top - 4 : 24, bottom: g.bottom }]));
         geo.current = { tables: [{ n: g.cols.length, cols: g.cols, left: g.left, pages: bands }] };
+        drawColumnHandles(sheets, geo.current.tables);
         box.current.replaceChildren(...sheets); blobRef.current = blob;
         setState({ ready: true, error: null, pages: pages.length });
       } catch (e) { if (alive) setState({ ready: false, error: e.message, pages: 0 }); }
@@ -70,7 +71,7 @@ function PdfPreview({ make, name, count, onClose, onSave }) {
       <div className="row gap" style={{ flexWrap: 'wrap', alignItems: 'flex-end' }}>
         <div style={{ minWidth: 200 }}><ExportOpts opts={{ ...opts, orient: opts.orient || 'landscape' }} set={setOpt} /></div>
         <div className="stack-s">
-          <span className="muted small">Kéo đường kẻ giữa hai cột trên trang để chỉnh độ rộng cột.</span>
+          <span className="muted small">Kéo các vạch xanh giữa hai cột trên trang (sang trái / phải) để chỉnh độ rộng cột.</span>
           {custom && <button type="button" className="link-btn small" onClick={() => { const n = { ...(opts.cols || {}) }; delete n[key]; setOpt('cols', n); }}>Dùng lại độ rộng cột tự động</button>}
         </div>
       </div>

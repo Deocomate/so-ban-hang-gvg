@@ -127,7 +127,8 @@ export async function poTrackingPdf({ supplier, orders, lines, receipts = [], to
   const WK = Math.min(1, (avail - 110) / 608);
   // Độ rộng đã kéo (tỷ lệ theo bề rộng trang) thì dùng; không thì độ rộng mặc định, cột Tên sản phẩm co giãn
   const saved = opts.cols?.[poColsKey(orient)]?.[0];
-  const WIDTHS = saved?.n === 8 ? saved.w.map((r) => Math.max(20, Math.round(r * avail)))
+  // Cột Tên sản phẩm luôn co giãn ('*') để tổng bảng đúng bằng bề rộng trang (đường kẻ không làm bảng tràn lề)
+  const WIDTHS = saved?.n === 8 ? saved.w.map((r, i) => (i === 1 ? '*' : Math.max(20, Math.round(r * avail))))
     : [110, '*', 56, 46, 170, 50, 66, 110].map((w) => (w === '*' ? w : Math.round(w * WK)));
   const fixedSum = WIDTHS.reduce((s, w) => s + (w === '*' ? 0 : w), 0);
   const colsPt = WIDTHS.map((w) => (w === '*' ? avail - fixedSum : w));
