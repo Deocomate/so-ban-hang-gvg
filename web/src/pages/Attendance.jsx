@@ -1,30 +1,28 @@
 // Chấm công theo tháng (như Bảng công của app lịch công việc): lưới T2–CN cả tháng, mỗi ngày một ô màu + chữ, bấm ô để chấm.
-// - "Chấm công của tôi": trang riêng của nhân viên — nút Vào ca / Ra ca (giờ máy chủ), lưới tháng của mình, công + lương tạm tính, phiếu lương.
-// - "Bảng chấm công": người có quyền chấm công xem cả nhóm (tab Tổng hợp + tab từng người); chủ cửa hàng thấy thêm lương tạm tính.
+// Chấm theo ngày, không ghi giờ vào / ra: Đủ công, Nửa ngày, Nghỉ có phép có lương, Nghỉ có phép không lương (+ tick hỗ trợ ăn trưa).
+// - "Chấm công của tôi": trang riêng của nhân viên — chấm nhanh hôm nay, lưới tháng của mình, công + lương tạm tính (gồm % doanh thu), phiếu lương.
+// - "Bảng chấm công": người có quyền chấm công xem cả nhóm (Tổng hợp + từng người); người quản lý lương thấy thêm lương tạm tính
+//   và tab Doanh thu để nhập doanh thu bán hàng của nhân viên, đặt % được hưởng.
 import React, { useEffect, useState } from 'react';
 import { useApp, useAction, useRpcData } from '../lib/store.jsx';
 import { money, qty as fq, dmy, todayVN, addDays, addMonths, match } from '../lib/format.js';
 import { exportXlsx } from '../lib/excel.js';
-import { Btn, Icon, Pill, Field, Input, NumInput, Check, Tabs, Search, ErrorBox, Note, Table, Modal, Loading, MonthInput, usePageTab } from '../components/ui.jsx';
+import {
+  Btn, Icon, Pill, Field, Input, NumInput, Check, Tabs, Search, ErrorBox, Note, Table, Modal, Loading, MonthInput, Select, DateInput, ConfirmBtn, usePageTab,
+} from '../components/ui.jsx';
 
 const ST = {
-  di_lam: { label: 'Đủ công', cell: 'Đủ công', cls: 'work' },
-  nua_ngay: { label: 'Nửa ngày', cell: 'Nửa ngày', cls: 'half' },
-  nghi_phep: { label: 'Nghỉ có phép', cell: 'Phép', cls: 'paid' },
-  nghi_khong_phep: { label: 'Nghỉ không phép', cell: 'Nghỉ KL', cls: 'off' },
+  di_lam: { label: 'Đủ công', cell: 'Đủ công', cls: 'work', hint: 'Tính 1 công' },
+  nua_ngay: { label: 'Nửa ngày', cell: 'Nửa ngày', cls: 'half', hint: 'Tính ½ công' },
+  nghi_phep: { label: 'Có phép, có lương', cell: 'Phép có lương', cls: 'paid', hint: 'Nghỉ, vẫn tính công' },
+  nghi_khong_phep: { label: 'Có phép, không lương', cell: 'Phép không lương', cls: 'off', hint: 'Nghỉ, không tính công' },
 };
 const WORKING = ['di_lam', 'nua_ngay'];
-const WD = ['CN', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7'];
 const WD_LONG = ['Chủ nhật', 'Thứ Hai', 'Thứ Ba', 'Thứ Tư', 'Thứ Năm', 'Thứ Sáu', 'Thứ Bảy'];
 const dow = (iso) => new Date(iso + 'T00:00:00Z').getUTCDay();
 const dayName = (iso) => `${WD_LONG[dow(iso)]}, ${iso.slice(8)}/${iso.slice(5, 7)}`;
-/** 7.5 → "7g30"; long: "7 giờ 30 phút" */
-const fmtH = (h, long) => {
-  const m = Math.round((+h || 0) * 60); const H = Math.floor(m / 60); const M = m % 60;
-  return long ? `${H} giờ${M ? ` ${M} phút` : ''}` : M ? `${H}g${String(M).padStart(2, '0')}` : `${H}g`;
-};
-const nowHM = () => { const d = new Date(); return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
 const PAY_TYPE = { ngay_cong: 'Theo ngày công', ca: 'Theo ca', gio: 'Theo giờ', co_dinh: 'Cố định' };
+const pctText = (v) => `${fq(v || 0)}%`;
 
 // ---------- dữ liệu tháng ----------
 function useMonth() {
@@ -38,6 +36,13 @@ const lockOf = (data, empId, date) => (data?.locks || []).find((l) => l.employee
 const schedOf = (data, empId, date) => (data?.schedules || []).filter((s) => s.employee_id === empId && s.weekday === dow(date));
 // Ngày phải đi làm: theo lịch làm việc; người chưa có lịch thì mọi ngày trừ Chủ nhật
 const expected = (data, empId, date) => ((data?.schedules || []).some((s) => s.employee_id === empId) ? schedOf(data, empId, date).length > 0 : dow(date) !== 0);
+const missingDays = (data, empId) => {
+  let n = 0;
+  for (let d = data.from; d <= data.to && d <= data.today; d = addDays(d, 1)) if (expected(data, empId, d) && !entriesOf(data, empId, d).length) n += 1;
+  return n;
+};
+// Ngày mặc định khi nhập doanh thu: hôm nay nếu đang xem tháng này, không thì ngày cuối tháng đang xem
+const revDefaultDate = (data) => (data.today <= data.to ? data.today : data.to);
 
 function MonthNav({ month, setMonth }) {
   const cur = todayVN().slice(0, 7);
@@ -59,15 +64,7 @@ function cellInfo(data, emp, date) {
     return expected(data, emp.id, date) ? { cls: 'none', text: 'Chưa chấm' } : { cls: 'rest', text: 'Nghỉ' };
   }
   const main = rows.find((r) => WORKING.includes(r.status)) || rows[0];
-  const st = ST[main.status];
-  const work = rows.filter((r) => WORKING.includes(r.status));
-  const open = work.find((r) => r.check_in && !r.check_out);
-  const timed = work.some((r) => r.check_in && r.check_out);
-  const hours = work.reduce((s, r) => s + r.hours + r.ot_hours, 0);
-  let text = st.cell;
-  if (open) text = `Vào ${open.check_in}`;
-  else if (timed) text = fmtH(hours);
-  return { cls: st.cls, text, late: work.some((r) => r.late_minutes > 0 || r.early_minutes > 0), self: rows.some((r) => r.self_marked), many: rows.length > 1 };
+  return { cls: ST[main.status].cls, text: ST[main.status].cell, self: rows.some((r) => r.self_marked), many: rows.length > 1, note: rows.some((r) => r.note) };
 }
 
 function MonthGrid({ data, emp, onPick }) {
@@ -81,17 +78,17 @@ function MonthGrid({ data, emp, onPick }) {
       {Array.from({ length: lead }, (_, i) => <div key={'b' + i} className="att-blank" />)}
       {days.map((d) => {
         const c = cellInfo(data, emp, d); const lk = lockOf(data, emp.id, d);
-        const st = Object.values(ST).find((s) => s.cls === c.cls);
+        const marked = Object.values(ST).some((s) => s.cls === c.cls);
         return (
           <button key={d} type="button" role="gridcell" disabled={d > data.today}
             className={`att-cell st-${c.cls}${d === data.today ? ' today' : ''}${dow(d) === 0 ? ' sun' : ''}`}
-            aria-label={`${dayName(d)}: ${c.text || 'chưa tới'}${c.late ? ', đi muộn hoặc về sớm' : ''}${c.self ? ', nhân viên tự chấm' : ''}${lk ? ', kỳ lương đã chốt' : ''}`}
+            aria-label={`${dayName(d)}: ${c.text || 'chưa tới'}${c.self ? ', nhân viên tự chấm' : ''}${lk ? ', kỳ lương đã chốt' : ''}`}
             onClick={() => onPick(d)}>
             <span className="att-top">
               <span className="att-day">{Number(d.slice(8))}{lk && <Icon name="lock" size={11} />}</span>
-              <span className="att-flags" aria-hidden="true">{c.late && <i className="f-late" title="Đi muộn / về sớm">M</i>}{c.self && <i className="f-self" title="Nhân viên tự chấm">T</i>}{c.many && <i title="Nhiều ca">+</i>}</span>
+              <span className="att-flags" aria-hidden="true">{c.self && <i className="f-self" title="Nhân viên tự chấm">T</i>}{c.note && <i title="Có ghi chú">…</i>}{c.many && <i title="Nhiều ca">+</i>}</span>
             </span>
-            {st && <span className="att-mark" aria-hidden="true" />}
+            {marked && <span className="att-mark" aria-hidden="true" />}
             <span className="att-text">{c.text}</span>
           </button>
         );
@@ -103,8 +100,8 @@ function MonthGrid({ data, emp, onPick }) {
 function Legend() {
   return (
     <div className="att-legend small muted">
-      {Object.values(ST).map((s) => <span key={s.cls} className={`st-${s.cls}`}><span className="att-mark" />{s.label}</span>)}
-      <span><i className="f-late">M</i> đi muộn / về sớm</span><span><i className="f-self">T</i> nhân viên tự chấm</span><span><Icon name="lock" size={11} /> kỳ lương đã chốt</span>
+      {Object.values(ST).map((s) => <span key={s.cls} className={`st-${s.cls}`}><span className="att-mark" />{s.cell}</span>)}
+      <span><i className="f-self">T</i> nhân viên tự chấm</span><span><Icon name="lock" size={11} /> kỳ lương đã chốt</span>
     </div>
   );
 }
@@ -118,28 +115,29 @@ function DayEditor({ data, emp, date, onClose }) {
   const sched = schedOf(data, emp.id, date);
   const [shiftId, setShiftId] = useState(rows[0]?.shift_id || sched[0]?.shift_id || '');
   const cur = rows.find((r) => (r.shift_id || '') === shiftId) || null;
-  const [f, setF] = useState({});
-  useEffect(() => setF({ check_in: cur?.check_in || '', check_out: cur?.check_out || '', ot_hours: cur?.ot_hours || null, note: cur?.note || '', lunch: cur ? !cur.no_lunch : true }), [cur?.id, shiftId]);
-  const lunchOn = data.settings.lunch_rate > 0 || emp.pay?.lunch_rate > 0;
+  const [note, setNote] = useState(cur?.note || '');
+  const [lunch, setLunch] = useState(cur ? !cur.no_lunch : true);
+  useEffect(() => { setNote(cur?.note || ''); setLunch(cur ? !cur.no_lunch : true); }, [cur?.id, shiftId]);
+  const lunchRate = emp.summary.lunch_rate || 0;
   const [busy, setBusy] = useState(false); const [err, setErr] = useState(''); const [undo, setUndo] = useState(null);
-  const working = cur && WORKING.includes(cur.status);
+  const working = !cur || WORKING.includes(cur.status);
   const save = async (patch, msg) => {
     setBusy(true); setErr('');
     const before = cur;
     try {
-      await rpc('att_save_day', { employee_id: emp.id, work_date: date, shift_id: shiftId || null, status: cur?.status || 'di_lam', check_in: f.check_in, check_out: f.check_out,
-        ot_hours: f.ot_hours || 0, note: f.note || null, ...(self ? {} : { lunch: f.lunch !== false }), ...patch });
+      await rpc('att_save_day', { employee_id: emp.id, work_date: date, shift_id: shiftId || null, status: cur?.status || 'di_lam', note: note || null,
+        ...(self ? {} : { lunch }), ...patch });
       refresh(); setUndo({ before, msg });
     } catch (e) { setErr(e.message); } finally { setBusy(false); }
   };
   const doUndo = async () => {
     const b = undo.before; setUndo(null);
-    await save(b ? { status: b.status, check_in: b.check_in, check_out: b.check_out, ot_hours: b.ot_hours, note: b.note, lunch: !b.no_lunch } : { status: 'xoa' });
+    await save(b ? { status: b.status, note: b.note, ...(self ? {} : { lunch: !b.no_lunch }) } : { status: 'xoa' });
     setUndo(null); toast('Đã hoàn tác');
   };
-  const canTime = !lk && (!cur || working);
+  const toggleLunch = (v) => { setLunch(v); if (cur && WORKING.includes(cur.status)) save({ lunch: v }, v ? 'Có hỗ trợ ăn trưa' : 'Bỏ hỗ trợ ăn trưa'); };
   return (
-    <Modal title={dayName(date)} subtitle={`${emp.name}${cur ? ` · ${cur.self_marked ? 'nhân viên tự chấm' : 'quản lý chấm'}` : ''}`} onClose={onClose} size="sm">
+    <Modal title={dayName(date)} subtitle={`${emp.name}${cur ? ` · ${cur.self_marked ? 'nhân viên tự chấm' : 'quản lý chấm'}` : ' · chưa chấm'}`} onClose={onClose} size="sm">
       <div className="stack">
         {lk && <Note tone="warn">Ngày này thuộc bảng lương {lk.code} đã chốt — không sửa được.</Note>}
         {data.shifts.length > 0 && (
@@ -153,38 +151,29 @@ function DayEditor({ data, emp, date, onClose }) {
             </div>
           </div>
         )}
-        <div className="field" role="group" aria-label="Chấm công"><span className="field-label">Chấm công (bấm là lưu)</span>
-          <div className="att-seg">
+        <div className="field" role="group" aria-label="Chấm công"><span className="field-label">Bấm để chấm (lưu ngay)</span>
+          <div className="att-choices">
             {Object.entries(ST).map(([k, s]) => (
-              <button key={k} type="button" disabled={!!lk || busy} className={`att-opt st-${s.cls}${cur?.status === k ? ' on' : ''}`} aria-pressed={cur?.status === k}
-                onClick={() => save({ status: k }, s.label)}><span className="att-mark" />{s.label}</button>
+              <button key={k} type="button" disabled={!!lk || busy} className={`att-choice st-${s.cls}${cur?.status === k ? ' on' : ''}`} aria-pressed={cur?.status === k}
+                onClick={() => save({ status: k }, s.label)}>
+                <span className="att-mark" /><span><b>{k.startsWith('nghi') ? 'Nghỉ ' : ''}{s.label}</b><small>{s.hint}</small></span>
+                {cur?.status === k && <Icon name="check" size={16} className="att-choice-tick" />}
+              </button>
             ))}
-            <button type="button" disabled={!!lk || busy || !cur} className={`att-opt st-none${!cur ? ' on' : ''}`} onClick={() => save({ status: 'xoa' }, 'Chưa chấm')}>Chưa chấm</button>
           </div>
         </div>
-        {undo && <div className="row gap-s small"><Icon name="check" size={14} /><span>Đã lưu: {undo.msg || 'giờ làm'}</span><button type="button" className="link-btn" onClick={doUndo}>Hoàn tác</button></div>}
-        {canTime && (
-          <div className="att-times">
-            <Field label="Giờ vào">
-              <div className="row gap-s"><Input type="time" value={f.check_in} onChange={(v) => setF((s) => ({ ...s, check_in: v }))} />
-                {date === data.today && <Btn small onClick={() => setF((s) => ({ ...s, check_in: nowHM() }))}>Bây giờ</Btn>}</div>
-            </Field>
-            <Field label="Giờ ra">
-              <div className="row gap-s"><Input type="time" value={f.check_out} onChange={(v) => setF((s) => ({ ...s, check_out: v }))} />
-                {date === data.today && <Btn small onClick={() => setF((s) => ({ ...s, check_out: nowHM() }))}>Bây giờ</Btn>}</div>
-            </Field>
-            {!self && <Field label="Làm thêm (giờ)"><NumInput money={false} min={0} value={f.ot_hours} onChange={(v) => setF((s) => ({ ...s, ot_hours: v }))} /></Field>}
-            {!self && lunchOn && <div className="field" style={{ alignSelf: 'end' }}><Check checked={f.lunch !== false} onChange={(v) => setF((s) => ({ ...s, lunch: v }))}>Có ăn trưa (hỗ trợ)</Check></div>}
-            {self && lunchOn && cur && <div className="small muted" style={{ gridColumn: '1 / -1' }}>{cur.no_lunch ? 'Ngày này không tính ăn trưa' : 'Ngày này có tính hỗ trợ ăn trưa'}</div>}
-            <Field label="Ghi chú" wide><Input value={f.note} onChange={(v) => setF((s) => ({ ...s, note: v }))} placeholder="vd. đi khám, đổi ca…" /></Field>
-            <div className="row gap-s" style={{ gridColumn: '1 / -1' }}>
-              {cur && working && <span className="small muted">{fmtH(cur.hours, true)}{cur.late_minutes ? ` · muộn ${cur.late_minutes} phút` : ''}{cur.early_minutes ? ` · về sớm ${cur.early_minutes} phút` : ''}{cur.ot_hours ? ` · làm thêm ${fq(cur.ot_hours)}g` : ''}</span>}
-              <span className="grow" />
-              <Btn kind="primary" busy={busy} onClick={() => save({ status: cur?.status || 'di_lam' }, 'Giờ làm')}>Lưu giờ</Btn>
-            </div>
-            {self && <div className="small muted" style={{ gridColumn: '1 / -1' }}>Giờ làm thêm do quản lý ghi.</div>}
-          </div>
-        )}
+        {lunchRate > 0 && working && (self
+          ? cur && <div className="small muted">{cur.no_lunch ? 'Ngày này không tính hỗ trợ ăn trưa' : `Ngày này có hỗ trợ ăn trưa (${money(lunchRate)} đ)`}</div>
+          : <div className="att-lunch"><Check checked={lunch} disabled={!!lk || busy} onChange={toggleLunch}>Hỗ trợ ăn trưa <b>({money(lunchRate)} đ)</b></Check></div>)}
+        <Field label="Ghi chú" hint={cur ? 'Lưu khi rời ô' : 'Lưu cùng lúc bấm chấm'}>
+          <Input value={note} onChange={setNote} disabled={!!lk} placeholder="vd. đi khám, đổi ca…"
+            onBlur={() => { if (cur && (note || '') !== (cur.note || '')) save({}, 'Ghi chú'); }} />
+        </Field>
+        <div className="row gap-s small">
+          {undo ? <><Icon name="check" size={14} /><span>Đã lưu: {undo.msg}</span><button type="button" className="link-btn" onClick={doUndo}>Hoàn tác</button></> : <span />}
+          <span className="grow" />
+          {cur && !lk && <button type="button" className="link-btn" disabled={busy} onClick={() => save({ status: 'xoa' }, 'Xóa chấm công')}>Xóa chấm công ngày này</button>}
+        </div>
         {err && <Note tone="bad">{err}</Note>}
       </div>
     </Modal>
@@ -192,15 +181,17 @@ function DayEditor({ data, emp, date, onClose }) {
 }
 
 // ---------- tổng hợp công & lương ----------
-const congText = (s) => `${fq(s.days)} công${s.half_days ? ` (${s.half_days} nửa ngày)` : ''}`;
-function Kpis({ emp }) {
+function Kpis({ data, emp }) {
   const s = emp.summary;
   return (
     <div className="kpis kpis-4 att-kpis">
-      <div className="kpi key"><span className="kpi-label">Ngày công</span><span className="kpi-value">{fq(s.days)}</span><span className="kpi-sub">{s.half_days ? `${s.half_days} ngày nửa công · ` : ''}chuẩn {s.std_days}</span></div>
-      <div className="kpi"><span className="kpi-label">Giờ làm</span><span className="kpi-value">{fmtH(s.hours, true)}</span><span className="kpi-sub">{s.ot_hours ? `làm thêm ${fq(s.ot_hours)} giờ` : 'không làm thêm'}</span></div>
-      <div className="kpi"><span className="kpi-label">Nghỉ</span><span className="kpi-value">{s.leave_days + s.absent_days}</span><span className="kpi-sub">{s.leave_days} có phép · {s.absent_days} không phép</span></div>
-      <div className="kpi"><span className="kpi-label">Đi muộn / về sớm</span><span className="kpi-value">{s.lates}</span><span className="kpi-sub">{s.self_count} lần tự chấm</span></div>
+      <div className="kpi key"><span className="kpi-label">Công tính lương</span><span className="kpi-value">{fq(s.paid_days)}</span>
+        <span className="kpi-sub">{fq(s.days)} ngày đi làm{s.half_days ? ` (${s.half_days} nửa ngày)` : ''} · chuẩn {s.std_days}</span></div>
+      <div className="kpi"><span className="kpi-label">Nghỉ có lương</span><span className="kpi-value">{s.leave_days}</span><span className="kpi-sub">vẫn tính công</span></div>
+      <div className="kpi"><span className="kpi-label">Nghỉ không lương</span><span className="kpi-value">{s.absent_days}</span><span className="kpi-sub">không tính công</span></div>
+      {s.revenue != null
+        ? <div className="kpi"><span className="kpi-label">Doanh thu tháng</span><span className="kpi-value">{money(s.revenue)}</span><span className="kpi-sub">hưởng {pctText(s.revenue_pct)}</span></div>
+        : <div className="kpi"><span className="kpi-label">Ngày chưa chấm</span><span className="kpi-value">{missingDays(data, emp.id)}</span><span className="kpi-sub">đến hôm nay</span></div>}
     </div>
   );
 }
@@ -208,19 +199,39 @@ function Kpis({ emp }) {
 function PayCard({ emp, title = 'Lương tạm tính tháng này' }) {
   const p = emp.pay; const s = emp.summary;
   if (!p) return null;
-  const paid = p.rate ? Math.round((p.base * s.std_days) / p.rate * 100) / 100 : 0; // số công được trả (gồm ngày phép nếu thiết lập tính công)
-  const base = p.type === 'ngay_cong' ? `${money(p.rate)} ÷ ${s.std_days} × ${fq(paid)} công${paid > s.days ? ` (gồm ${fq(paid - s.days)} ngày phép)` : ''}` : p.type === 'ca' ? `${money(p.rate)} × ${fq(s.shifts)} ca`
-    : p.type === 'gio' ? `${money(p.rate)} × ${fq(s.hours)} giờ` : 'Cố định mỗi kỳ';
-  const lines = [['Lương chính', p.base, `${PAY_TYPE[p.type] || ''} · ${base}`], ['Làm thêm', p.ot], ['Thưởng doanh thu', p.bonus], ['Hoa hồng', p.commission],
-    ['Ăn trưa', s.lunch_amount || 0, s.lunch_amount ? `${s.lunch_days} ngày × ${money(s.lunch_rate)}` : ''], ['Phụ cấp', p.allowance - (s.lunch_amount || 0)], ['Giảm trừ', -p.deduction]]
-    .filter(([, v], i) => i === 0 || v);
+  const leave = s.leave_days ? ` (gồm ${s.leave_days} ngày nghỉ có lương)` : '';
+  const base = p.type === 'ngay_cong' ? `${money(p.rate)} ÷ ${s.std_days} công × ${fq(s.paid_days)} công${leave}`
+    : p.type === 'ca' ? `${money(p.rate)} × ${fq(s.shifts + s.leave_days)} ca${leave}`
+      : p.type === 'gio' ? `${money(p.rate)} × ${fq(s.hours)} giờ${s.leave_days ? ` + ${s.leave_days} ngày nghỉ có lương` : ''}` : 'Cố định mỗi tháng';
+  const lines = [
+    ['Lương chính', p.base, `${PAY_TYPE[p.type] || ''} · ${base}`, true],
+    ['Hưởng % doanh thu', p.revenue_share, `${pctText(s.revenue_pct)} × ${money(s.revenue)} đ doanh thu đến hôm nay`, s.revenue_pct > 0 || s.revenue > 0],
+    ['Hỗ trợ ăn trưa', p.lunch, `${s.lunch_days} ngày × ${money(s.lunch_rate)} đ`, s.lunch_rate > 0],
+  ].filter((l) => l[3]);
+  return (
+    <section className="card stack-s att-pay">
+      <div className="att-pay-head"><span className="small muted">{title}</span><span className="att-total">{money(p.total)} đ</span></div>
+      {lines.map(([l, v, sub]) => (
+        <div key={l} className="row att-payline"><span className="grow">{l}<div className="small muted">{sub}</div></span><b>{money(v)}</b></div>
+      ))}
+      <div className="small muted">Tạm tính theo chấm công và doanh thu đến hôm nay; số chính thức theo bảng lương được chốt.</div>
+    </section>
+  );
+}
+
+// Doanh thu trong tháng của một người (nhân viên xem của mình; người quản lý lương sửa được)
+function RevenueList({ data, emp, edit, onEdit }) {
+  const rows = (data.revenues || []).filter((r) => r.employee_id === emp.id);
+  if (!rows.length && !edit) return null;
   return (
     <section className="card stack-s">
-      <div className="row"><b className="grow">{title}</b><span className="kpi-value att-total">{money(p.total)} đ</span></div>
-      {lines.map(([l, v, sub]) => (
-        <div key={l} className="row att-payline"><span className="grow">{l}{sub && <div className="small muted">{sub}</div>}</span><span className={v < 0 ? 'bad' : ''}>{v < 0 ? `−${money(-v)}` : money(v)}</span></div>
-      ))}
-      <div className="small muted">Tạm tính theo chấm công đến hôm nay; số chính thức theo bảng lương chủ cửa hàng chốt.</div>
+      <div className="row"><b className="grow">Doanh thu tháng {Number(data.month.slice(5))}</b>
+        {edit && <Btn small icon="plus" onClick={() => onEdit({ employee_id: emp.id })}>Thêm</Btn>}</div>
+      <Table dense rows={rows} empty="Chưa có doanh thu trong tháng" onRow={edit ? (r) => onEdit(r) : undefined} columns={[
+        { key: 'd', label: 'Ngày', render: (r) => dmy(r.rev_date) },
+        { key: 'n', label: 'Ghi chú', render: (r) => r.note || <span className="muted">—</span> },
+        { key: 'a', label: 'Doanh thu', align: 'right', render: (r) => <b>{money(r.amount)}</b> },
+      ]} />
     </section>
   );
 }
@@ -248,30 +259,30 @@ export function CopyAttLink({ label = 'Link chấm công' }) {
 }
 
 // ---------- TRANG CỦA NHÂN VIÊN ----------
-function ClockCard({ data, emp }) {
+// Chấm nhanh hôm nay: một chạm Đủ công / Nửa ngày; nghỉ hoặc ghi chú thì mở popup của ngày
+function TodayCard({ data, emp, onPick }) {
   const { run, busy } = useAction();
-  const [now, setNow] = useState(nowHM());
-  useEffect(() => { const t = setInterval(() => setNow(nowHM()), 15000); return () => clearInterval(t); }, []);
   const rows = entriesOf(data, emp.id, data.today);
-  const open = rows.find((r) => WORKING.includes(r.status) && r.check_in && !r.check_out);
-  const done = rows.filter((r) => r.check_in && r.check_out);
-  const off = rows.find((r) => !WORKING.includes(r.status));
+  const main = rows.find((r) => WORKING.includes(r.status)) || rows[0];
   const sched = schedOf(data, emp.id, data.today);
   const locked = lockOf(data, emp.id, data.today);
+  const mark = (status) => run('att_save_day', { employee_id: emp.id, work_date: data.today, shift_id: main ? main.shift_id : sched[0]?.shift_id || null, status },
+    `Đã chấm hôm nay: ${ST[status].label}`);
   return (
-    <section className="card att-clock">
+    <section className="card att-today">
       <div className="grow stack-s">
-        <div className="small muted">{dayName(data.today)}{sched.length ? ` · lịch: ${sched.map((s) => `${s.name} ${s.start_time}–${s.end_time}`).join(', ')}` : ''}</div>
-        <div className="att-now"><Icon name="clock" size={22} />{now}</div>
-        <div className="small">
-          {open ? <>Đang trong ca{open.shift_name ? ` ${open.shift_name}` : ''} từ <b>{open.check_in}</b>{open.late_minutes ? <span className="warn"> · muộn {open.late_minutes} phút</span> : ''}</>
-            : off ? <>Hôm nay: <b>{ST[off.status].label}</b></>
-              : done.length ? <>Đã chấm: {done.map((r) => `${r.check_in}–${r.check_out}`).join(', ')}</> : 'Chưa vào ca hôm nay'}
-        </div>
+        <div className="small muted">Hôm nay · {dayName(data.today)}{sched.length ? ` · lịch: ${sched.map((s) => s.name).join(', ')}` : ''}</div>
+        {main
+          ? <div className={`att-today-st st-${ST[main.status].cls}`}><span className="att-mark" />{main.status.startsWith('nghi') ? 'Nghỉ ' : ''}{ST[main.status].label}</div>
+          : <div className="att-today-st muted">Bạn chưa chấm công hôm nay</div>}
       </div>
-      {!locked && (open
-        ? <Btn kind="primary" className="att-big" busy={busy} icon="out" onClick={() => run('att_clock', { action: 'out' }, (x) => `Đã ra ca lúc ${x.check_out}`)}>Ra ca</Btn>
-        : <Btn kind="primary" className="att-big" busy={busy} icon="in" disabled={!!off} onClick={() => run('att_clock', { action: 'in' }, (x) => `Đã vào ca lúc ${x.check_in}${x.shift ? ` (${x.shift})` : ''}${x.late > 0 ? ` · muộn ${x.late} phút` : ''}`)}>Vào ca</Btn>)}
+      {!locked && (
+        <div className="row gap-s att-today-btns">
+          <Btn kind={main?.status === 'di_lam' ? 'primary' : 'ghost'} className="att-big" busy={busy} icon="check" onClick={() => mark('di_lam')}>Đủ công</Btn>
+          <Btn kind={main?.status === 'nua_ngay' ? 'primary' : 'ghost'} className="att-big" busy={busy} onClick={() => mark('nua_ngay')}>Nửa ngày</Btn>
+          <Btn className="att-big" onClick={() => onPick(data.today)}>Nghỉ / khác…</Btn>
+        </div>
+      )}
     </section>
   );
 }
@@ -283,22 +294,22 @@ export function MyAttendancePage() {
   return (
     <div className="stack">
       <div className="page-head"><div className="grow"><h1 className="page-title">Chấm công của tôi</h1></div><MonthNav month={month} setMonth={setMonth} /></div>
-      <CopyAttLink label="Link chấm công của bạn (lưu lại để mở nhanh)" />
       <ErrorBox error={q.error} />
       {!data ? <Loading /> : !data.linked ? (
         <Note tone="warn">Tài khoản của bạn chưa gắn với hồ sơ nhân viên nào nên chưa chấm công được. Nhờ chủ cửa hàng mở Nhân viên › Danh sách nhân viên, chọn tên bạn và gắn ô “Tài khoản đăng nhập”.</Note>
       ) : (
         <>
-          {month === data.today.slice(0, 7) && <ClockCard data={data} emp={emp} />}
+          {month === data.today.slice(0, 7) && <TodayCard data={data} emp={emp} onPick={setPick} />}
           <div className="att-layout">
             <section className="card stack-s">
-              <div className="row"><b className="grow">Bảng công tháng {Number(month.slice(5))}/{month.slice(0, 4)}</b><span className="small muted">Bấm vào ngày để chấm</span></div>
+              <div className="row"><b className="grow">Bảng công tháng {Number(month.slice(5))}/{month.slice(0, 4)}</b><span className="small muted">Bấm vào ngày để chấm hoặc sửa</span></div>
               <MonthGrid data={data} emp={emp} onPick={setPick} />
               <Legend />
             </section>
             <div className="stack">
-              <Kpis emp={emp} />
-              <PayCard emp={emp} title={month === data.today.slice(0, 7) ? 'Lương tạm tính tháng này' : 'Lương tạm tính tháng'} />
+              <PayCard emp={emp} title={month === data.today.slice(0, 7) ? 'Lương tạm tính tháng này' : `Lương tạm tính tháng ${Number(month.slice(5))}`} />
+              <Kpis data={data} emp={emp} />
+              <RevenueList data={data} emp={emp} />
             </div>
           </div>
           <section className="card stack-s">
@@ -306,15 +317,90 @@ export function MyAttendancePage() {
             <Table dense rows={data.payslips} empty="Chưa có bảng lương nào" columns={[
               { key: 'c', label: 'Bảng lương', render: (l) => <><div className="cell-main">{l.name}</div><div className="cell-sub">{l.code} · {dmy(l.period_from)} – {dmy(l.period_to)}</div></> },
               { key: 'b', label: 'Lương chính', align: 'right', render: (l) => money(l.base) },
-              { key: 'o', label: 'Cộng thêm', align: 'right', render: (l) => money(l.ot + l.bonus + l.commission + l.allowance + Math.max(0, l.adjust)) },
-              { key: 'd', label: 'Trừ', align: 'right', render: (l) => money(l.deduction + Math.max(0, -l.adjust)) },
+              { key: 'r', label: '% doanh thu', align: 'right', render: (l) => money(l.commission + l.bonus) },
+              { key: 'a', label: 'Ăn trưa', align: 'right', render: (l) => money(l.allowance) },
+              { key: 'j', label: 'Cộng / trừ', align: 'right', render: (l) => money(l.adjust + l.ot - l.deduction) },
               { key: 't', label: 'Thực nhận', align: 'right', render: (l) => <b>{money(l.total)}</b> },
               { key: 's', label: 'Trạng thái', render: (l) => (l.status === 'tam' ? <Pill tone="warn">Tạm tính</Pill> : l.unpaid > 0 ? <Pill tone="info">Chờ trả {money(l.unpaid)}</Pill> : <Pill tone="good">Đã trả</Pill>) },
             ]} />
           </section>
+          <CopyAttLink label="Link chấm công của bạn (lưu lại để mở nhanh)" />
         </>
       )}
       {pick && emp && <DayEditor data={data} emp={emp} date={pick} onClose={() => setPick(null)} />}
+    </div>
+  );
+}
+
+// ---------- DOANH THU NHÂN VIÊN (người quản lý lương) ----------
+function RevenueForm({ data, row, onClose }) {
+  const { run, busy } = useAction();
+  const [f, setF] = useState({ employee_id: row.employee_id || '', rev_date: row.rev_date || revDefaultDate(data), amount: row.amount ?? null, note: row.note || '' });
+  const set = (k, v) => setF((s) => ({ ...s, [k]: v }));
+  const emp = data.employees.find((e) => e.id === f.employee_id);
+  const share = emp && f.amount ? f.amount * (emp.summary.revenue_pct || 0) / 100 : 0;
+  return (
+    <Modal title={row.id ? 'Sửa doanh thu' : 'Thêm doanh thu'} onClose={onClose} size="sm"
+      footer={<>
+        {row.id && <ConfirmBtn kind="danger" icon="trash" busy={busy} onConfirm={async () => { if (await run('delete_staff_revenue', { id: row.id }, 'Đã xóa doanh thu')) onClose(); }}>Xóa</ConfirmBtn>}
+        <span className="grow" /><Btn onClick={onClose}>Thôi</Btn>
+        <Btn kind="primary" busy={busy} onClick={async () => { if (await run('save_staff_revenue', { id: row.id || null, ...f }, 'Đã lưu doanh thu')) onClose(); }}>Lưu</Btn>
+      </>}>
+      <div className="stack">
+        <Field label="Nhân viên" required><Select value={f.employee_id} onChange={(v) => set('employee_id', v)} placeholder="Chọn nhân viên"
+          options={data.employees.filter((e) => e.active || e.id === f.employee_id).map((e) => ({ value: e.id, label: `${e.name} · ${e.code}` }))} /></Field>
+        <div className="grid">
+          <Field label="Ngày" required><DateInput value={f.rev_date} onChange={(v) => set('rev_date', v)} /></Field>
+          <Field label="Doanh thu" required><NumInput value={f.amount} onChange={(v) => set('amount', v)} autoFocus /></Field>
+        </div>
+        <Field label="Ghi chú"><Input value={f.note} onChange={(v) => set('note', v)} placeholder="vd. đơn khách Hà, bán bộ ấm…" /></Field>
+        {emp && <div className="small muted">{emp.name} hưởng {pctText(emp.summary.revenue_pct)} doanh thu{share ? ` → cộng ${money(share)} đ vào lương` : ''}.</div>}
+      </div>
+    </Modal>
+  );
+}
+
+// Ô đặt % doanh thu ngay trên bảng: sửa xong bấm Lưu
+function PctCell({ emp }) {
+  const { run, busy } = useAction();
+  const [v, setV] = useState(emp.summary.revenue_pct || 0);
+  useEffect(() => setV(emp.summary.revenue_pct || 0), [emp.summary.revenue_pct]);
+  const dirty = Number(v || 0) !== Number(emp.summary.revenue_pct || 0);
+  return (
+    <div className="row gap-s att-pct" onClick={(e) => e.stopPropagation()}>
+      <NumInput money={false} suffix="%" min={0} max={100} value={v} onChange={setV} style={{ width: 96 }} aria-label={`% doanh thu của ${emp.name}`} />
+      {dirty && <Btn small kind="primary" busy={busy} onClick={() => run('set_revenue_pct', { employee_id: emp.id, pct: Number(v) || 0 }, `Đã đặt ${pctText(v)} doanh thu cho ${emp.name}`)}>Lưu</Btn>}
+    </div>
+  );
+}
+
+function RevenueBoard({ data, onEdit }) {
+  const emps = data.employees.filter((e) => e.active || e.summary.revenue);
+  const total = emps.reduce((s, e) => s + (e.summary.revenue || 0), 0);
+  const share = emps.reduce((s, e) => s + (e.pay?.revenue_share || 0), 0);
+  const name = (id) => data.employees.find((e) => e.id === id)?.name || '—';
+  return (
+    <div className="stack">
+      <section className="card stack-s">
+        <div className="row gap"><b className="grow">% doanh thu từng người</b><span className="small muted">Doanh thu tháng: <b>{money(total)} đ</b> · trả theo %: <b>{money(share)} đ</b></span></div>
+        <Table rows={emps} empty="Chưa có nhân viên" columns={[
+          { key: 'n', label: 'Nhân viên', render: (e) => <><div className="cell-main">{e.name}</div><div className="cell-sub">{e.code}{e.title ? ` · ${e.title}` : ''}</div></> },
+          { key: 'p', label: '% được hưởng', render: (e) => <PctCell emp={e} /> },
+          { key: 'r', label: 'Doanh thu tháng', align: 'right', render: (e) => money(e.summary.revenue) },
+          { key: 's', label: 'Được hưởng', align: 'right', render: (e) => <b>{money(e.pay?.revenue_share)}</b> },
+          { key: 'a', label: '', align: 'right', render: (e) => <Btn small icon="plus" onClick={(ev) => { ev.stopPropagation(); onEdit({ employee_id: e.id }); }}>Doanh thu</Btn> },
+        ]} />
+      </section>
+      <section className="card stack-s">
+        <div className="row"><b className="grow">Các lần nhập doanh thu tháng {Number(data.month.slice(5))}</b><Btn small kind="primary" icon="plus" onClick={() => onEdit({})}>Thêm doanh thu</Btn></div>
+        <Table rows={data.revenues} empty="Chưa nhập doanh thu nào trong tháng" onRow={(r) => onEdit(r)} columns={[
+          { key: 'd', label: 'Ngày', render: (r) => dmy(r.rev_date) },
+          { key: 'e', label: 'Nhân viên', render: (r) => name(r.employee_id) },
+          { key: 'n', label: 'Ghi chú', render: (r) => r.note || <span className="muted">—</span> },
+          { key: 'a', label: 'Doanh thu', align: 'right', render: (r) => <b>{money(r.amount)}</b> },
+        ]} />
+        <div className="small muted">Doanh thu từ hoạt động bán của nhân viên do người quản lý lương nhập. Lương tạm tính cộng % doanh thu của tháng ngay khi nhập; bấm một dòng để sửa hoặc xóa.</div>
+      </section>
     </div>
   );
 }
@@ -328,19 +414,16 @@ export function AttendanceBoardPage(props) {
   const [search, setSearch] = useState('');
   const [pick, setPick] = useState(null);
   const [setup, setSetup] = useState(false);
+  const [rev, setRev] = useState(null);
   const emps = data?.employees || [];
   const emp = emps.find((e) => e.id === tab);
   const rows = emps.filter((e) => match(`${e.code} ${e.name} ${e.title || ''}`, search));
   const pay = !!data?.can_pay;
-  const missing = (e) => {
-    let n = 0;
-    for (let d = data.from; d <= data.to && d <= data.today; d = addDays(d, 1)) if (expected(data, e.id, d) && !entriesOf(data, e.id, d).length) n += 1;
-    return n;
-  };
-  const xlsx = () => exportXlsx(`bang-cong-${month}.xlsx`, [{ name: `Công ${month}`, rows: emps.map((e) => ({ code: e.code, name: e.name, ...e.summary, total: e.pay?.total })), columns: [
-    { key: 'code', label: 'Mã' }, { key: 'name', label: 'Nhân viên' }, { key: 'days', label: 'Ngày công' }, { key: 'half_days', label: 'Nửa ngày' }, { key: 'leave_days', label: 'Nghỉ có phép' },
-    { key: 'absent_days', label: 'Nghỉ không phép' }, { key: 'hours', label: 'Giờ làm' }, { key: 'ot_hours', label: 'Làm thêm (giờ)' }, { key: 'lates', label: 'Muộn / sớm' },
-    { key: 'self_count', label: 'Lần tự chấm' }, ...(pay ? [{ key: 'total', label: 'Lương tạm tính' }] : [])] }]);
+  const view = emp ? 'nguoi' : pay && tab === 'doanh-thu' ? 'doanh-thu' : 'tong-hop';
+  const xlsx = () => exportXlsx(`bang-cong-${month}.xlsx`, [{ name: `Công ${month}`, rows: emps.map((e) => ({ code: e.code, name: e.name, ...e.summary, missing: missingDays(data, e.id), share: e.pay?.revenue_share, total: e.pay?.total })), columns: [
+    { key: 'code', label: 'Mã' }, { key: 'name', label: 'Nhân viên' }, { key: 'days', label: 'Ngày đi làm' }, { key: 'half_days', label: 'Trong đó nửa ngày' },
+    { key: 'leave_days', label: 'Nghỉ có phép có lương' }, { key: 'absent_days', label: 'Nghỉ có phép không lương' }, { key: 'paid_days', label: 'Công tính lương' }, { key: 'missing', label: 'Ngày chưa chấm' },
+    ...(pay ? [{ key: 'revenue', label: 'Doanh thu' }, { key: 'revenue_pct', label: '% hưởng' }, { key: 'share', label: 'Hưởng % doanh thu' }, { key: 'lunch_amount', label: 'Ăn trưa' }, { key: 'total', label: 'Lương tạm tính' }] : [])] }]);
   return (
     <div className="stack">
       <div className="page-head"><div className="grow"><h1 className="page-title">Bảng chấm công</h1></div>
@@ -353,41 +436,52 @@ export function AttendanceBoardPage(props) {
       <ErrorBox error={q.error} />
       {!data ? <Loading /> : (
         <>
-          <Tabs value={emp ? tab : 'tong-hop'} onChange={setTab} tabs={[{ value: 'tong-hop', label: 'Tổng hợp' }, ...emps.map((e) => ({ value: e.id, label: e.name }))]} />
-          {!emp ? (
-            <section className="card stack-s">
-              <div className="row gap"><Search value={search} onChange={setSearch} placeholder="Tìm nhân viên" /><span className="grow" />
-                {pay && <span className="small muted">Tổng lương tạm tính: <b>{money(emps.reduce((s, e) => s + (e.pay?.total || 0), 0))} đ</b></span>}</div>
-              <CopyAttLink label="Link chấm công gửi cho nhân viên" />
-              <Table rows={rows} empty="Chưa có nhân viên — thêm ở Nhân viên › Danh sách nhân viên" onRow={(e) => setTab(e.id)} columns={[
-                { key: 'n', label: 'Nhân viên', render: (e) => <><div className="cell-main">{e.name}{!e.active && <> <Pill tone="mute">đã nghỉ</Pill></>}</div>
-                  <div className="cell-sub">{e.code}{e.title ? ` · ${e.title}` : ''}{!e.linked ? ' · chưa gắn tài khoản' : ''}</div></> },
-                { key: 'c', label: 'Ngày công', align: 'right', render: (e) => <b>{fq(e.summary.days)}</b> },
-                { key: 'h', label: 'Giờ làm', align: 'right', render: (e) => fmtH(e.summary.hours) },
-                { key: 'o', label: 'Làm thêm', align: 'right', render: (e) => (e.summary.ot_hours ? `${fq(e.summary.ot_hours)}g` : '—') },
-                { key: 'p', label: 'Nghỉ (phép / không)', align: 'right', render: (e) => `${e.summary.leave_days} / ${e.summary.absent_days}` },
-                { key: 'l', label: 'Muộn / sớm', align: 'right', render: (e) => (e.summary.lates ? <span className="warn">{e.summary.lates}</span> : '0') },
-                { key: 'm', label: 'Chưa chấm', align: 'right', render: (e) => { const n = missing(e); return n ? <span className="bad">{n} ngày</span> : <span className="good">Đủ</span>; } },
-                { key: 's', label: 'Tự chấm', align: 'right', render: (e) => e.summary.self_count },
-                ...(pay ? [{ key: 't', label: 'Lương tạm tính', align: 'right', render: (e) => <b>{money(e.pay.total)}</b> }] : []),
-              ]} />
-              <div className="small muted">Bấm vào một người để xem lưới công từng ngày và sửa. “Chưa chấm” = ngày có lịch làm (hoặc T2–T7 nếu chưa xếp lịch) đến hôm nay mà chưa có chấm công.</div>
-            </section>
+          <Tabs value={view === 'nguoi' ? tab : view} onChange={setTab} tabs={[{ value: 'tong-hop', label: 'Tổng hợp' }, ...(pay ? [{ value: 'doanh-thu', label: 'Doanh thu', gap: true }] : []),
+            ...emps.map((e, i) => ({ value: e.id, label: e.name, gap: i === 0 }))]} />
+          {view === 'doanh-thu' ? <RevenueBoard data={data} onEdit={setRev} /> : view === 'tong-hop' ? (
+            <>
+              <div className="kpis kpis-4">
+                <div className="kpi"><span className="kpi-label">Nhân viên</span><span className="kpi-value">{emps.filter((e) => e.active).length}</span><span className="kpi-sub">đang làm việc</span></div>
+                <div className="kpi"><span className="kpi-label">Ngày chưa chấm</span><span className="kpi-value">{emps.reduce((s, e) => s + missingDays(data, e.id), 0)}</span><span className="kpi-sub">cả nhóm, đến hôm nay</span></div>
+                {pay && <div className="kpi"><span className="kpi-label">Doanh thu nhân viên</span><span className="kpi-value">{money(emps.reduce((s, e) => s + (e.summary.revenue || 0), 0))}</span><span className="kpi-sub">tháng {Number(month.slice(5))}</span></div>}
+                {pay && <div className="kpi key"><span className="kpi-label">Lương tạm tính</span><span className="kpi-value">{money(emps.reduce((s, e) => s + (e.pay?.total || 0), 0))}</span><span className="kpi-sub">cả nhóm, đến hôm nay</span></div>}
+              </div>
+              <section className="card stack-s">
+                <div className="row gap"><Search value={search} onChange={setSearch} placeholder="Tìm nhân viên" /></div>
+                <Table rows={rows} empty="Chưa có nhân viên — thêm ở Nhân viên › Danh sách nhân viên" onRow={(e) => setTab(e.id)} columns={[
+                  { key: 'n', label: 'Nhân viên', render: (e) => <><div className="cell-main">{e.name}{!e.active && <> <Pill tone="mute">đã nghỉ</Pill></>}</div>
+                    <div className="cell-sub">{e.code}{e.title ? ` · ${e.title}` : ''}{!e.linked ? ' · chưa gắn tài khoản' : ''}</div></> },
+                  { key: 'c', label: 'Công tính lương', align: 'right', render: (e) => <><b>{fq(e.summary.paid_days)}</b>{e.summary.half_days ? <div className="cell-sub">{e.summary.half_days} nửa ngày</div> : null}</> },
+                  { key: 'p', label: 'Nghỉ có lương', align: 'right', render: (e) => e.summary.leave_days || '—' },
+                  { key: 'k', label: 'Nghỉ không lương', align: 'right', render: (e) => e.summary.absent_days || '—' },
+                  { key: 'm', label: 'Chưa chấm', align: 'right', render: (e) => { const n = missingDays(data, e.id); return n ? <span className="bad">{n} ngày</span> : <span className="good">Đủ</span>; } },
+                  ...(pay ? [{ key: 'r', label: 'Doanh thu', align: 'right', render: (e) => (e.summary.revenue ? <>{money(e.summary.revenue)}<div className="cell-sub">hưởng {pctText(e.summary.revenue_pct)}</div></> : '—') },
+                    { key: 't', label: 'Lương tạm tính', align: 'right', render: (e) => <b>{money(e.pay.total)}</b> }] : []),
+                ]} />
+                <div className="small muted">Bấm vào một người để xem lưới công từng ngày và chấm. “Chưa chấm” = ngày có lịch làm (hoặc T2–T7 nếu chưa xếp lịch) đến hôm nay mà chưa chấm.</div>
+                <CopyAttLink label="Link chấm công gửi cho nhân viên" />
+              </section>
+            </>
           ) : (
             <div className="att-layout">
               <section className="card stack-s">
-                <div className="row gap-s"><b className="grow">{emp.name} · {congText(emp.summary)}</b>
+                <div className="row gap-s"><b className="grow">{emp.name} · tháng {Number(month.slice(5))}/{month.slice(0, 4)}</b>
                   {!emp.linked && <Pill tone="warn">Chưa gắn tài khoản — chưa tự chấm được</Pill>}</div>
                 <MonthGrid data={data} emp={emp} onPick={setPick} />
                 <Legend />
               </section>
-              <div className="stack"><Kpis emp={emp} />{pay && <PayCard emp={emp} title="Lương tạm tính" />}</div>
+              <div className="stack">
+                {pay && <PayCard emp={emp} title="Lương tạm tính" />}
+                <Kpis data={data} emp={emp} />
+                {pay && <RevenueList data={data} emp={emp} edit onEdit={setRev} />}
+              </div>
             </div>
           )}
         </>
       )}
       {pick && emp && <DayEditor data={data} emp={emp} date={pick} onClose={() => setPick(null)} />}
       {setup && data && <SetupForm data={data} onClose={() => setSetup(false)} />}
+      {rev && data && <RevenueForm data={data} row={rev} onClose={() => setRev(null)} />}
     </div>
   );
 }
@@ -401,19 +495,16 @@ function SetupForm({ data, onClose }) {
   return (
     <Modal title="Thiết lập chấm công & lương" onClose={onClose} size="sm"
       footer={<><Btn onClick={onClose}>Thôi</Btn><Btn kind="primary" busy={busy} onClick={async () => {
-        if (await run('save_staff_settings', { settings: { std_days: Number(f.std_days) || 26, std_hours: Number(f.std_hours) || 8, ot_rate: Number(f.ot_rate) || 1,
-          late_grace: Number(f.late_grace) || 0, paid_leave: f.paid_leave !== false, lunch_rate: Number(f.lunch_rate) || 0 } }, 'Đã lưu thiết lập')) { loadBooks(); onClose(); }
+        if (await run('save_staff_settings', { settings: { std_days: Number(f.std_days) || 26, std_hours: Number(f.std_hours) || 8, lunch_rate: Number(f.lunch_rate) || 0 } }, 'Đã lưu thiết lập')) { loadBooks(); onClose(); }
       }}>Lưu</Btn></>}>
       <div className="stack">
         <Field label="Hỗ trợ ăn trưa (đ / ngày đi làm)" hint="Tính cho mỗi ngày đủ công hoặc nửa ngày có tick ăn trưa. 0 = không hỗ trợ. Mức riêng từng người đặt ở hồ sơ nhân viên › Thiết lập lương">
           <NumInput min={0} value={f.lunch_rate} onChange={(v) => set('lunch_rate', v)} /></Field>
         <div className="grid">
           <Field label="Ngày công chuẩn / tháng"><NumInput money={false} min={1} max={31} value={f.std_days} onChange={(v) => set('std_days', v)} /></Field>
-          <Field label="Giờ mỗi ngày công"><NumInput money={false} min={1} max={24} value={f.std_hours} onChange={(v) => set('std_hours', v)} /></Field>
-          <Field label="Hệ số làm thêm"><NumInput money={false} min={1} value={f.ot_rate} onChange={(v) => set('ot_rate', v)} /></Field>
-          <Field label="Cho phép đi muộn (phút)"><NumInput money={false} min={0} value={f.late_grace} onChange={(v) => set('late_grace', v)} /></Field>
+          <Field label="Giờ mỗi ngày công" hint="Dùng cho lương theo giờ"><NumInput money={false} min={1} max={24} value={f.std_hours} onChange={(v) => set('std_hours', v)} /></Field>
         </div>
-        <Check checked={f.paid_leave !== false} onChange={(v) => set('paid_leave', v)}>Ngày nghỉ có phép vẫn tính công</Check>
+        <div className="small muted">Ngày nghỉ có phép có lương luôn tính công; nghỉ có phép không lương không tính.</div>
       </div>
     </Modal>
   );

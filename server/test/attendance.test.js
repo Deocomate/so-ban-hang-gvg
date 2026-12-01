@@ -1,4 +1,4 @@
-// Kiểm thử: nhân viên tự chấm công (vào/ra ca, chấm ngày, nửa ngày), quyền xem công và lương theo tháng
+// Kiểm thử: nhân viên tự chấm công theo ngày (đủ công, nửa ngày, nghỉ), % doanh thu trong lương tạm tính, quyền xem công và lương theo tháng
 import { freshDb, makeApi, suite, finish, TODAY, daysAgo } from './harness.js';
 
 const { G, C, E } = suite();
@@ -30,26 +30,19 @@ C('Lan có employee_id ở sổ TH', (await api.call('my_books')).find((b) => b.
 api.as(hr);
 C('Nhân sự chưa gắn hồ sơ', (await api.call('my_books')).find((b) => b.id === TH).employee_id, null);
 
-G('Nhân viên tự vào / ra ca');
+G('Nhân viên tự chấm hôm nay');
 api.as(lan);
-const vin = await api.call('att_clock', { book_id: TH, action: 'in' });
-C('Vào ca theo lịch hôm nay', vin.shift, 'Ca ngày');
-await E('Không vào ca 2 lần', () => api.call('att_clock', { book_id: TH, action: 'in' }), 'đang trong ca');
+await api.call('att_save_day', { book_id: TH, employee_id: L.id, work_date: today, shift_id: ca, status: 'di_lam', check_in: '08:00' });
 const m1 = await api.call('att_month', { book_id: TH, month });
 const t1 = m1.entries.find((t) => t.work_date === today);
-C('Dòng chấm công tự chấm có giờ vào, chưa có giờ ra', [t1.status, !!t1.check_in, t1.check_out, t1.self_marked], ['di_lam', true, null, 1]);
-api.as(hoa);
-await E('Chưa vào ca thì không ra ca được', () => api.call('att_clock', { book_id: TH, action: 'out' }), 'chưa bấm');
-api.as(hr);
-await E('Tài khoản chưa gắn hồ sơ không tự chấm được', () => api.call('att_clock', { book_id: TH, action: 'in' }), 'chưa gắn');
-api.as(lan);
-await E('Không tự chấm ở sổ không phải thành viên', () => api.call('att_clock', { book_id: VG, action: 'in' }), 'không có quyền');
+C('Dòng tự chấm: đủ công theo giờ ca, không lưu giờ vào', [t1.status, t1.hours, t1.check_in, t1.self_marked], ['di_lam', 8, undefined, 1]);
+await E('Không tự chấm ở sổ không phải thành viên', () => api.call('att_save_day', { book_id: VG, employee_id: L.id, work_date: today, status: 'di_lam' }), 'không có quyền');
 
 G('Nhân viên chỉ xem và chấm của mình');
 C('Lan chỉ thấy chính mình, thấy lương của mình', [m1.employees.map((e) => e.name), m1.can_manage, m1.can_pay, !!m1.employees[0].pay], [['Lan'], false, false, true]);
 await api.call('att_save_day', { book_id: TH, employee_id: L.id, work_date: past, shift_id: past === today ? ca : null, status: 'nua_ngay', ot_hours: 5, note: 'Chiều đi khám' });
 const half = (await api.call('att_month', { book_id: TH, month })).entries.find((t) => t.work_date === past && t.status === 'nua_ngay');
-C('Nửa ngày: nửa số giờ, nhân viên không tự ghi làm thêm', [half.hours, half.ot_hours, half.note], [4, 0, 'Chiều đi khám']);
+C('Nửa ngày: nửa số giờ, giữ ghi chú', [half.hours, half.note], [4, 'Chiều đi khám']);
 await E('Không chấm cho người khác', () => api.call('att_save_day', { book_id: TH, employee_id: H.id, work_date: past, status: 'di_lam' }), 'chính mình');
 await E('Không chấm ngày tương lai', () => api.call('att_save_day', { book_id: TH, employee_id: L.id, work_date: '2099-01-01', status: 'di_lam' }), 'chưa tới');
 await E('Nhân viên không xem bảng công qua truy vấn chung', () => api.q('timesheets', TH), 'Chấm công');
@@ -58,30 +51,37 @@ G('Người có quyền chấm công xem cả nhóm, không thấy lương');
 api.as(hr);
 const m2 = await api.call('att_month', { book_id: TH, month });
 C('Thấy Lan và Hoa, không có lương', [m2.employees.map((e) => e.name).sort(), m2.employees.every((e) => e.pay === null), m2.can_manage], [['Hoa', 'Lan'], true, true]);
-await api.call('att_save_day', { book_id: TH, employee_id: H.id, work_date: past, status: 'di_lam', check_in: '08:00', check_out: '17:00', ot_hours: 1 });
-const hRow = (await api.call('att_month', { book_id: TH, month })).entries.find((t) => t.employee_id === H.id);
-C('Quản lý chấm: không đánh dấu tự chấm, có làm thêm', [hRow.self_marked, hRow.ot_hours, hRow.hours], [0, 1, 9]);
+await api.call('att_save_day', { book_id: TH, employee_id: H.id, work_date: past, status: 'di_lam' });
+const hRow = (await api.call('att_month', { book_id: TH, month })).entries.filter((t) => t.employee_id === H.id).find((t) => t.work_date === past);
+C('Quản lý chấm: không đánh dấu tự chấm, giờ theo ngày công', [hRow.self_marked, hRow.hours], [0, 8]);
+C('Người chỉ có quyền chấm công không thấy doanh thu', [m2.revenues.length, m2.employees[0].summary.revenue], [0, null]);
 
 G('Chủ cửa hàng xem công và lương cả nhóm');
 api.as(owner);
 const m3 = await api.call('att_month', { book_id: TH, month });
 const lanRow = m3.employees.find((e) => e.name === 'Lan');
 const sameDay = past === today;
-C('Công của Lan: 1 ngày + nửa ngày (hoặc 1 nếu cùng ngày)', lanRow.summary.days, sameDay ? 1 : 1.5);
-C('Lương tạm tính theo công', lanRow.pay.base, (sameDay ? 1 : 1.5) * 100000);
+C('Công của Lan: 1 ngày + nửa ngày (chỉ nửa ngày nếu cùng ngày)', lanRow.summary.days, sameDay ? 0.5 : 1.5);
+C('Lương tạm tính theo công', lanRow.pay.base, (sameDay ? 0.5 : 1.5) * 100000);
 C('Đếm số lần tự chấm', lanRow.summary.self_count, sameDay ? 1 : 2);
-C('Chủ thấy lương cố định + làm thêm của Hoa', [m3.employees.find((e) => e.name === 'Hoa').pay.base, m3.employees.find((e) => e.name === 'Hoa').pay.ot > 0], [5000000, true]);
+C('Chủ thấy lương cố định của Hoa', m3.employees.find((e) => e.name === 'Hoa').pay.base, 5000000);
 await api.call('att_save_day', { book_id: TH, employee_id: H.id, work_date: past, status: 'xoa' });
-C('Bỏ chấm (về Chưa chấm) xoá dòng', (await api.call('att_month', { book_id: TH, month })).entries.filter((t) => t.employee_id === H.id).length, 0);
+C('Bỏ chấm (về Chưa chấm) xoá dòng', (await api.call('att_month', { book_id: TH, month })).entries.filter((t) => t.employee_id === H.id && t.work_date === past).length, 0);
 
-G('Ra ca và khoá kỳ đã chốt');
+G('% doanh thu trong lương tạm tính');
+await api.call('set_revenue_pct', { book_id: TH, employee_id: L.id, pct: 5 });
+await api.call('save_staff_revenue', { book_id: TH, employee_id: L.id, rev_date: today, amount: 4000000, note: 'Bán lọ hoa' });
+await api.call('save_staff_revenue', { book_id: TH, employee_id: H.id, rev_date: today, amount: 1000000 });
+const m5 = await api.call('att_month', { book_id: TH, month });
+const lanRev = m5.employees.find((e) => e.name === 'Lan');
+C('Lương tạm tính cộng 5% doanh thu đến hiện tại', [lanRev.summary.revenue, lanRev.summary.revenue_pct, lanRev.pay.revenue_share, lanRev.pay.total], [4000000, 5, 200000, lanRev.pay.base + 200000 + lanRev.pay.lunch]);
+C('Chủ thấy doanh thu của cả nhóm', m5.revenues.length, 2);
 api.as(lan);
-await E('Không ra ca ngay trong cùng phút', () => api.call('att_clock', { book_id: TH, action: 'out' }), 'Vừa vào ca');
-const open = (await api.call('att_month', { book_id: TH, month })).entries.find((t) => t.work_date === today && t.check_in && !t.check_out);
-await api.sql(`update timesheets set check_in = '00:00' where id = ?`, [open.id]);
-const out = await api.call('att_clock', { book_id: TH, action: 'out' });
-C('Ra ca ghi giờ ra', typeof out.check_out, 'string');
+const m6 = await api.call('att_month', { book_id: TH, month });
+C('Nhân viên chỉ thấy doanh thu của mình', [m6.revenues.map((r) => r.note), m6.employees[0].pay.revenue_share], [['Bán lọ hoa'], 200000]);
 api.as(owner);
+
+G('Khoá kỳ đã chốt');
 const ps = await api.call('create_paysheet', { book_id: TH, from: `${month}-01`, to: today });
 await api.call('close_paysheet', { id: ps.id });
 api.as(lan);
@@ -152,7 +152,7 @@ const lunchOf = (e) => lm.employees.find((x) => x.id === e.id);
 C('Mức chung: 2 ngày có ăn trưa × 30.000 (ngày bỏ tick và ngày phép không tính)', [lunchOf(K).summary.lunch_days, lunchOf(K).summary.lunch_amount], [2, 60000]);
 C('Mức riêng của nhân viên', lunchOf(R).summary.lunch_amount, 50000);
 C('Nhân viên không hưởng ăn trưa', lunchOf(X).summary.lunch_amount, 0);
-C('Ăn trưa cộng vào phụ cấp', lunchOf(K).pay.allowance, 60000);
+C('Ăn trưa cộng vào lương tạm tính', lunchOf(K).pay.lunch, 60000);
 C('Bảng công trả mức ăn trưa chung', lm.settings.lunch_rate, 30000);
 api.as(lan);
 await E('Nhân viên không đổi thiết lập lương', () => api.call('save_staff_settings', { book_id: TH, settings: { std_days: 26, std_hours: 8, ot_rate: 1.5, late_grace: 5, lunch_rate: 99999 } }), 'Quản lý lương');

@@ -1481,19 +1481,26 @@ body {
 .att-top { display: flex; align-items: center; gap: 4px; width: 100%; min-width: 0; }
 .att-flags { margin-left: auto; display: flex; gap: 2px; }
 .att-flags i, .att-legend i { font-style: normal; font-size: 9.5px; font-weight: 700; line-height: 14px; min-width: 14px; text-align: center; border-radius: 4px; background: var(--surface-2); color: var(--muted); }
-i.f-late { background: var(--warn-bg); color: var(--warn); }
 i.f-self { background: var(--accent-2); color: var(--accent); }
 .att-legend { display: flex; flex-wrap: wrap; gap: 6px 14px; }
 .att-legend > span { display: inline-flex; align-items: center; gap: 5px; }
 .att-seg { display: flex; flex-wrap: wrap; gap: 6px; }
-.att-opt { display: inline-flex; align-items: center; gap: 7px; padding: 8px 12px; border-radius: 10px; border: 1px solid var(--line); background: var(--surface); cursor: pointer; font-weight: 500; }
-.att-opt.on { background: var(--st-bg); border-color: var(--st); box-shadow: inset 0 0 0 1px var(--st); }
-.att-opt.st-none.on { border-color: var(--muted); box-shadow: none; }
-.att-opt:disabled { opacity: .5; cursor: default; }
-.att-times { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 12px; }
-.att-times .field-wide { grid-column: 1 / -1; }
-.att-clock { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
-.att-now { display: flex; align-items: center; gap: 8px; font-size: 30px; font-weight: 600; font-variant-numeric: tabular-nums; letter-spacing: -.01em; }
+.att-choices { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.att-choice { position: relative; display: flex; align-items: flex-start; gap: 10px; padding: 12px; border-radius: 12px; border: 1px solid var(--line); background: var(--surface); cursor: pointer; text-align: left; color: var(--ink); }
+.att-choice .att-mark { margin-top: 6px; }
+.att-choice b { display: block; font-weight: 600; }
+.att-choice small { display: block; color: var(--muted); font-size: 12px; margin-top: 2px; }
+.att-choice:hover:not(:disabled) { border-color: var(--st); }
+.att-choice.on { background: var(--st-bg); border-color: var(--st); box-shadow: inset 0 0 0 1px var(--st); }
+.att-choice:disabled { opacity: .5; cursor: default; }
+.att-choice-tick { position: absolute; top: 8px; right: 8px; color: var(--st); }
+.att-lunch { padding: 10px 12px; border-radius: 10px; background: var(--surface-2); }
+.att-today { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
+.att-today-st { display: inline-flex; align-items: center; gap: 8px; font-size: 20px; font-weight: 600; }
+.att-today-st .att-mark { width: 22px; height: 8px; }
+.att-pay-head { display: flex; flex-direction: column; gap: 2px; }
+.att-pay .att-total { font-size: 26px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.att-pct { flex-wrap: nowrap; }
 .btn.att-big { min-height: 52px; padding: 0 28px; font-size: 16px; }
 .att-total { font-size: 20px; color: var(--accent); }
 .att-payline { gap: 12px; padding: 4px 0; border-top: 1px dashed var(--line); font-variant-numeric: tabular-nums; }
@@ -1504,8 +1511,9 @@ i.f-self { background: var(--accent-2); color: var(--accent); }
   .att-day { font-size: 11.5px; }
   .att-flags i { font-size: 8.5px; min-width: 11px; line-height: 12px; }
   .att-top { flex-wrap: wrap; gap: 1px; }
-  .att-clock .btn.att-big { width: 100%; }
-  .att-now { font-size: 26px; }
+  .att-today-btns { width: 100%; }
+  .att-today-btns .btn.att-big { flex: 1 1 0; padding: 0 10px; }
+  .att-choices { grid-template-columns: minmax(0, 1fr); }
   .att-nav { width: 100%; }
 }
 .att-seg .chip.on .muted { color: inherit; opacity: .75; }

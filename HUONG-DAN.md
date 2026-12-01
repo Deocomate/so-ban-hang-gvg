@@ -72,15 +72,16 @@ Không còn tự đăng ký tài khoản: mọi người dùng đều do Tổng 
    - Mỗi tài khoản chỉ gắn được với một nhân viên trong sổ. Muốn cấp thêm quyền (bán hàng, kho…) thì Tổng quản trị chỉnh ở **Người dùng & quyền**.
    - Nhân viên quên link: trang **Chấm công của tôi** và trang **Bảng chấm công** đều có ô **Link chấm công** kèm nút **Sao chép**. Mở link này, đăng nhập xong là vào thẳng trang chấm công.
 2. Nhân viên đăng nhập là vào ngay trang **Chấm công của tôi** (trên điện thoại là nút **Chấm công** ở thanh dưới):
-   - Bấm **Vào ca** khi đến, **Ra ca** khi về. Giờ lấy theo đồng hồ máy chủ (giờ Việt Nam), ca lấy theo Lịch làm việc hôm nay. Đi muộn hay về sớm được tính so với giờ của ca.
-   - Lưới cả tháng (T2–CN): bấm một ngày để chấm **Đủ công / Nửa ngày / Nghỉ có phép / Nghỉ không phép / Chưa chấm** (bấm là lưu, có **Hoàn tác**) hoặc sửa giờ vào, giờ ra, ghi chú. Ngày chưa tới không chấm được. Nhân viên không tự ghi giờ làm thêm, phần này do quản lý ghi.
-   - Xem số công, giờ làm, lương tạm tính tháng này và các phiếu lương đã lập (đã trả hay chưa). Nhân viên chỉ xem được của chính mình.
+   - Thẻ **Hôm nay**: bấm **Đủ công** hoặc **Nửa ngày** là chấm xong; nghỉ thì bấm **Nghỉ / khác…**. Không cần giờ vào, giờ ra.
+   - Lưới cả tháng (T2–CN): bấm một ngày để chấm **Đủ công / Nửa ngày / Nghỉ có phép, có lương / Nghỉ có phép, không lương** (bấm là lưu, có **Hoàn tác**), thêm ghi chú hoặc **Xóa chấm công ngày này**. Ngày chưa tới không chấm được.
+   - Xem **lương tạm tính** tháng này (lương chính + % doanh thu được hưởng + hỗ trợ ăn trưa, có diễn giải từng dòng), số công, ngày nghỉ, doanh thu của mình trong tháng và các phiếu lương đã lập. Nhân viên chỉ xem được của chính mình.
 3. Chủ cửa hàng hoặc người có quyền **Chấm công** mở **Nhân viên → Bảng chấm công**:
-   - Tab **Tổng hợp** liệt kê từng người với số ngày công, giờ làm, làm thêm, ngày nghỉ, số lần muộn/sớm, **số ngày còn chưa chấm** và **số lần tự chấm**. Chủ cửa hàng thấy thêm **lương tạm tính** của từng người và tổng quỹ lương.
-   - Bấm tên một người (hoặc tab của họ) để xem lưới tháng và sửa. Ô có chữ **T** là do nhân viên tự chấm, chữ **M** là đi muộn hoặc về sớm.
+   - Tab **Tổng hợp** liệt kê từng người với công tính lương, ngày nghỉ có lương / không lương và **số ngày còn chưa chấm**. Người quản lý lương thấy thêm doanh thu, **lương tạm tính** của từng người và tổng quỹ lương.
+   - Bấm tên một người (hoặc tab của họ) để xem lưới tháng và chấm. Popup chấm một ngày có ô **Hỗ trợ ăn trưa (số tiền)** để tick hoặc bỏ tick. Ô có chữ **T** là do nhân viên tự chấm.
+   - Tab **Doanh thu** (người quản lý lương): đặt **% doanh thu được hưởng** của từng người ngay trên bảng (sửa số rồi bấm Lưu), bấm **Thêm doanh thu** để nhập doanh thu bán hàng của nhân viên theo ngày. Lương tạm tính cộng ngay % doanh thu của tháng; bấm một dòng doanh thu để sửa hoặc xóa. Doanh thu trong kỳ lương đã chốt thì bị khóa.
    - **Chấm theo lịch** điền nhanh "đi làm" cho các ca theo lịch chưa chấm. **Xuất Excel** để lưu bảng công. **Lập bảng lương** tạo bảng lương kỳ đó.
 4. Khi **chốt bảng lương**, mọi ngày trong kỳ bị khóa (biểu tượng ổ khóa), kể cả với chủ cửa hàng. Muốn sửa thì phải hủy bảng lương.
-5. Nửa ngày được tính 0,5 công (lương theo ngày công và theo ca), số giờ bằng nửa ca nếu không nhập giờ vào/ra.
+5. Cách tính: đủ công = 1 công, nửa ngày = 0,5 công; nghỉ có phép có lương vẫn tính 1 công, nghỉ có phép không lương không tính. Lương = lương chính theo công + % doanh thu được hưởng + hỗ trợ ăn trưa. Loại lương, mức lương, % doanh thu và mức ăn trưa riêng đặt ở hồ sơ nhân viên › **Thiết lập lương**.
 
 ### Tài khoản của mỗi người (bấm tên ở góc phải trên → Tài khoản của tôi)
 - Sửa tên, số điện thoại; đổi mật khẩu; đổi email đăng nhập (link xác nhận gửi tới email mới, email cũ nhận thư báo).

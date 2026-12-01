@@ -880,7 +880,7 @@ create table if not exists tax_invoices (
 create index if not exists tax_invoices_book_idx on tax_invoices (book_id, direction, inv_date);
 
 -- ---------- NHÂN VIÊN, CHẤM CÔNG, LƯƠNG ----------
--- pay: cách tính lương {type: ca | gio | ngay_cong | co_dinh, rate, std_days, ot_rate, allowances[], deductions[], bonus[], commission_id}
+-- pay: cách tính lương {type: ca | gio | ngay_cong | co_dinh, rate, std_days, revenue_pct, lunch, lunch_rate}
 create table if not exists employees (
   id text primary key,
   book_id text not null references books(id) on delete cascade,
@@ -935,7 +935,19 @@ create table if not exists timesheets (
 create unique index if not exists timesheets_uq on timesheets (employee_id, work_date, coalesce(shift_id, ''));
 create index if not exists timesheets_book_date_idx on timesheets (book_id, work_date);
 
--- Bảng hoa hồng: rules [{scope: all | category | product, target, basis: doanh_thu | lai_gop | so_luong, value}]
+-- Doanh thu từ hoạt động bán của nhân viên (người quản lý lương nhập); lương cộng % theo employees.pay.revenue_pct
+create table if not exists staff_revenues (
+  id text primary key,
+  book_id text not null references books(id) on delete cascade,
+  employee_id text not null references employees(id) on delete cascade,
+  rev_date text not null,
+  amount real not null,
+  note text,
+  created_by text, created_at text not null
+);
+create index if not exists staff_revenues_emp_idx on staff_revenues (employee_id, rev_date);
+
+-- Bảng hoa hồng (không còn dùng, giữ dữ liệu cũ): rules [{scope: all | category | product, target, basis: doanh_thu | lai_gop | so_luong, value}]
 create table if not exists commission_tables (
   id text primary key,
   book_id text not null references books(id) on delete cascade,
