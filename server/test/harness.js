@@ -6,6 +6,9 @@ import { callRpc, callService } from '../src/domain/rpc.js';
 import { ingestTracking, logCarrierWebhook } from '../src/domain/shipping.js';
 import { ingestBankTxn } from '../src/domain/bank.js';
 import { runScheduled, pushQueue, pushDone } from '../src/domain/notify.js';
+import { bookSet, SAMPLE_BOOKS } from '../src/domain/books.js';
+
+bookSet.list = SAMPLE_BOOKS;
 
 export const TODAY = () => today();
 

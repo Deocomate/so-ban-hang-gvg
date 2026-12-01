@@ -73,7 +73,7 @@ export function createBook(name, short, owner) {
   return id;
 }
 
-// Lần đầu đăng nhập: nếu hệ thống chưa có sổ nào, người đầu tiên thành Tổng quản trị, Quản lý cả 3 sổ.
+// Lần đầu đăng nhập: nếu hệ thống chưa có sổ nào, người đầu tiên thành Tổng quản trị, Quản lý mọi sổ mặc định.
 // Chế độ chạy thử: sổ mẫu cũng tính là đã có sổ, để người đăng ký sau không tạo thêm bộ sổ trùng tên.
 export function bootstrap() {
   if (!ctx.uid) fail('Bạn chưa đăng nhập', 401);
@@ -88,10 +88,13 @@ export function bootstrap() {
   return my_books();
 }
 
+// Sổ của bản cài đặt này, tạo khi hệ thống chưa có sổ nào. Gốm Vũ Gia chạy bộ mã riêng (kho so-ban-hang-vu-gia).
+export const SAMPLE_BOOKS = [['Gốm sứ Thanh Hải', 'TH'], ['Gốm Vũ Gia', 'VG'], ['Anamtile', 'AN']];
+// Kiểm thử và dữ liệu mẫu đặt list = SAMPLE_BOOKS để thử cả ba hồ sơ ngành hàng và cách ly giữa các sổ
+export const bookSet = { list: [['Gốm sứ Thanh Hải', 'TH'], ['Anamtile', 'AN']] };
+
 export function createDefaultBooks(owner) {
-  createBook('Gốm sứ Thanh Hải', 'TH', owner);
-  createBook('Gốm Vũ Gia', 'VG', owner);
-  createBook('Anamtile', 'AN', owner);
+  for (const [name, short] of bookSet.list) createBook(name, short, owner);
 }
 
 // Hệ thống đã chạy trước khi có Anamtile: thêm sổ thứ ba cho chủ sổ Thanh Hải
@@ -254,7 +257,7 @@ const EXPORT_TABLES = ['books', 'book_members', 'funds', 'products', 'product_un
   'goods_receipt_lines', 'supplier_returns', 'supplier_return_lines', 'stock_adjustments', 'stock_adjustment_lines', 'productions', 'production_lines', 'bom_items', 'stock_moves',
   'payments', 'payment_allocations', 'order_adjustments', 'expenses', 'expense_recurring', 'doc_counters', 'shipments', 'shipment_events', 'bank_txns', 'notifications', 'doc_info',
   'drivers', 'driver_trips', 'quotes', 'contracts', 'tax_invoices',
-  'employees', 'shifts', 'work_schedules', 'timesheets', 'commission_tables', 'paysheets', 'paysheet_lines'];
+  'employees', 'shifts', 'work_schedules', 'timesheets', 'staff_revenues', 'commission_tables', 'paysheets', 'paysheet_lines'];
 
 export function export_book(p) {
   const b = p.book_id;

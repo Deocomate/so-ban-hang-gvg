@@ -4,7 +4,9 @@ import { openDb } from '../src/db/index.js';
 import { config } from '../src/config.js';
 import { ctx, today } from '../src/lib/context.js';
 import { callRpc } from '../src/domain/rpc.js';
-import { demoFlag } from '../src/domain/books.js';
+import { demoFlag, bookSet, SAMPLE_BOOKS } from '../src/domain/books.js';
+
+bookSet.list = SAMPLE_BOOKS;   // dữ liệu mẫu dùng đủ ba hồ sơ sổ
 import { createUser } from '../src/lib/auth.js';
 import { seedDemo } from './demo-seed-data.js';
 import logo from './demo-logo.js';
