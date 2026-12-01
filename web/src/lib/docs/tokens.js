@@ -438,13 +438,12 @@ function progressTable(data, N, info = {}) {
   body.push(sumRow('TỔNG TIỀN KHÁCH ĐÃ THANH TOÁN (2)', st.paid));
   for (const p of st.payments) body.push(payRow(dmy(p.date), [p.amount < 0 ? `Hoàn tiền ${p.code}` : p.code, p.ref_no && `mã giao dịch ${p.ref_no}`].filter(Boolean).join(' · '), p.amount));
   if (!st.payments.length) body.push(payRow('', 'Chưa có khoản khách thanh toán đến ngày chốt', 0));
-  // Tiền cọc: tổng cọc đã nhận, cấn trừ các đợt trước (nếu có), cấn trừ đợt này (ngày chốt), cọc còn lại
+  // Tiền cọc: chỉ in các khoản đi vào phép trừ — cấn trừ các đợt trước (nếu có) và cấn trừ đợt này (ngày chốt).
+  // Tổng tiền cọc và tiền cọc còn lại không in ra biên bản (chỉ xem ở ô nhập bên cạnh bản xem trước).
   const showDep = st.deposit > 0 || st.offset > 0;
   if (showDep) {
-    body.push(sumRow('TỔNG TIỀN CỌC', st.deposit));
     if (prev) body.push(sumRow('TIỀN CỌC ĐÃ CẤN TRỪ CÁC ĐỢT TRƯỚC (3a)', prev));
     body.push(sumRow(`TIỀN CỌC CẤN TRỪ ĐỢT NÀY ${prev ? '(3b)' : '(3)'}`, cur));
-    body.push(sumRow('TIỀN CỌC CÒN LẠI', st.deposit - st.offset));
   }
   const over = st.remaining < 0; const amount = Math.abs(st.remaining);
   body.push(sumRow(over ? 'KHÁCH ĐÃ THANH TOÁN DƯ' : `CÒN PHẢI THANH TOÁN = (1) − (2)${prev ? ' − (3a) − (3b)' : showDep ? ' − (3)' : ''}`, amount));
