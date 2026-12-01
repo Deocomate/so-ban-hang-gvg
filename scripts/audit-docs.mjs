@@ -5,7 +5,7 @@
 // đối chiếu công nợ theo đơn và gộp theo khách, phiếu yêu cầu xuất hóa đơn VAT. Không ghi gì vào bản chụp gốc.
 import fs from 'node:fs';
 // Dòng còn phải thanh toán của bảng theo tiến độ: = (1) − (2) [− (3) | − (3a) − (3b)] hoặc khách đã thanh toán dư
-const PROGRESS_DUE = /(CÒN PHẢI THANH TOÁN = \(1\) − \(2\)(?: − \(3[ab]?\))*|KHÁCH ĐÃ THANH TOÁN DƯ) ([\d,.]+)/;
+const PROGRESS_DUE = /(Còn thanh toán = \(1\) − \(2\)(?: − \(3[ab]?\))*|Khách đã thanh toán dư) ([\d,.]+)/;
 const R = new URL('../', import.meta.url).href;
 const { openDb } = await import(R + 'server/src/db/index.js');
 const { makeApi } = await import(R + 'server/test/harness.js');
@@ -87,7 +87,7 @@ for (const b of db.prepare(`select b.id, b.short_name, b.name, b.settings, (sele
           if (!pm) report('Rà không đọc được số trên đối chiếu theo tiến độ', tag(o.code));
           else {
             seen.progress = (seen.progress || 0) + 1;
-            const gotP = (pm[1].startsWith('KHÁCH') ? -1 : 1) * num(pm[2]);
+            const gotP = (pm[1].startsWith('Khách') ? -1 : 1) * num(pm[2]);
             if (Math.abs(gotP - at.remaining) >= 1) report('Đối chiếu theo tiến độ: còn phải thanh toán khác máy chủ', tag(`${o.code} in ${gotP} máy chủ ${at.remaining}`));
             if (/chưa sử dụng|chưa đến hạn/i.test(ph)) report('Đối chiếu theo tiến độ: in số chỉ dùng nội bộ', tag(o.code));
           }
@@ -113,7 +113,7 @@ for (const b of db.prepare(`select b.id, b.short_name, b.name, b.settings, (sele
         const oid = [...new Set(ci.map((x) => x.order_id))];
         if (!pm) { report('Rà không đọc được số trên đối chiếu gộp theo tiến độ', tag(cid.slice(0, 8))); continue; }
         seen.custProgress = (seen.custProgress || 0) + 1;
-        const gotP = (pm[1].startsWith('KHÁCH') ? -1 : 1) * num(pm[2]);
+        const gotP = (pm[1].startsWith('Khách') ? -1 : 1) * num(pm[2]);
         if (oid.length === 1 && !co.length) {
           const at = progressAt(oid[0], String(info.date_doi_chieu_tt || '').slice(0, 10) || undefined);
           if (Math.abs(gotP - at.remaining) >= 1) report('Đối chiếu gộp theo tiến độ: còn phải thanh toán khác máy chủ', tag(`${cid.slice(0, 8)} in ${gotP} máy chủ ${at.remaining}`));
