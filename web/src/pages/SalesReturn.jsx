@@ -1,9 +1,10 @@
 // Chi tiết một phiếu trả hàng của khách (bấm dòng ở trang Trả hàng, lịch sử bán / trả hàng của khách và của đơn) và bản in
 // "Hóa đơn trả hàng". Giá trị trả của từng dòng là số giảm doanh thu cộng phí trả hàng cửa hàng giữ lại của dòng đó.
-import React from 'react';
+import React, { useState } from 'react';
 import { useApp, useQ } from '../lib/store.jsx';
 import { money, qty as fq, dmy, dmyhm } from '../lib/format.js';
 import { moneyWords } from '../lib/docs/model.js';
+import { saveFile } from '../lib/excel.js';
 import { Btn, ErrorBox, Loading, Modal, Table } from '../components/ui.jsx';
 
 const linesOf = (r) => (typeof r.lines === 'string' ? JSON.parse(r.lines || '[]') : r.lines || []).filter(Boolean)
@@ -55,14 +56,50 @@ export function SalesReturnDetail({ id, onClose }) {
   );
 }
 
+// Hóa đơn trả hàng dạng mẫu HTML của chứng từ (bảng có viền, khối chữ ký) để dựng PDF một trang dài rồi chuyển thành ảnh PNG —
+// cùng nội dung với bản in bên dưới
+function slipHtml(r, ls, t, book, settings, esc) {
+  const td = (v, a = 'left', b = false) => `<td style="text-align:${a}">${b ? `<strong>${v}</strong>` : v}</td>`;
+  const shop = [`<strong style="font-size:13pt">${esc(book.name)}</strong>`, settings.shop_address && esc(settings.shop_address), settings.shop_phone && `ĐT: ${esc(settings.shop_phone)}`].filter(Boolean).join('<br>');
+  const rows = ls.map((l, i) => `<tr>${td(i + 1, 'center')}${td(esc(l.sku))}${td(esc(l.name))}${td(esc(l.unit), 'center')}${td(fq(l.qty), 'right')}${td(money(l.price), 'right')}${td(money(l.value), 'right')}</tr>`).join('');
+  return `<table><colgroup><col><col style="width:180px"></colgroup><tbody><tr><td>${shop}</td><td style="text-align:right">Số: <strong>${esc(r.code)}</strong><br>Ngày: ${dmy(r.return_date)}</td></tr></tbody></table>
+<p style="text-align:center; font-size:18pt; margin-top:8pt; margin-bottom:8pt"><strong>HÓA ĐƠN TRẢ HÀNG</strong></p>
+<p>Khách hàng: <strong>${esc(r.customer_name)}</strong>${r.customer_phone ? ` · ĐT: ${esc(r.customer_phone)}` : ''}</p>
+${r.customer_address ? `<p>Địa chỉ: ${esc(r.customer_address)}</p>` : ''}
+<p>Trả hàng từ hóa đơn: <strong>${esc(r.invoice_code || r.order_code)}</strong></p>
+${r.reason ? `<p>Lý do trả: ${esc(r.reason)}</p>` : ''}
+<table data-border="1" style="margin-top:6pt"><colgroup><col style="width:52px"><col style="width:150px"><col><col style="width:56px"><col style="width:56px"><col style="width:90px"><col style="width:110px"></colgroup><tbody>
+<tr>${['STT', 'Mã hàng', 'Tên hàng', 'ĐVT', 'SL', 'Đơn giá', 'Thành tiền'].map((h) => `<th style="text-align:center">${h}</th>`).join('')}</tr>${rows}</tbody></table>
+<table data-border="1" style="margin-top:6pt"><colgroup><col><col style="width:180px"></colgroup><tbody>
+<tr>${td('Tổng tiền hàng trả')}${td(money(t.value), 'right')}</tr>${t.fee > 0 ? `<tr>${td('Phí trả hàng')}${td(`−${money(t.fee)}`, 'right')}</tr>` : ''}
+<tr>${td('Giảm công nợ / hoàn khách', 'left', true)}${td(`${money(t.net)} đ`, 'right', true)}</tr></tbody></table>
+<p style="margin-top:6pt"><em>Bằng chữ: ${esc(moneyWords(t.net))}</em></p>
+${r.note ? `<p>Ghi chú: ${esc(r.note)}</p>` : ''}
+<table style="margin-top:16pt"><tbody><tr><td style="text-align:center"><strong>Khách hàng</strong><br><span style="font-size:9pt">(ký, ghi rõ họ tên)</span><p> </p><p> </p><p> </p></td>
+<td style="text-align:center"><strong>Người lập phiếu</strong><br><span style="font-size:9pt">(ký, ghi rõ họ tên)</span><p> </p><p> </p><p> </p></td></tr></tbody></table>`;
+}
+
 export function SalesReturnSlip({ id, onClose }) {
-  const { book, settings } = useApp();
+  const { book, settings, can, toast } = useApp();
   const { r, error } = useReturn(id);
+  const [busy, setBusy] = useState(false);
   const R = { textAlign: 'right' };
   const ls = r ? linesOf(r) : []; const t = r ? totals(r, ls) : null;
+  // Tải ảnh PNG để gửi khách (chỉ chủ sổ, như Tải ảnh ở các chứng từ khác)
+  const downloadImage = async () => {
+    setBusy(true);
+    try {
+      const [{ pdfBlob }, { pdfToImageBlob }, { esc }] = await Promise.all([import('../lib/docs/pdf.js'), import('../lib/docs/image.js'), import('../lib/docs/tokens.js')]);
+      const doc = { html: slipHtml(r, ls, t, book, settings, esc), font: 'Tinos', base: 11, paper: 'A4', title: 'Hóa đơn trả hàng', code: r.code };
+      const name = `hoa-don-tra-hang_${r.code}.png`;
+      if (await saveFile(name, await pdfToImageBlob(await pdfBlob(doc, { onePage: true })))) toast(`Đã tạo ${name}`);
+    } catch (e) { toast('Không tạo được ảnh: ' + e.message, 'err'); } finally { setBusy(false); }
+  };
   return (
     <Modal title="In hóa đơn trả hàng" onClose={onClose} size="lg"
-      footer={<><span className="grow" /><Btn onClick={onClose}>Đóng</Btn><Btn kind="primary" icon="print" disabled={!r} onClick={() => { try { window.print(); } catch (e) { /* bỏ qua */ } }}>In</Btn></>}>
+      footer={<><span className="grow" /><Btn onClick={onClose}>Đóng</Btn>
+        {can('owner') && <Btn icon="dl" busy={busy} disabled={!r} onClick={downloadImage}>Tải ảnh</Btn>}
+        <Btn kind="primary" icon="print" disabled={!r} onClick={() => { try { window.print(); } catch (e) { /* bỏ qua */ } }}>In</Btn></>}>
       <ErrorBox error={error} />
       {!r ? !error && <Loading /> : (
         <div className="slip">
