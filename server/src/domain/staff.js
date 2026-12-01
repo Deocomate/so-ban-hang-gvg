@@ -40,6 +40,7 @@ export function save_employee(p) {
   let uid = nz(p.user_id); let invited = false;
   // Chưa có tài khoản: nhập email → dùng tài khoản có sẵn (thêm vào sổ, không quyền nghiệp vụ) hoặc tạo mới và gửi thư mời đặt mật khẩu
   if (!uid && trimNz(p.email)) ({ uid, invited } = accountForEmployee(b, trimNz(p.email), name, nz(p.phone)));
+  if (!uid) fail('Nhập email nhân viên');
   if (uid && !one(`select 1 from book_members where book_id = ? and user_id = ?`, b, uid)) fail('Tài khoản không thuộc sổ này');
   const other = uid && one(`select name from employees where book_id = ? and user_id = ? and id is not ?`, b, uid, id);
   if (other) fail(`Tài khoản này đã gắn với nhân viên "${other.name}"`);

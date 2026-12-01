@@ -66,7 +66,7 @@ Không còn tự đăng ký tài khoản: mọi người dùng đều do Tổng 
 6. Trong hộp thoại của từng người: gửi lại lời mời, gửi email đặt lại mật khẩu, đăng xuất người đó khỏi mọi thiết bị, **khóa tài khoản** (người nghỉ việc: khóa là mất quyền ngay, lịch sử chứng từ vẫn giữ tên họ).
 
 ### Chấm công: nhân viên tự chấm, chủ xem công và lương
-1. Muốn nhân viên tự chấm công: mở **Nhân viên → Danh sách nhân viên**, thêm mới hoặc chọn người đó:
+1. Mở **Nhân viên → Danh sách nhân viên**, thêm mới hoặc chọn người đó. Mỗi nhân viên **bắt buộc có email** (tài khoản đăng nhập); mã nhân viên tự lấy theo email, không nhập tay:
    - Đã có tài khoản trong sổ: chọn ở ô **Tài khoản đăng nhập**.
    - Chưa có tài khoản: nhập **Email nhân viên** rồi bấm Lưu. Hệ thống tạo tài khoản (chỉ chấm công, không có quyền nghiệp vụ nào) và gửi thư có link để nhân viên tự đặt mật khẩu, kèm link trang chấm công. Link đặt mật khẩu có hạn 7 ngày. Nếu nhân viên chưa đặt mật khẩu, hồ sơ hiện **Chờ đặt mật khẩu** và có nút **Gửi lại thư mời**. Email đã có tài khoản thì được gắn luôn, không gửi thư.
    - Mỗi tài khoản chỉ gắn được với một nhân viên trong sổ. Muốn cấp thêm quyền (bán hàng, kho…) thì Tổng quản trị chỉnh ở **Người dùng & quyền**.

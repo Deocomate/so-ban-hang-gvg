@@ -78,7 +78,7 @@ export function EmployeeForm({ id, onClose }) {
             placeholder={f.user_id ? '(không có)' : '(chưa có — nhập email bên dưới)'}
             options={(members.data || []).map((m) => ({ value: m.user_id, label: `${m.display_name || m.email}${m.email ? ` · ${m.email}` : ''}` }))} /></Field>
           {!f.user_id ? (
-            <Field label="Email nhân viên (chưa có tài khoản)" hint="Nhập email: khi lưu, hệ thống tạo tài khoản và gửi link để nhân viên tự đặt mật khẩu rồi bắt đầu chấm công">
+            <Field label="Email nhân viên" required hint="Nhập email: khi lưu, hệ thống tạo tài khoản và gửi link để nhân viên tự đặt mật khẩu rồi bắt đầu chấm công">
               <Input type="email" value={f.email} onChange={(v) => set('email', v)} placeholder="vd. lan@gmail.com" autoComplete="off" />
             </Field>
           ) : f.user_status === 'invited' && f.user_id === f.loaded_user ? (

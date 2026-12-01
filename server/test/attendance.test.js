@@ -140,9 +140,9 @@ api.as(owner);
 await api.call('save_staff_settings', { book_id: TH, settings: { std_days: 26, lunch_rate: 30000 } });
 const pmFrom = (() => { const d = new Date(`${month}-01T00:00:00Z`); d.setUTCMonth(d.getUTCMonth() - 1); return d.toISOString().slice(0, 10); })();
 const pm = pmFrom.slice(0, 7);
-const K = await api.call('save_employee', { book_id: TH, name: 'Khánh', pay: { type: 'ngay_cong', rate: 2600000 } });
-const R = await api.call('save_employee', { book_id: TH, name: 'Riêng', pay: { type: 'ngay_cong', rate: 2600000, lunch_rate: 25000 } });
-const X = await api.call('save_employee', { book_id: TH, name: 'Không ăn', pay: { type: 'ngay_cong', rate: 2600000, lunch: false } });
+const K = await api.call('save_employee', { book_id: TH, name: 'Khánh', email: 'khanh@nv.vn', pay: { type: 'ngay_cong', rate: 2600000 } });
+const R = await api.call('save_employee', { book_id: TH, name: 'Riêng', email: 'rieng@nv.vn', pay: { type: 'ngay_cong', rate: 2600000, lunch_rate: 25000 } });
+const X = await api.call('save_employee', { book_id: TH, name: 'Không ăn', email: 'khongan@nv.vn', pay: { type: 'ngay_cong', rate: 2600000, lunch: false } });
 for (const [i, st] of [[1, 'di_lam'], [2, 'nua_ngay'], [3, 'di_lam'], [4, 'nghi_phep']]) {
   const d = `${pm}-0${i}`;
   for (const e of [K, R, X]) await api.call('att_save_day', { book_id: TH, employee_id: e.id, work_date: d, status: st, lunch: i !== 3 });

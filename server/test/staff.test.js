@@ -19,14 +19,15 @@ G('Hồ sơ và cách tính lương');
 const P = (await api.call('save_product', { book_id: TH, name: 'Bình hút lộc', price1: 150000 })).id;
 const Q = (await api.call('save_product', { book_id: TH, name: 'Đĩa sứ', price1: 100000 })).id;
 await api.call('adjust_stock', { book_id: TH, date: d0, reason: 'dau_ky', lines: [{ product_id: P, qty_delta: 100, unit_cost: 80000 }, { product_id: Q, qty_delta: 100, unit_cost: 50000 }] });
-const A = await api.call('save_employee', { book_id: TH, name: 'Trần A', pay: { rate: 6500000 } });
-const B = await api.call('save_employee', { book_id: TH, name: 'Lê B', pay: { type: 'ca', rate: 5200000, revenue_pct: 5, lunch: false } });
-const Cc = await api.call('save_employee', { book_id: TH, name: 'Phạm C', pay: { rate: 2600000, lunch: false } });
-const D = await api.call('save_employee', { book_id: TH, name: 'Nguyễn D', title: 'Bán hàng', pay: { rate: 2600000, revenue_pct: 2, lunch: false } });
-C('Mã nhân viên tự tăng', [A.code, D.code], ['NV00001', 'NV00004']);
+const A = await api.call('save_employee', { book_id: TH, name: 'Trần A', email: 'a@nv.vn', pay: { rate: 6500000 } });
+const B = await api.call('save_employee', { book_id: TH, name: 'Lê B', email: 'b@nv.vn', pay: { type: 'ca', rate: 5200000, revenue_pct: 5, lunch: false } });
+const Cc = await api.call('save_employee', { book_id: TH, name: 'Phạm C', email: 'c@nv.vn', pay: { rate: 2600000, lunch: false } });
+const D = await api.call('save_employee', { book_id: TH, name: 'Nguyễn D', email: 'd@nv.vn', title: 'Bán hàng', pay: { rate: 2600000, revenue_pct: 2, lunch: false } });
+C('Mã nhân viên là email', [A.code, D.code], ['a@nv.vn', 'd@nv.vn']);
 C('Lương luôn chia theo công; hồ sơ lưu % doanh thu chung', (await api.one('employees', TH, [['id', 'eq', B.id]])).pay,
   { type: 'ngay_cong', rate: 5200000, std_days: null, revenue_pct: 5, lunch: false, lunch_rate: null });
-await E('% doanh thu quá 100 bị chặn', () => api.call('save_employee', { book_id: TH, name: 'X', pay: { rate: 1, revenue_pct: 120 } }), '% doanh thu');
+await E('% doanh thu quá 100 bị chặn', () => api.call('save_employee', { book_id: TH, name: 'X', email: 'x@nv.vn', pay: { rate: 1, revenue_pct: 120 } }), '% doanh thu');
+await E('Thiếu email bị chặn', () => api.call('save_employee', { book_id: TH, name: 'Không email', pay: { rate: 1 } }), 'Nhập email');
 
 G('Chấm công theo ngày');
 await api.call('save_timesheet', { book_id: TH, employee_id: A.id, work_date: d0, status: 'nghi_phep' });
@@ -105,7 +106,7 @@ C('Cuối ngày: hàng bán theo mặt hàng', eod.products.map((x) => [x.name, 
 G('Quyền');
 const nv = await api.user('nv@gomsu.vn');
 await api.call('upsert_member', { book_id: TH, email: 'nv@gomsu.vn', role: 'staff', perms: { cham_cong: true } });
-const F = await api.call('save_employee', { book_id: TH, name: 'Võ F', pay: { rate: 4680000 } });
+const F = await api.call('save_employee', { book_id: TH, name: 'Võ F', email: 'f@nv.vn', pay: { rate: 4680000 } });
 api.as(nv);
 await api.call('save_timesheet', { book_id: TH, employee_id: F.id, work_date: today, status: 'di_lam' });
 C('Nhân viên có quyền chấm công chấm được', (await api.q('timesheets', TH, [['employee_id', 'eq', F.id]])).length, 1);
