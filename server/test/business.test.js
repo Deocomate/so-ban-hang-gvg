@@ -127,6 +127,7 @@ C('Hàng về được giữ cho đơn đặt riêng', p4.reserved, 150);
 C('Số lượng còn có thể bán', p4.available, 0);
 po = await api.one('purchase_orders', TH, [['id', 'eq', po3.id]]);
 C('Trạng thái nhận', po.receive_status, 'nhan_mot_phan');
+C('Dòng đặt xưởng: còn phải giao 150 sau khi nhận 150', (await api.q('purchase_order_lines', TH, [['id', 'eq', lpo3]]))[0].open_qty, 150);
 C('Nợ xưởng theo hàng đã nhận', po.payable, 10500000);
 const nOrders = (await api.q('sales_orders', TH)).length;
 await api.call('update_book_settings', { book_id: TH, settings: { allow_oversell: false } });
@@ -145,6 +146,8 @@ C('Khách còn nợ = đã giao − đã trả', o.receivable, 6500000);
 C('Trạng thái giao', o.delivery_status, 'giao_mot_phan');
 C('Trạng thái thanh toán', o.payment_status, 'thanh_toan_mot_phan');
 C('Tiến độ', o.progress, 'Giao một phần');
+const lpo3x = (await api.q('purchase_order_lines', TH, [['id', 'eq', lpo3]]))[0];
+C('Dòng đặt xưởng: đã giao khách 150 (bằng số đã nhận) nên còn 150', [lpo3x.so_delivered_qty, lpo3x.open_qty], [150, 150]);
 await api.call('receive', { po_id: po3.id, request_id: rid(), date: D(8), lines: [{ po_line_id: lpo3, qty: 150, unit_cost: 72000 }] });
 p4 = await prod(P4);
 C('Nhận đợt 2 giá mới 72.000 → giá vốn bình quân', p4.avg_cost, 72000);
@@ -355,5 +358,14 @@ await E('Khóa sổ: không ghi chứng từ vào kỳ đã khóa', () => api.ca
 await E('Không ghi chứng từ ngày tương lai', () => api.call('create_payment', { book_id: TH, kind: 'thu_khac', date: D(-3), fund_id: TM, amount: 1000 }), 'tương lai');
 const exp = await api.call('export_book', { book_id: TH });
 C('Xuất toàn bộ dữ liệu sao lưu', exp.sales_orders.length === (await api.q('sales_orders', TH)).length && exp.stock_moves.length > 0, true);
+
+// Xưởng giao thẳng cho khách: chưa nhận hàng về cửa hàng, chỉ ghi giao ở đơn bán — đơn đặt xưởng còn lại số chưa giao cho khách
+const sDirect = await api.call('save_sales_order', { book_id: TH, request_id: rid(), customer_id: B, kind: 'dat_hang', order_date: D(1), status: 'xac_nhan', lines: [{ product_id: P4, qty: 100 }] });
+const solDirect = (await lines(sDirect.id))[0].id;
+const poDirect = await api.call('save_purchase_order', { book_id: TH, request_id: rid(), kind: 'dat_sx', supplier_id: Y, order_date: D(1), expected_date: D(-5),
+  sales_order_id: sDirect.id, status: 'xac_nhan', lines: [{ product_id: P4, qty: 100, unit_cost: 70000, sales_order_line_id: solDirect }] });
+await api.call('deliver', { order_id: sDirect.id, request_id: rid(), date: D(0), lines: [{ order_line_id: solDirect, qty: 40 }] });
+const lDirect = (await api.q('purchase_order_lines', TH, [['po_id', 'eq', poDirect.id]]))[0];
+C('Giao thẳng 40 cho khách: đơn đặt xưởng còn phải giao 60', [lDirect.received_qty, lDirect.so_delivered_qty, lDirect.open_qty], [0, 40, 60]);
 
 finish('Nghiệp vụ bán hàng');

@@ -413,7 +413,12 @@ select l.id, l.book_id, l.po_id, po.code as po_code, l.line_no, l.product_id, p.
   l.qty, l.unit_cost, coalesce(l.unit_price, l.unit_cost) as unit_price, l.discount, coalesce(l.unit_price, l.unit_cost) - l.discount as price_net,
   round((l.qty - l.cancelled_qty) * (coalesce(l.unit_price, l.unit_cost) - l.discount)) as goods_total, l.cancelled_qty, l.received_qty, l.returned_qty, l.qty - l.cancelled_qty as eff_qty,
   max(l.qty - l.cancelled_qty - l.received_qty, 0) as remaining_qty,
-  round((l.qty - l.cancelled_qty) * l.unit_cost) as line_total, l.sales_order_line_id, so.code as sales_order_code, l.note, l.unit_name, l.unit_conv
+  round((l.qty - l.cancelled_qty) * l.unit_cost) as line_total, l.sales_order_line_id, so.code as sales_order_code, l.note, l.unit_name, l.unit_conv,
+  -- Đã giao cho khách của dòng đơn bán giữ hàng này (cùng mặt hàng); số còn phải giao của dòng đặt trừ số lớn hơn giữa
+  -- đã nhận từ NCC và đã giao cho khách (xưởng giao thẳng cho khách thì chỉ ghi giao ở đơn bán)
+  case when sl.po_line_id = l.id and sl.product_id = l.product_id and so.status <> 'huy' then sl.delivered_qty else 0 end as so_delivered_qty,
+  max(l.qty - l.cancelled_qty - max(l.received_qty,
+    case when sl.po_line_id = l.id and sl.product_id = l.product_id and so.status <> 'huy' then sl.delivered_qty else 0 end), 0) as open_qty
 from purchase_order_lines l join purchase_orders po on po.id = l.po_id join products p on p.id = l.product_id
 left join sales_order_lines sl on sl.id = l.sales_order_line_id left join sales_orders so on so.id = sl.order_id;
 

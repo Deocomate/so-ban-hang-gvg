@@ -166,9 +166,13 @@ function CancelBox({ busy, onCancel, label, hint }) {
   return <div className="row gap"><ConfirmBtn kind="danger" busy={busy} onConfirm={onCancel}>{label}</ConfirmBtn>{hint && <span className="muted small">{hint}</span>}</div>;
 }
 
-const exportLines = (code, lines) => exportXlsx(`${code}.xlsx`, [{ name: code, rows: lines, columns: [
-  { key: 'sku', label: 'Mã hàng' }, { key: 'product_name', label: 'Tên hàng' }, { key: 'unit', label: 'ĐVT' }, { key: 'eff_qty', label: 'Số lượng' },
-  { key: 'unit_price', label: 'Đơn giá' }, { key: 'discount', label: 'Giảm giá' }, { key: 'price_net', label: 'Giá nhập' }, { key: 'goods_total', label: 'Thành tiền' }] }]);
+// Đơn đặt đã giao được một phần (nhận từ NCC hoặc xưởng giao thẳng cho khách): các dòng còn phải giao với số lượng còn lại
+// tại lúc xuất / in và thành tiền theo số đó; đơn chưa giao gì (hoặc phiếu nhập) trả về null để dùng nguyên số đặt.
+const openLines = (po, lines) => (po.mode === 'dat' && lines.some((l) => l.eff_qty > 0 && l.open_qty < l.eff_qty)
+  ? lines.filter((l) => l.open_qty > 0).map((l) => ({ ...l, eff_qty: l.open_qty, goods_total: Math.round(l.open_qty * l.price_net) })) : null);
+const exportLines = (po, lines) => { const open = openLines(po, lines); exportXlsx(`${po.code}.xlsx`, [{ name: po.code, rows: open || lines, columns: [
+  { key: 'sku', label: 'Mã hàng' }, { key: 'product_name', label: 'Tên hàng' }, { key: 'unit', label: 'ĐVT' }, { key: 'eff_qty', label: open ? 'Số lượng còn lại' : 'Số lượng' },
+  { key: 'unit_price', label: 'Đơn giá' }, { key: 'discount', label: 'Giảm giá' }, { key: 'price_net', label: 'Giá nhập' }, { key: 'goods_total', label: 'Thành tiền' }] }]); };
 
 // ===================== CHI TIẾT PHIẾU NHẬP / ĐƠN ĐẶT =====================
 // Như KiotViet: nhà cung cấp, mã phiếu, trạng thái; thẻ Thông tin (người tạo, ngày nhập, bảng hàng, ghi chú + tổng tiền) trước,
@@ -212,7 +216,7 @@ export function PoDetail({ id, onClose }) {
       footer={<>
         {canBuy && live && <Btn icon="trash" onClick={() => setAskCancel(true)}>Hủy</Btn>}
         {canBuy && <Btn icon="copy" onClick={() => { onClose(); open('po-form', { copy_id: id }); }}>Sao chép</Btn>}
-        <Btn icon="dl" onClick={() => exportLines(d.code, lines.data || [])}>Xuất file</Btn>
+        <Btn icon="dl" onClick={() => exportLines(d, lines.data || [])}>Xuất file</Btn>
         <span className="grow" />
         {!isNhap && d.status === 'nhap' && canBuy && <Btn kind="soft" busy={busy} onClick={() => run('confirm_purchase_order', { id }, 'Đã xác nhận với nhà cung cấp')}>Xác nhận NCC</Btn>}
         {can('thu_chi') && d.status !== 'nhap' && live && (d.remaining_to_pay > 0 || payKind === 'ncc_hoan') && <Btn kind="soft" icon="out" onClick={() => open('payment', { kind: payKind, party_id: d.supplier_id,
@@ -415,9 +419,11 @@ export function PurchaseSlip({ kind, id, onClose }) {
       try {
         if (kind === 'po') {
           const [o] = await q('purchase_orders', [['id', 'eq', id]]); const lines = await q('purchase_order_lines', [['po_id', 'eq', id]], 'line_no');
+          const open = openLines(o, lines);
+          const rows = (open || lines).filter((l) => l.eff_qty > 0).map((l) => ({ id: l.id, sku: l.sku, name: l.product_name, unit: l.unit, qty: l.eff_qty, price: l.unit_price, disc: l.discount, total: l.goods_total }));
           setD({ code: o.code, date: o.order_date, title: o.mode === 'nhap' ? 'PHIẾU NHẬP HÀNG' : 'ĐƠN ĐẶT HÀNG NHẬP', supplier: o.supplier_name, phone: o.supplier_phone, note: o.note,
             invoice: o.invoice_no, expected: o.mode === 'dat' ? o.expected_date : null, goods: o.goods_total, discount: o.discount, total: o.order_total, paid: o.paid_net,
-            rows: lines.filter((l) => l.eff_qty > 0).map((l) => ({ id: l.id, sku: l.sku, name: l.product_name, unit: l.unit, qty: l.eff_qty, price: l.unit_price, disc: l.discount, total: l.goods_total })) });
+            left: open ? rows.reduce((t, r) => t + r.total, 0) : null, rows });
         } else {
           const [r] = await q('supplier_returns', [['id', 'eq', id]]);
           setD({ code: r.code, date: r.return_date, title: 'PHIẾU TRẢ HÀNG NHẬP', supplier: r.supplier_name, note: [r.reason, r.note].filter(Boolean).join(' · '),
@@ -442,17 +448,20 @@ export function PurchaseSlip({ kind, id, onClose }) {
           <div>Nhà cung cấp: <b>{d.supplier}</b>{d.phone ? ` · ĐT: ${d.phone}` : ''}</div>
           {d.invoice && <div>Số hóa đơn đầu vào: {d.invoice}</div>}
           {d.expected && <div>Ngày nhập dự kiến: {dmy(d.expected)}</div>}
+          {d.left != null && <div><i>Số lượng còn lại tính đến ngày {dmy(todayVN())}, đã trừ phần đã giao.</i></div>}
           <table>
-            <thead><tr><th>#</th><th>Mã hàng</th><th>Tên hàng</th><th>ĐVT</th><th>SL</th><th>Đơn giá</th><th>Giảm giá</th><th>Thành tiền</th></tr></thead>
+            <thead><tr><th>#</th><th>Mã hàng</th><th>Tên hàng</th><th>ĐVT</th><th>{d.left != null ? 'SL còn lại' : 'SL'}</th><th>Đơn giá</th><th>Giảm giá</th><th>Thành tiền</th></tr></thead>
             <tbody>{d.rows.map((l, i) => <tr key={l.id}><td>{i + 1}</td><td>{l.sku}</td><td>{l.name}</td><td>{l.unit}</td><td style={R}>{fq(l.qty)}</td><td style={R}>{money(l.price)}</td><td style={R}>{l.disc ? money(l.disc) : ''}</td><td style={R}>{money(l.total)}</td></tr>)}</tbody>
           </table>
           <table style={{ marginTop: 6 }}><tbody>
-            <tr><td>Tổng tiền hàng</td><td style={R}>{money(d.goods)}</td></tr>
-            {d.discount > 0 && <tr><td>Giảm giá</td><td style={R}>−{money(d.discount)}</td></tr>}
-            <tr><td><b>{kind === 'po' ? 'Cần trả nhà cung cấp' : 'Nhà cung cấp cần trả'}</b></td><td style={R}><b>{money(d.total)} đ</b></td></tr>
-            <tr><td>{d.paidLabel || 'Đã trả nhà cung cấp'}</td><td style={R}>{money(d.paid)}</td></tr>
+            {d.left != null ? <tr><td><b>Tổng tiền hàng còn lại</b></td><td style={R}><b>{money(d.left)} đ</b></td></tr> : <>
+              <tr><td>Tổng tiền hàng</td><td style={R}>{money(d.goods)}</td></tr>
+              {d.discount > 0 && <tr><td>Giảm giá</td><td style={R}>−{money(d.discount)}</td></tr>}
+              <tr><td><b>{kind === 'po' ? 'Cần trả nhà cung cấp' : 'Nhà cung cấp cần trả'}</b></td><td style={R}><b>{money(d.total)} đ</b></td></tr>
+              <tr><td>{d.paidLabel || 'Đã trả nhà cung cấp'}</td><td style={R}>{money(d.paid)}</td></tr>
+            </>}
           </tbody></table>
-          <div style={{ marginTop: 6 }}><i>Bằng chữ: {moneyWords(d.total)}</i></div>
+          <div style={{ marginTop: 6 }}><i>Bằng chữ: {moneyWords(d.left ?? d.total)}</i></div>
           {d.note && <div>Ghi chú: {d.note}</div>}
           <div className="sign">
             <div><b>Nhà cung cấp</b><div className="small">(ký, ghi rõ họ tên)</div></div>
