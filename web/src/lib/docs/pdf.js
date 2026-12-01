@@ -146,7 +146,7 @@ function tableOf(el, ctx, maxW) {
   const scale = !flex || fixed > maxW - flex * 20 ? (maxW - flex * 20) / (fixed || 1) : 1;
   const widths = cols.map((w) => (w ? Math.max(8, w * scale - 2 * padX) : '*'));
   const innerW = (i, span) => { let w = 0; for (let k = i; k < i + span; k++) w += typeof widths[k] === 'number' ? widths[k] + 2 * padX : Math.max(20, (maxW - fixed * scale) / Math.max(flex, 1)); return w - 2 * padX; };
-  const grid = rows.map(() => Array(ncol).fill(undefined));
+  const grid = rows.map(() => Array(ncol).fill(undefined)); let joins = null;
   rows.forEach((tr, ri) => {
     const rc = inherit(c, tr); let ci = 0;
     for (const td of tr.children) {
@@ -161,6 +161,7 @@ function tableOf(el, ctx, maxW) {
       if (cs > 1) cell.colSpan = cs; if (rs > 1) cell.rowSpan = rs;
       // Ô nối dọc (data-join): bỏ đường kẻ trên / dưới để các ô liền nhau trông như một ô gộp
       const jn = td.getAttribute('data-join') || ''; if (jn) cell.border = [true, !jn.includes('t'), true, !jn.includes('b')];
+      if (jn) (joins ||= {})[`${ri}:${ci}`] = { jn, rep: td.hasAttribute('data-rep'), mid: /middle/.test(tst['vertical-align'] || ''), full: !!td.textContent.trim() };
       // pdfmake không canh giữa theo chiều dọc: ô gộp nhiều dòng canh giữa thì đẩy xuống nửa chiều cao các dòng một hàng chữ
       if (rs > 1 && /middle/.test(tst['vertical-align'] || '')) cell.margin = [0, ((Math.min(rs, rows.length - ri) - 1) * ((tc.fontSize || 10) * 1.2 + 2 * padY)) / 2, 0, 0];
       const bg = colorOf(tst['background-color'] || tst.background); if (bg) cell.fillColor = bg;
@@ -169,11 +170,51 @@ function tableOf(el, ctx, maxW) {
     }
   });
   const body = grid.map((r) => r.map((x) => x || {}));
+  if (joins && border && ctx.fit && !ctx.inCell) splitJoins(body, joins, ctx.fit);
   // Dòng đầu toàn chữ đậm (tiêu đề cột) lặp lại khi bảng sang trang
   const first = rows[0]; const headerRows = border && rows.length > 2 && first.textContent.trim() && [...first.querySelectorAll('td,th')].every((td) => !td.textContent.trim() || td.tagName === 'TH' || td.querySelector('strong,b')) ? 1 : 0;
   const margin = marginOfEl(st, c);
   if (track) Object.assign(track.tables[ti], { cols: widths.every((w) => typeof w === 'number') ? widths.map((w) => w + 2 * padX) : null, left: margin[0], fontSize: c.fontSize || 10 });
   return [{ table: { widths, body, dontBreakRows: true, headerRows }, layout: border ? 'tplBorder' : 'tplPlain', margin, fontSize: c.fontSize }];
+}
+
+// Nhóm ô nối dọc (data-join) bị ngắt trang: dựng lần đầu chưa biết chỗ ngắt, nên ghi trang của từng hàng (qua một ô không nối dọc của hàng)
+// rồi dựng lại với fit.breaks[bảng] = các hàng mở đầu trang mới. Khi đó mỗi phần của nhóm có đường kẻ đóng ở cuối trang / đầu trang sau,
+// và ô data-rep (STT, ngày giao) ghi lại ở từng phần: ô canh giữa thì ở dòng giữa phần, còn lại ở dòng đầu phần.
+const leafOf = (n) => { while (n && Array.isArray(n.stack) && n.stack.length) n = n.stack[0]; return n; };
+const noIds = (n) => JSON.parse(JSON.stringify(n, (k, v) => (k === 'id' ? undefined : v)));
+function splitJoins(body, joins, fit) {
+  const t = fit.jseq++;
+  body.forEach((row, ri) => {
+    const c = row.find((x, ci) => x.stack && !joins[`${ri}:${ci}`] && String(leafOf(x)?.text ?? '').trim());
+    const leaf = c && leafOf(c);
+    if (leaf && !leaf.stack && !leaf.table) { leaf.id ||= `jr${t}:${ri}`; fit.rows.push({ t, ri, id: leaf.id }); }
+  });
+  const brk = new Set(String(fit.breaks[t] || '').split(',').filter(Boolean).map(Number));
+  if (!brk.size) return;
+  const ncol = body[0]?.length || 0;
+  for (let ci = 0; ci < ncol; ci++) {
+    for (let r0 = 0; r0 < body.length; r0++) {
+      if (!joins[`${r0}:${ci}`]) continue;
+      let r1 = r0; while (r1 + 1 < body.length && joins[`${r1 + 1}:${ci}`] && joins[`${r1}:${ci}`].jn.includes('b')) r1++;
+      const parts = [[]];
+      for (let r = r0; r <= r1; r++) { if (r > r0 && brk.has(r)) parts.push([]); parts[parts.length - 1].push(r); }
+      if (parts.length > 1) {
+        const src = [...Array(r1 - r0 + 1).keys()].map((k) => r0 + k).find((r) => joins[`${r}:${ci}`].full);
+        // Ô không ghi lại (vd. tổng của nhóm) chỉ nằm ở phần có nó, canh giữa phần đó nếu là ô canh giữa
+        const m = src !== undefined ? joins[`${src}:${ci}`] : null; const stack = m ? body[src][ci].stack : null;
+        parts.forEach((p, pi) => {
+          const at = m?.mid ? p[Math.floor((p.length - 1) / 2)] : p[0]; const show = m?.rep || p.includes(src);
+          p.forEach((r, k) => {
+            const cell = body[r][ci]; const b = cell.border || [true, true, true, true];
+            cell.border = [b[0], k === 0 && pi > 0 ? true : b[1], b[2], k === p.length - 1 && pi < parts.length - 1 ? true : b[3]];
+            if (stack) cell.stack = show && r === at ? noIds(stack) : [{ text: '' }];
+          });
+        });
+      }
+      r0 = r1;
+    }
+  }
 }
 
 // Gắn mã vào nút lá cuối cùng của một khối (đoạn, nhóm, bảng: ô đầu của hàng cuối)
@@ -265,9 +306,9 @@ function keepSignTogether(content, fit) {
 // Dựng tệp; khối chữ ký nào bị đẩy sang đầu trang mới thì bớt một dòng trống rồi dựng lại (pdfmake sửa định nghĩa khi dàn trang nên mỗi lần
 // dựng lại định nghĩa từ đầu). make(fit) → định nghĩa; onNode: ghi vị trí các nút (bản xem trước); reset: xóa ghi của lần dựng trước
 async function renderFitted(make, { onNode, reset } = {}) {
-  const ks = []; const done = new Set();
+  const ks = []; const done = new Set(); const breaks = []; let tries = 0;
   for (;;) {
-    const fit = { seq: 0, ks, found: [] };
+    const fit = { seq: 0, ks, found: [], jseq: 0, breaks, rows: [] };
     const def = make(fit); const at = {};
     reset?.();
     def.pageBreakBefore = (node) => { if (node.id && node.startPosition) at[node.id] = node.startPosition.pageNumber; onNode?.(node); return false; };
@@ -280,6 +321,15 @@ async function renderFitted(make, { onNode, reset } = {}) {
       if (g.k > 1) ks[g.n] = g.k - 1; else { ks[g.n] = g.blanks; done.add(g.n); }
       again = true;
     }
+    // Chỗ ngắt trang trong bảng có ô nối dọc: khác lần dựng trước thì dựng lại (giới hạn số lần phòng khi dao động)
+    if (tries < 4) {
+      const pages = {}; for (const r of fit.rows) if (at[r.id]) (pages[r.t] ||= []).push([r.ri, at[r.id]]);
+      for (const [t, list] of Object.entries(pages)) {
+        const key = list.filter(([, pg], i) => i && pg > list[i - 1][1]).map(([ri]) => ri).join(',');
+        if (key !== (breaks[t] || '')) { breaks[t] = key; again = true; }
+      }
+      if (again) tries++;
+    }
     if (!again) return blob;
   }
 }
@@ -291,8 +341,9 @@ export function toPdfDef(doc, { onePage = false, track = null, fit = null } = {}
   const W = size.w * MM; const marg = [m.left ?? 14, m.top ?? 10, m.right ?? 14, m.bottom ?? 10].map((x) => x * MM);
   const body = new DOMParser().parseFromString(`<body>${withBaseSize(doc.html, doc.base)}</body>`, 'text/html').body;
   const fs = doc.base || 10;
-  const content = blocksOf(body, { fontSize: fs, font: doc.font || 'Tinos', lineHeight: 1.2, onePage, track }, W - marg[0] - marg[2]);
-  if (fit && !onePage && size.h) keepSignTogether(content, fit);
+  const paged = fit && !onePage && size.h;
+  const content = blocksOf(body, { fontSize: fs, font: doc.font || 'Tinos', lineHeight: 1.2, onePage, track, fit: paged ? fit : null }, W - marg[0] - marg[2]);
+  if (paged) keepSignTogether(content, fit);
   if (track) for (const t of track.tables) t.left = (t.left || 0) + marg[0];
   // Chữ ký kéo vào chứng từ: doc.signs = [{ img, page, x, y, w }] (pt, tính từ góc trên trái trang). Trang dài (ảnh) nối các trang
   // liền nhau theo phần nội dung nên lùi chữ ký trang sau xuống theo chiều cao vùng nội dung.

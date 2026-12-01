@@ -135,7 +135,8 @@ const nowText = () => { const d = new Date(); const p = (n) => String(n).padStar
 export const richText = (txt) => String(txt || '').split('\n').map((ln) => runsOf(ln).map((r) => (r.b ? `<strong>${esc(r.text)}</strong>` : esc(r.text))).join('')).join('<br>');
 // Bảng dựng sẵn (cùng kiểu bảng có viền của mẫu)
 // Ô: { text | h, b, i, align, sub, colSpan, rowSpan, mid (canh giữa theo chiều dọc), bg, join ('t' / 'b' / 'tb': bỏ đường kẻ trên / dưới để
-// các ô liền nhau trông như một ô gộp — không dùng rowspan vì ô gộp qua chỗ ngắt trang làm PDF dựng một hàng cao cả trang) }; opt.headBg: nền dòng tiêu đề
+// các ô liền nhau trông như một ô gộp — không dùng rowspan vì ô gộp qua chỗ ngắt trang làm PDF dựng một hàng cao cả trang), rep (ô nối dọc ghi lại
+// ở phần sang trang sau khi nhóm bị ngắt trang, vd. STT / ngày giao) }; opt.headBg: nền dòng tiêu đề
 function htmlTable(head, rows, widthsPt, size, opt = {}) {
   const col = widthsPt.map((w) => (w === '*' ? '<col>' : `<col style="width:${Math.round(w * 4 / 3)}px">`)).join('');
   const cell = (c) => {
@@ -145,7 +146,7 @@ function htmlTable(head, rows, widthsPt, size, opt = {}) {
     if (c.h === undefined && c.i) inner = `<em>${inner}</em>`;
     if (c.h === undefined && c.b) inner = `<strong>${inner}</strong>`;
     const sub = c.sub ? `<br><em>${esc(c.sub).replace(/\n/g, '<br>')}</em>` : '';
-    return `<td${c.colSpan ? ` colspan="${c.colSpan}"` : ''}${c.rowSpan > 1 ? ` rowspan="${c.rowSpan}"` : ''}${c.join ? ` data-join="${c.join}"` : ''}${tdSt ? ` style="${tdSt}"` : ''}><p${c.align ? ` style="text-align:${c.align}"` : ''}>${inner}${sub}</p></td>`;
+    return `<td${c.colSpan ? ` colspan="${c.colSpan}"` : ''}${c.rowSpan > 1 ? ` rowspan="${c.rowSpan}"` : ''}${c.join ? ` data-join="${c.join}"` : ''}${c.rep ? ' data-rep="1"' : ''}${tdSt ? ` style="${tdSt}"` : ''}><p${c.align ? ` style="text-align:${c.align}"` : ''}>${inner}${sub}</p></td>`;
   };
   const tr = (r) => `<tr>${r.filter((c) => c !== null).map(cell).join('')}</tr>`;
   const hd = head.map((h) => ({ ...(typeof h === 'string' ? { text: h } : h), b: true, align: 'center', mid: true, bg: opt.headBg }));
@@ -380,7 +381,7 @@ function payTable(data, N, info = {}) {
   f.groups.forEach((g, i) => {
     const sum = g.lines.reduce((s, r) => s + Number(r.revenue), 0);
     g.lines.forEach((l, j) => { const join = joinOf(j, g.lines.length); body.push([
-      { text: j ? '' : String(i + 1), align: 'center', join }, j ? { text: '', join } : { text: dmy(g.date), sub: g.sub, align: 'center', join },
+      { text: j ? '' : String(i + 1), align: 'center', join, rep: true }, j ? { text: '', join, rep: true } : { text: dmy(g.date), sub: g.sub, align: 'center', join, rep: true },
       { text: l.product_name }, { text: N(l.qty), align: 'center' }, { text: l.unit, align: 'center' }, { text: N(l.unit_price_net), align: 'right' }, { text: N(l.revenue), align: 'right' },
       { text: j ? '' : N(sum), align: 'right', b: true, join },
     ]); });
@@ -412,7 +413,7 @@ function payTable(data, N, info = {}) {
 // Tiền cọc đã nhận chỉ vào phép trừ qua khoản cấn trừ. Số dư cọc chưa sử dụng và giá trị hàng đã giao chưa đến hạn chỉ xem trong sổ nội bộ,
 // không bao giờ in ra đây.
 // Bố cục theo mẫu biên bản gửi khách giao nhiều lần theo hợp đồng: mỗi chuyến là một nhóm dòng (hàng, rồi dòng "Vận chuyển" nền xám),
-// STT / ngày giao / tổng cộng của chuyến ghi ở dòng giữa nhóm (ô nối dọc); phần tổng hợp chữ đậm, không có dòng bằng chữ.
+// STT / ngày giao / tổng cộng của chuyến ghi ở dòng giữa nhóm (ô nối dọc); phần tổng hợp chữ đậm, cuối bảng là dòng bằng chữ của số cuối.
 const isProgress = (data, info = {}) => !!data.payBase && (info.pay_term || data.payBase.term) === 'don_lon';
 function progressTable(data, N, info = {}) {
   const { st, ratio, cur, prev } = progressRound(data, info);
@@ -431,7 +432,7 @@ function progressTable(data, N, info = {}) {
     const mid = Math.floor((rows.length - 1) / 2);
     rows.forEach((r, j) => {
       const join = joinOf(j, rows.length); const at = (c) => (j === mid ? c : { text: '' });
-      body.push([{ ...at({ text: String(t.no), align: 'center' }), join, mid: true }, { ...at({ text: dmy(t.date), align: 'center' }), join, mid: true },
+      body.push([{ ...at({ text: String(t.no), align: 'center' }), join, mid: true, rep: true }, { ...at({ text: dmy(t.date), align: 'center' }), join, mid: true, rep: true },
         { text: r.name, bg: r.bg }, { text: r.qty, align: 'center', bg: r.bg }, { text: r.unit, align: 'center', bg: r.bg },
         { text: r.price, align: 'right', bg: r.bg }, { text: r.amount, align: 'right', bg: r.bg },
         { ...at({ text: N(t.value), align: 'right', b: true }), join, mid: true }]);
@@ -457,6 +458,7 @@ function progressTable(data, N, info = {}) {
   }
   const over = st.remaining < 0; const amount = Math.abs(st.remaining);
   body.push(sumRow(over ? 'Khách đã thanh toán dư' : `Còn thanh toán = (1) − (2)${prev ? ' − (3a) − (3b)' : showDep ? ' − (3)' : ''}`, amount));
+  body.push(span(`Bằng chữ: ${moneyWords(amount, false)}.`, { i: true, align: 'center' }));
   const head = ['STT', 'Ngày giao', 'Tên sản phẩm', 'Số lượng', 'ĐVT', 'Đơn giá', 'Thành tiền', 'Tổng cộng'];
   return { html: htmlTable(head, body, [30, 62, '*', 56, 40, 56, 66, 70], 10), due: over ? 0 : amount };
 }

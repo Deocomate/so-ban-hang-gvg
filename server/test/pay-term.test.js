@@ -101,6 +101,7 @@ C('Theo mẫu: không có dòng mã đơn hàng, 5 chuyến (STT + ngày giao)',
   [html.includes('Mã đơn hàng'), (html.match(/>\d<\/p><\/td><td[^>]*><p style="text-align:center">\d\d\/\d\d\/\d{4}</g) || []).length], [false, 5]);
 C('Không in tổng tiền cọc, tiền cọc còn lại và phần chưa đến hạn 240 triệu', [/tổng tiền cọc|tiền cọc còn lại/i.test(html), html.includes('240,000,000'), /chưa sử dụng|chưa đến hạn/i.test(html)], [false, false, false]);
 C('Dòng bằng chữ theo số còn phải thanh toán', rec.v.Con_No_Doi_Chieu_Bang_Chu, 'Một trăm sáu mươi triệu đồng chẵn');
+C('Cuối bảng có dòng bằng chữ của số còn thanh toán', /Bằng chữ: Một trăm sáu mươi triệu đồng/.test(html), true);
 const before = tokenValues('doi_chieu_tt', docData, ds, { date_doi_chieu_tt: D(6) }).v.Bang_Doi_Chieu_Cong_No.h;
 C('Ngày chốt trước khi cấn trừ: cấn trừ 0, còn 260 triệu', [/khấu trừ đợt này \(3\)/.test(before) && !/các đợt trước/.test(before), before.includes('260,000,000')], [true, true]);
 
