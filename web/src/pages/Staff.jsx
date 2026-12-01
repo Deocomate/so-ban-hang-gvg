@@ -31,11 +31,10 @@ export function EmployeesPage() {
       </>}>
       <ErrorBox error={q.error} />
       <Table rows={q.data ? rows : null} empty="Chưa có nhân viên" expand={can('quan_ly_luong') ? (e, close) => <EmployeeForm id={e.id} onClose={close} /> : undefined} columns={[
-        { key: 'c', label: 'Mã nhân viên', render: (e) => <b>{e.code}</b> },
+        { key: 'c', label: 'Mã nhân viên', render: (e) => <><b>{e.code}</b>{!e.user_id && <div className="cell-sub">chưa có tài khoản</div>}</> },
         { key: 'n', label: 'Tên nhân viên', render: (e) => <><div className="cell-main">{e.name}</div><div className="cell-sub">{[e.title, e.dept].filter(Boolean).join(' · ')}</div></> },
         { key: 'p', label: 'Số điện thoại', render: (e) => e.phone || '—' },
         { key: 'i', label: 'Số CMND/CCCD', render: (e) => e.id_no || '—' },
-        { key: 'u', label: 'Tài khoản', render: (e) => (e.user_email ? <span className="small">{e.user_email}</span> : <span className="muted small">—</span>) },
         ...(can('quan_ly_luong') ? [{ key: 'l', label: 'Lương', render: (e) => <span className="small">{payText(e.pay)}</span> }] : []),
       ]} />
     </ListPage>
@@ -69,7 +68,6 @@ export function EmployeeForm({ id, onClose }) {
       <Tabs value={tab} onChange={setTab} tabs={[{ value: 'info', label: 'Thông tin' }, { value: 'pay', label: 'Thiết lập lương' }]} />
       {tab === 'info' ? (
         <div className="grid">
-          <Field label="Mã nhân viên" hint="Để trống: tự tạo"><Input value={f.code} onChange={(v) => set('code', v)} /></Field>
           <Field label="Tên nhân viên" required><Input value={f.name} onChange={(v) => set('name', v)} autoFocus={!id} /></Field>
           <Field label="Số điện thoại"><Input value={f.phone} onChange={(v) => set('phone', v)} /></Field>
           <Field label="Số CMND/CCCD"><Input value={f.id_no} onChange={(v) => set('id_no', v)} /></Field>

@@ -35,9 +35,7 @@ export function save_employee(p) {
   requirePerm(b, 'quan_ly_luong');
   const name = trimNz(p.name);
   if (!name) fail('Nhập tên nhân viên');
-  let id = nz(p.id); let code = trimNz(p.code);
-  if (!code && !id) code = newMasterCode(b, 'NV', 'employees');
-  if (code && one(`select 1 from employees where book_id = ? and lower(code) = lower(?) and id is not ?`, b, code, id)) fail(`Mã "${code}" đã tồn tại`);
+  let id = nz(p.id);
   const pay = cleanPay(p.pay);
   let uid = nz(p.user_id); let invited = false;
   // Chưa có tài khoản: nhập email → dùng tài khoản có sẵn (thêm vào sổ, không quyền nghiệp vụ) hoặc tạo mới và gửi thư mời đặt mật khẩu
@@ -45,6 +43,10 @@ export function save_employee(p) {
   if (uid && !one(`select 1 from book_members where book_id = ? and user_id = ?`, b, uid)) fail('Tài khoản không thuộc sổ này');
   const other = uid && one(`select name from employees where book_id = ? and user_id = ? and id is not ?`, b, uid, id);
   if (other) fail(`Tài khoản này đã gắn với nhân viên "${other.name}"`);
+  // Mã nhân viên không nhập tay: có tài khoản thì là email đăng nhập (email vốn duy nhất), chưa có thì tự sinh NV…; sửa hồ sơ không tài khoản thì giữ mã cũ
+  let code = uid ? one(`select lower(email) e from users where id = ?`, uid)?.e || null : null;
+  if (!code && !id) code = newMasterCode(b, 'NV', 'employees');
+  if (code && one(`select 1 from employees where book_id = ? and lower(code) = lower(?) and id is not ?`, b, code, id)) fail(`Mã "${code}" đã tồn tại`);
   // Cấp nhanh quyền quản lý lương cho tài khoản của nhân viên (chỉ chủ cửa hàng cấp được)
   if (typeof p.payroll_admin === 'boolean' && uid) setPayrollAdmin(b, uid, p.payroll_admin);
   const f = { name, phone: nz(p.phone), id_no: nz(p.id_no), title: nz(p.title), dept: nz(p.dept), address: nz(p.address), start_date: asDate(p.start_date),

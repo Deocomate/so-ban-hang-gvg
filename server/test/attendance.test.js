@@ -93,6 +93,8 @@ api.as(owner);
 const N = await api.call('save_employee', { book_id: TH, name: 'Ngọc Mới', email: 'Ngoc.Moi@gomsu.vn', pay: { type: 'ngay_cong', rate: 5200000 } });
 const nu = (await api.sql(`select id, status from users where email = 'ngoc.moi@gomsu.vn'`))[0];
 C('Tạo tài khoản chờ kích hoạt và gắn vào hồ sơ', [N.invited, N.user_id, nu.status], [true, nu.id, 'invited']);
+C('Mã nhân viên lấy từ email (không nhập tay)', [N.code, L.code], ['ngoc.moi@gomsu.vn', 'lan@gomsu.vn']);
+C('Sửa hồ sơ không đổi được mã tay', (await api.call('save_employee', { book_id: TH, id: N.id, code: 'X1', name: 'Ngọc Mới', user_id: N.user_id })).code, 'ngoc.moi@gomsu.vn');
 const mem = (await api.sql(`select role, perms from book_members where book_id = ? and user_id = ?`, [TH, nu.id]))[0];
 C('Vào sổ là nhân viên, không có quyền nghiệp vụ', [mem.role, mem.perms], ['staff', '{}']);
 const mail = (await api.sql(`select subject, body from mail_outbox where to_email = 'ngoc.moi@gomsu.vn' order by id desc limit 1`))[0];

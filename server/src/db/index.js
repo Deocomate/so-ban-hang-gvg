@@ -284,6 +284,14 @@ function dropEmptyStaffRevenues(db) {
   if (!db.prepare(`select 1 from staff_revenues limit 1`).get()) db.exec(`drop table staff_revenues`);
 }
 
+// Mã nhân viên có tài khoản = email đăng nhập (theo kịp khi người dùng đổi email); bỏ qua nếu trùng mã nhân viên khác trong sổ
+function syncEmployeeCodes(db) {
+  db.exec(`update employees set code = (select lower(u.email) from users u where u.id = employees.user_id)
+    where user_id is not null and code <> (select lower(u.email) from users u where u.id = employees.user_id)
+      and not exists (select 1 from employees o where o.book_id = employees.book_id and o.id <> employees.id
+        and lower(o.code) = (select lower(u.email) from users u where u.id = employees.user_id))`);
+}
+
 function migrate(db, from) {
   dropAuditTriggers(db);
   for (const [t, c, def] of ADDED_COLUMNS) {
@@ -304,6 +312,7 @@ function migrate(db, from) {
   if (from > 0 && from < 11) keepSourceValues(db);
   if (from > 0 && from < 14) mergeCustomerType(db);
   dropEmptyStaffRevenues(db);
+  syncEmployeeCodes(db);
   db.exec(`create unique index if not exists products_barcode_uq on products (book_id, barcode) where barcode is not null and barcode <> ''`);
   db.exec(`create unique index if not exists expenses_recur_uq on expenses (recur_id, recur_month) where recur_id is not null;
     create index if not exists expenses_split_of_idx on expenses (split_of) where split_of is not null;`);
