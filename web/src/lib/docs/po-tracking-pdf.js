@@ -41,7 +41,8 @@ function bar(p, w, color, h) {
   if (fillW > 0) shapes.push({ type: 'rect', x: 0, y: 0, w: Math.max(fillW, h), h, r: h / 2, color });
   return { canvas: shapes, width: w };
 }
-const barWithPct = (p, w, color) => ({ columns: [bar(p, w, color, 5), { text: pctText(p), width: '*', fontSize: 8.5, bold: true, margin: [4, -1.5, 0, 0] }], columnGap: 0 });
+// Thanh + số % căn giữa ô (hai cột đệm co giãn hai bên)
+const barWithPct = (p, w, color) => ({ columns: [{ text: '', width: '*' }, bar(p, w, color, 5), { text: pctText(p), width: 'auto', fontSize: 8.5, bold: true, margin: [4, -1.5, 0, 0] }, { text: '', width: '*' }], columnGap: 0 });
 
 const unitOf = (l) => l.unit || '';
 const dm = (iso) => `${Number(iso.slice(8, 10))}/${Number(iso.slice(5, 7))}`; // 22/9 như bảng tính
