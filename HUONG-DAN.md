@@ -1,6 +1,6 @@
 # Sổ Bán Hàng Gốm — hướng dẫn triển khai và sử dụng
 
-Phần mềm quản lý bán hàng cho **Gốm sứ Thanh Hải** và **Anamtile**. Mỗi thương hiệu là **một sổ riêng**: hàng hóa, khách hàng, quỹ tiền và báo cáo không lẫn vào nhau. Một tài khoản chủ có thể chuyển qua lại giữa các sổ. Từ 01/12/2026 sổ **Gốm Vũ Gia** chạy ở một ứng dụng riêng (https://kiot-gomvugia.admirable.site, bộ mã riêng), không còn trong ứng dụng này.
+Phần mềm quản lý bán hàng cho **Gốm sứ Thanh Hải** và **Anamtile**. Mỗi thương hiệu là **một sổ riêng**: hàng hóa, khách hàng, quỹ tiền và báo cáo không lẫn vào nhau. Một tài khoản chủ có thể chuyển qua lại giữa các sổ. Từ 01/12/2026 sổ **Gốm Vũ Gia** chạy ở một ứng dụng riêng (https://kiot-gvg.thceramics.admirable.site, bộ mã riêng), không còn trong ứng dụng này.
 
 ## 1. Trong gói này có gì
 

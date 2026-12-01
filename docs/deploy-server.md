@@ -2,7 +2,7 @@
 
 Bản chạy thật: https://so-ban-hang-thceramics.admirable.site, và cùng bản đó ở https://kiot.gomsuxaydung.vn (từ 26/11/2026).
 
-Ứng dụng này phục vụ sổ Thanh Hải và Anamtile. Sổ Gốm Vũ Gia tách ra ngày 01/12/2026: bộ mã riêng ở `../so-ban-hang-vu-gia` (GitHub `Deocomate/so-ban-hang-vu-gia`), dịch vụ `so-ban-hang-vu-gia` cổng 3011, CSDL `/var/lib/so-ban-hang-vu-gia/`, tên miền https://kiot-gomvugia.admirable.site. Bản sao lưu CSDL chung ngay trước khi bỏ sổ VG: `/var/lib/so-ban-hang-gom/backups/truoc-tach-vu-gia-20261201-094756/`.
+Ứng dụng này phục vụ sổ Thanh Hải và Anamtile. Sổ Gốm Vũ Gia tách ra ngày 01/12/2026: bộ mã riêng ở `../so-ban-hang-vu-gia` (GitHub `Deocomate/so-ban-hang-vu-gia`), dịch vụ `so-ban-hang-vu-gia` cổng 3011, CSDL `/var/lib/so-ban-hang-vu-gia/`, tên miền https://kiot-gvg.thceramics.admirable.site. Bản sao lưu CSDL chung ngay trước khi bỏ sổ VG: `/var/lib/so-ban-hang-gom/backups/truoc-tach-vu-gia-20261201-094756/`.
 
 ## Máy chủ
 
