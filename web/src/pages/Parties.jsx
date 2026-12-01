@@ -4,6 +4,7 @@ import { money, dmy, todayVN, addDays, match, short, searchRank } from '../lib/f
 import { TimeFilter, useTimeFilter } from '../components/DocFilters.jsx';
 import { CustomerDetail } from './CustomerLedger.jsx';
 import { SupplierOrdersTab } from './SupplierOrders.jsx';
+import { SupplierDeleteDialog } from './SupplierDelete.jsx';
 import { PaymentDetail } from './Cash.jsx';
 import { exportXlsx } from '../lib/excel.js';
 import { CustomerFields } from './CustomerFields.jsx';
@@ -185,6 +186,7 @@ function SupplierDetail({ type, id, onClose }) {
   const debts = useQ('opening_debts', [['party_id', 'eq', id]], 'debt_date');
   const [tab, setTab] = useState('orders');
   const [addDebt, setAddDebt] = useState(false);
+  const [del, setDel] = useState(false);
   const c = q.data?.[0];
   if (!c) return <Modal title="Đối tượng" onClose={onClose}>{q.error ? <ErrorBox error={q.error} /> : <Loading />}</Modal>;
   const debtKey = isKh ? 'receivable' : 'payable';
@@ -192,6 +194,7 @@ function SupplierDetail({ type, id, onClose }) {
     <Modal title={c.name} subtitle={`${c.code}${c.phone ? ' · ' + c.phone : ''}${c.address ? ' · ' + c.address : ''}`} onClose={onClose} size="xl"
       footer={<>
         {can('danh_muc') && <Btn icon="edit" onClick={() => open('party', { type, id })}>Sửa thông tin</Btn>}
+        {!isKh && can('danh_muc') && <Btn kind="danger" icon="trash" onClick={() => setDel(true)}>Xóa NCC</Btn>}
         <span className="grow" />
         {isKh && can('ban_hang') && <Btn icon="cart" onClick={() => open('order-form', { customer_id: id })}>Tạo đơn</Btn>}
         {can('thu_chi') && (isKh
@@ -233,6 +236,7 @@ function SupplierDetail({ type, id, onClose }) {
         ]} />
         {can('owner') && (addDebt ? <OpeningDebtForm type={type} partyId={id} onDone={() => setAddDebt(false)} /> : <div><Btn small icon="plus" onClick={() => setAddDebt(true)}>Thêm nợ đầu kỳ</Btn></div>)}
       </div>}
+      {del && <SupplierDeleteDialog id={id} onClose={() => setDel(false)} onDeleted={onClose} />}
     </Modal>
   );
 }
