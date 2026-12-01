@@ -31,8 +31,9 @@ C('Phiếu trả ghi phí', ret.fee, 5000);
 const pl = calcPl(TH, d, d);
 C('Báo cáo: hàng trả 40.000, phí trả hàng 5.000, doanh thu 60.000', [pl.revenue_returns, pl.return_fees, pl.revenue], [40000, 5000, 60000]);
 C('Lợi nhuận cộng phí trả hàng', pl.profit, pl.gross_profit - pl.expenses - pl.stock_loss + pl.stock_gain + 5000);
-await api.call('sales_return', { order_id: so.id, date: d, lines: [{ delivery_line_id: dl.id, qty: 6 }] });
-C('Trả nốt 6 viên không phí: khách còn nợ đúng phần phí 5.000', await bal(), 5000);
+await E('Phí % ngoài 0–100 bị chặn', () => api.call('sales_return', { order_id: so.id, date: d, fee_pct: 101, lines: [{ delivery_line_id: dl.id, qty: 6 }] }), 'từ 0 đến 100%');
+const t2 = await api.call('sales_return', { order_id: so.id, date: d, fee_pct: 10, lines: [{ delivery_line_id: dl.id, qty: 6 }] });
+C('Trả nốt 6 viên phí 10% trên 60.000: phí 6.000, khách còn nợ 5.000 + 6.000', [(await api.sql(`select fee from sales_returns where id = ?`, [t2.id]))[0].fee, await bal()], [6000, 11000]);
 C('Tồn kho trở lại đủ 100', (await api.one('products', TH, [['id', 'eq', sp]])).on_hand, 100);
 
 // ---------------- 2. Chuyển dữ liệu KiotViet ----------------

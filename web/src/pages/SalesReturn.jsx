@@ -1,5 +1,6 @@
 // Chi tiết một phiếu trả hàng của khách (bấm dòng ở trang Trả hàng, lịch sử bán / trả hàng của khách và của đơn) và bản in
-// "Hóa đơn trả hàng". Giá trị trả của từng dòng là số giảm doanh thu cộng phí trả hàng cửa hàng giữ lại của dòng đó.
+// "Hóa đơn trả hàng". Giá trị trả của từng dòng theo đơn giá trên hóa đơn bán (= số giảm doanh thu cộng phí trả hàng
+// cửa hàng giữ lại của dòng đó); phí trả hàng hiện theo % trên tổng tiền hàng trả.
 import React, { useState } from 'react';
 import { useApp, useQ } from '../lib/store.jsx';
 import { money, qty as fq, dmy, dmyhm } from '../lib/format.js';
@@ -9,7 +10,8 @@ import { Btn, ErrorBox, Loading, Modal, Table } from '../components/ui.jsx';
 
 const linesOf = (r) => (typeof r.lines === 'string' ? JSON.parse(r.lines || '[]') : r.lines || []).filter(Boolean)
   .map((l, i) => { const value = (Number(l.revenue) || 0) + (Number(l.fee) || 0); return { ...l, key: i, value, price: l.qty ? value / l.qty : 0 }; });
-const totals = (r, ls) => { const value = ls.reduce((s, l) => s + l.value, 0); const fee = Number(r.fee) || ls.reduce((s, l) => s + (Number(l.fee) || 0), 0); return { value, fee, net: value - fee }; };
+const feeLabel = (t) => `Khấu trừ phí trả hàng (${fq(t.pct)}%)`;
+const totals = (r, ls) => { const value = ls.reduce((s, l) => s + l.value, 0); const fee = Number(r.fee) || ls.reduce((s, l) => s + (Number(l.fee) || 0), 0); return { value, fee, pct: value ? Math.round(fee / value * 10000) / 100 : 0, net: value - fee }; };
 
 function useReturn(id) {
   const q = useQ('sales_returns', [['id', 'eq', id]]);
@@ -48,8 +50,8 @@ export function SalesReturnDetail({ id, onClose }) {
         <div />
         <div className="totals od-totals">
           <span>Tổng tiền hàng trả</span><span className="r">{money(t.value)}</span>
-          {t.fee > 0 && <><span>Phí trả hàng</span><span className="r">−{money(t.fee)}</span></>}
-          <span className="strong">Giảm công nợ / hoàn khách</span><span className="r strong">{money(t.net)}</span>
+          <span>{feeLabel(t)}</span><span className="r">{t.fee > 0 ? '−' : ''}{money(t.fee)}</span>
+          <span className="strong">Số tiền còn hoàn trả</span><span className="r strong">{money(t.net)}</span>
         </div>
       </div>
     </Modal>
@@ -71,8 +73,8 @@ ${r.reason ? `<p>Lý do trả: ${esc(r.reason)}</p>` : ''}
 <table data-border="1" style="margin-top:6pt"><colgroup><col style="width:52px"><col style="width:150px"><col><col style="width:56px"><col style="width:56px"><col style="width:90px"><col style="width:110px"></colgroup><tbody>
 <tr>${['STT', 'Mã hàng', 'Tên hàng', 'ĐVT', 'SL', 'Đơn giá', 'Thành tiền'].map((h) => `<th style="text-align:center">${h}</th>`).join('')}</tr>${rows}</tbody></table>
 <table data-border="1" style="margin-top:6pt"><colgroup><col><col style="width:180px"></colgroup><tbody>
-<tr>${td('Tổng tiền hàng trả')}${td(money(t.value), 'right')}</tr>${t.fee > 0 ? `<tr>${td('Phí trả hàng')}${td(`−${money(t.fee)}`, 'right')}</tr>` : ''}
-<tr>${td('Giảm công nợ / hoàn khách', 'left', true)}${td(`${money(t.net)} đ`, 'right', true)}</tr></tbody></table>
+<tr>${td('Tổng tiền hàng trả')}${td(money(t.value), 'right')}</tr><tr>${td(feeLabel(t))}${td(`${t.fee > 0 ? '−' : ''}${money(t.fee)}`, 'right')}</tr>
+<tr>${td('Số tiền còn hoàn trả', 'left', true)}${td(`${money(t.net)} đ`, 'right', true)}</tr></tbody></table>
 <p style="margin-top:6pt"><em>Bằng chữ: ${esc(moneyWords(t.net))}</em></p>
 ${r.note ? `<p>Ghi chú: ${esc(r.note)}</p>` : ''}
 <table style="margin-top:16pt"><tbody><tr><td style="text-align:center"><strong>Khách hàng</strong><br><span style="font-size:9pt">(ký, ghi rõ họ tên)</span><p> </p><p> </p><p> </p></td>
@@ -118,8 +120,8 @@ export function SalesReturnSlip({ id, onClose }) {
           </table>
           <table style={{ marginTop: 6 }}><tbody>
             <tr><td>Tổng tiền hàng trả</td><td style={R}>{money(t.value)}</td></tr>
-            {t.fee > 0 && <tr><td>Phí trả hàng</td><td style={R}>−{money(t.fee)}</td></tr>}
-            <tr><td><b>Giảm công nợ / hoàn khách</b></td><td style={R}><b>{money(t.net)} đ</b></td></tr>
+            <tr><td>{feeLabel(t)}</td><td style={R}>{t.fee > 0 ? '−' : ''}{money(t.fee)}</td></tr>
+            <tr><td><b>Số tiền còn hoàn trả</b></td><td style={R}><b>{money(t.net)} đ</b></td></tr>
           </tbody></table>
           <div style={{ marginTop: 6 }}><i>Bằng chữ: {moneyWords(t.net)}</i></div>
           {r.note && <div>Ghi chú: {r.note}</div>}

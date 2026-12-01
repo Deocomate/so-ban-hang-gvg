@@ -323,8 +323,11 @@ create view v_delivery_lines as
 select x.id, x.book_id, x.delivery_id, d.code as delivery_code, d.delivery_date, d.order_id, x.order_line_id,
   x.product_id, p.sku, p.name as product_name, p.unit, x.qty, x.returned_qty, x.qty - x.returned_qty as returnable_qty,
   x.unit_price_net, x.revenue,
+  -- Đơn giá trên hóa đơn bán (sau chiết khấu dòng, chưa chia giảm giá cả đơn): giá tính tiền khi khách trả hàng
+  round(sl.unit_price * (1 - sl.discount_pct / 100.0), 4) as invoice_price,
   case when can_cost(x.book_id) then x.cogs end as cogs
-from delivery_lines x join deliveries d on d.id = x.delivery_id join products p on p.id = x.product_id;
+from delivery_lines x join deliveries d on d.id = x.delivery_id join products p on p.id = x.product_id
+join sales_order_lines sl on sl.id = x.order_line_id;
 
 create view v_sales_returns as
 select r.id, r.book_id, r.code, r.order_id, o.code as order_code, o.kind as order_kind, o.customer_id, c.name as customer_name, c.code as customer_code,

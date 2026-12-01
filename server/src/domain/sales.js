@@ -504,12 +504,13 @@ export function sales_return(p) {
       const q = num(ln.qty) ?? 0;
       if (q <= 0) continue;
       const restock = bool(ln.restock) ?? true;
-      const dl = one(`select x.* from delivery_lines x join deliveries dd on dd.id = x.delivery_id where x.id = ? and dd.order_id = ?`, ln.delivery_line_id, o.id);
+      const dl = one(`select x.*, sl.unit_price * (1 - sl.discount_pct / 100.0) as invoice_price from delivery_lines x
+        join deliveries dd on dd.id = x.delivery_id join sales_order_lines sl on sl.id = x.order_line_id where x.id = ? and dd.order_id = ?`, ln.delivery_line_id, o.id);
       if (!dl) fail(`Dòng giao hàng không thuộc đơn ${o.code}`);
       if (q > dl.qty - dl.returned_qty) fail(`Số lượng trả vượt số đã giao chưa trả (còn ${dl.qty - dl.returned_qty})`);
       const full = q === dl.qty - dl.returned_qty;
-      const prevRev = one(`select coalesce(sum(revenue + fee), 0) as s from sales_return_lines where delivery_line_id = ?`, dl.id).s;
-      const rev = full ? dl.revenue - prevRev : rnd(dl.revenue * q / dl.qty);
+      // Hàng trả tính theo đơn giá trên hóa đơn bán (sau chiết khấu dòng), không chia lại phần giảm giá cả đơn
+      const rev = rnd(q * dl.invoice_price);
       const rlid = uuid();
       insert('sales_return_lines', { id: rlid, return_id: rid, book_id: o.book_id, delivery_line_id: dl.id, product_id: dl.product_id, qty: q,
         revenue: rev, cogs: 0, restock: restock ? 1 : 0 });
@@ -537,11 +538,14 @@ export function sales_return(p) {
     checkReturnLimit(o.book_id, rid, d);
     // Phí trả hàng: cửa hàng giữ lại, khách được ghi giảm ít hơn. Trừ vào doanh thu giảm của từng dòng theo tỷ lệ,
     // nên doanh thu thuần, công nợ và báo cáo tự đúng mà không cần tính riêng khoản phí.
-    const fee = rnd(num(p.fee) ?? 0);
+    // Nhập theo % trên tổng tiền hàng trả (fee_pct) hoặc số tiền (fee)
+    const rl = all(`select id, revenue from sales_return_lines where return_id = ? order by rowid`, rid);
+    const tot = rl.reduce((s, x) => s + x.revenue, 0);
+    const pct = num(p.fee_pct);
+    if (pct != null && (pct < 0 || pct > 100)) fail('Phí trả hàng phải từ 0 đến 100%');
+    const fee = pct != null ? rnd(tot * pct / 100) : rnd(num(p.fee) ?? 0);
     if (fee < 0) fail('Phí trả hàng không được âm');
     if (fee > 0) {
-      const rl = all(`select id, revenue from sales_return_lines where return_id = ? order by rowid`, rid);
-      const tot = rl.reduce((s, x) => s + x.revenue, 0);
       if (fee > tot) fail(`Phí trả hàng (${fee}) lớn hơn giá trị hàng trả (${tot})`);
       let acc = 0;
       rl.forEach((x, i) => {

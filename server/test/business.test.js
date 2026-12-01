@@ -180,10 +180,10 @@ G('7. Trả hàng (nhập lại kho) + hoàn tiền');
 const dl2 = (await api.q('delivery_lines', TH, [['order_id', 'eq', s2.id]]))[0];
 C('Giá bán thực sau CK & giảm giá đơn', dl2.unit_price_net, 15000);
 const r7 = await api.call('sales_return', { order_id: s2.id, request_id: rid(), date: D(4), reason: 'Khách đổi ý', lines: [{ delivery_line_id: dl2.id, qty: 50 }] });
-C('Doanh thu bị giảm', r7.revenue, 750000);
+C('Hàng trả tính theo đơn giá hóa đơn (16.000 − CK 5%), không chia giảm giá đơn', r7.revenue, 760000);
 o = await ord(s2.id);
 C('Giá vốn được hoàn theo giá lúc giao (10.000)', o.cogs, 10000000 - 500000);
-C('Nợ đơn giảm tương ứng', o.receivable, 9550000);
+C('Nợ đơn giảm tương ứng', o.receivable, 9540000);
 p1 = await prod(P1);
 C('Tồn ngói nhập lại', p1.on_hand, 5360);
 C('Giá trị tồn ngói', p1.stock_value, 57200000);
@@ -212,7 +212,7 @@ await E('Hoàn quá số đã cọc bị chặn', () => api.call('create_payment
   allocations: [{ doc_type: 'don_ban', doc_id: s8b.id, amount: 1200000 }] }), 'vượt');
 await api.call('create_payment', { book_id: TH, request_id: rid(), kind: 'hoan_khach', date: D(3), fund_id: TM, party_id: A, amount: 1000000,
   allocations: [{ doc_type: 'don_ban', doc_id: s8b.id, amount: 1000000 }] });
-C('Sau hoàn cọc, nợ khách A trở lại 9,55tr', (await cust(A)).balance, 9550000);
+C('Sau hoàn cọc, nợ khách A trở lại 9,54tr', (await cust(A)).balance, 9540000);
 await E('Hủy đơn đã có hàng trả lại bị chặn (phải dùng trả hàng)', () => api.call('cancel_sales_order', { id: s2.id, reason: 'x' }), 'phiếu trả hàng');
 const s8d = await api.call('save_sales_order', { book_id: TH, request_id: rid(), customer_id: A, order_date: D(3), status: 'xac_nhan', lines: [{ product_id: P2, qty: 200 }] });
 const l8d = (await lines(s8d.id))[0].id;
@@ -314,12 +314,12 @@ C('Báo cáo theo kênh', (await api.call('rpt_groups', { book_id: VG, from: D(3
 // ---------- 14. Đối chiếu tổng ----------
 G('14. Đối chiếu tổng (Thanh Hải)');
 const ov = await api.call('rpt_overview', { book_id: TH, from: D(20), to: TODAY });
-C('Doanh thu kỳ', ov.revenue, 70010000 + 300000 - 4430000);
+C('Doanh thu kỳ', ov.revenue, 70010000 + 300000 - 4440000);
 const kitCogs = (await ord(s10.id)).cogs;
 const expCogs = 1000000 + 10000000 + 21300000 + 6300000 + 3360000 + 2000000 + kitCogs + 140000 - 2600000;
 C('Giá vốn kỳ', ov.cogs, expCogs);
-C('Thuế GTGT ước tính 1%', ov.vat, Math.round(65880000 * 0.01));
-C('Lợi nhuận gộp = DT thuần − giá vốn', ov.gross_profit, 65880000 - Math.round(65880000 * 0.01) - expCogs);
+C('Thuế GTGT ước tính 1%', ov.vat, Math.round(65870000 * 0.01));
+C('Lợi nhuận gộp = DT thuần − giá vốn', ov.gross_profit, 65870000 - Math.round(65870000 * 0.01) - expCogs);
 C('Hao hụt kho (vỡ + hàng trả lỗi)', ov.stock_loss, 4000000);
 C('Chi phí vận hành = chi phí + hao hụt', ov.opex, 5400000 + 4000000);
 C('Lợi nhuận sau chi phí', ov.profit, ov.gross_profit - 9400000);
@@ -351,7 +351,7 @@ C('Chi tiết Chi phí khớp tổng', drillO.reduce((s, r) => s + r.amount, 0),
 const audit = await api.q('audit', TH, [['table_name', 'eq', 'sales_orders']]);
 C('Nhật ký ghi lại thay đổi đơn hàng', audit.length > 5, true);
 await api.call('void_payment', { id: pay2.id, reason: 'Nhập nhầm số tiền' });
-C('Hủy phiếu thu: không xóa, công nợ tăng lại', (await cust(A)).balance, 9550000 + 25000000 + 120 * 40000 + 5 * 40000);
+C('Hủy phiếu thu: không xóa, công nợ tăng lại', (await cust(A)).balance, 9540000 + 25000000 + 120 * 40000 + 5 * 40000);
 C('Phiếu hủy vẫn còn trong lịch sử', (await api.q('payments', TH, [['id', 'eq', pay2.id]]))[0].voided, true);
 await api.call('update_book_settings', { book_id: TH, settings: { lock_date: D(10) } });
 await E('Khóa sổ: không ghi chứng từ vào kỳ đã khóa', () => api.call('create_payment', { book_id: TH, kind: 'thu_khac', date: D(12), fund_id: TM, amount: 1000 }), 'khóa');

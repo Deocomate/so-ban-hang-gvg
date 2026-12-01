@@ -745,21 +745,23 @@ export function ReturnDialog({ order, onClose }) {
   const [date, setDate] = useState(todayVN()); const [reason, setReason] = useState('');
   const [refund, setRefund] = useState(null); const [fund, setFund] = useState(''); const [fee, setFee] = useState(null);
   useEffect(() => { if (!fund && funds.data?.length) setFund(funds.data[0].id); }, [funds.data]);
-  const goods = (dl.data || []).reduce((s, l) => s + (l.qty ? (Number(q[l.id]) || 0) * (l.revenue / l.qty) : 0), 0);
-  const value = Math.max(goods - (Number(fee) || 0), 0);
+  // Tiền hàng trả theo đơn giá trên hóa đơn bán; phí trả hàng nhập theo % trên tổng tiền hàng trả
+  const goods = (dl.data || []).reduce((s, l) => s + Math.round((Number(q[l.id]) || 0) * l.invoice_price), 0);
+  const feeAmt = Math.round(goods * (Number(fee) || 0) / 100);
+  const value = Math.max(goods - feeAmt, 0);
   const canRefund = Math.max(0, Math.min(Math.round(value), Math.round(order.paid_net - (order.delivered_value - value))));
   useEffect(() => { setRefund(canRefund || null); }, [canRefund]);
   return (
     <Modal title={`Trả hàng – đơn ${order.code}`} subtitle={order.customer_name} onClose={onClose} size="lg"
       footer={<><Btn onClick={onClose}>Thôi</Btn><Btn kind="primary" busy={busy} onClick={async () => {
-        const r = await run('sales_return', { order_id: order.id, date, reason, fee: Number(fee) || 0, lines: Object.entries(q).filter(([, v]) => Number(v) > 0).map(([k, v]) => ({ delivery_line_id: k, qty: Number(v), restock: rs[k] !== false })),
+        const r = await run('sales_return', { order_id: order.id, date, reason, fee_pct: Number(fee) || 0, lines: Object.entries(q).filter(([, v]) => Number(v) > 0).map(([k, v]) => ({ delivery_line_id: k, qty: Number(v), restock: rs[k] !== false })),
           refund: refund > 0 ? { amount: refund, fund_id: fund } : null }, (x) => `Đã lập phiếu trả ${x.code}${x.refund_code ? ' · hoàn tiền ' + x.refund_code : ''}`);
         if (r) onClose();
       }}>Ghi nhận trả hàng</Btn></>}>
       <Note>Một phiếu trả xử lý cùng lúc: nhận hàng về kho (theo đúng giá vốn lúc giao), giảm doanh thu và giá vốn, giảm công nợ của khách, và hoàn tiền nếu khách đã trả.</Note>
       {!dl.data ? <Loading /> : (
         <Table dense rows={dl.data.filter((l) => l.returnable_qty > 0)} empty="Không còn hàng nào có thể trả" columns={[
-          { key: 'p', label: 'Hàng đã giao', render: (l) => <><div className="cell-main">{l.sku} · {l.product_name}</div><div className="cell-sub">{l.delivery_code} · {dmy(l.delivery_date)} · giá {money(l.unit_price_net)}</div></> },
+          { key: 'p', label: 'Hàng đã giao', render: (l) => <><div className="cell-main">{l.sku} · {l.product_name}</div><div className="cell-sub">{l.delivery_code} · {dmy(l.delivery_date)} · giá {money(l.invoice_price)}</div></> },
           { key: 'r', label: 'Có thể trả', align: 'right', render: (l) => fq(l.returnable_qty) },
           { key: 'q', label: 'Số trả', align: 'right', render: (l) => <NumInput money={false} stepper min={0} max={l.returnable_qty} value={q[l.id]} onChange={(v) => setQ((s) => ({ ...s, [l.id]: v }))} style={{ maxWidth: 150, marginLeft: 'auto' }} aria-label="Số trả" /> },
           { key: 's', label: 'Nhập lại kho?', render: (l) => <Check checked={rs[l.id] !== false} onChange={(v) => setRs((s) => ({ ...s, [l.id]: v }))}>{rs[l.id] === false ? 'Hàng lỗi – ghi hao hụt' : 'Nhập lại để bán'}</Check> },
@@ -768,8 +770,8 @@ export function ReturnDialog({ order, onClose }) {
       <div className="grid">
         <Field label="Ngày trả"><DateInput value={date} onChange={setDate} max={todayVN()} /></Field>
         <Field label="Lý do"><Input value={reason} onChange={setReason} placeholder="vd. Vỡ khi vận chuyển" /></Field>
-        <Field label="Phí trả hàng" hint="Cửa hàng giữ lại, trừ vào số ghi giảm cho khách"><NumInput min={0} max={Math.round(goods)} value={fee} onChange={setFee} /></Field>
-        <Field label="Giá trị hàng trả (giảm doanh thu)" hint={Number(fee) > 0 ? `Tiền hàng ${money(goods)} − phí ${money(fee)}` : ''}><Input value={money(value)} readOnly /></Field>
+        <Field label="Khấu trừ phí trả hàng (%)" hint={`Trên tổng tiền hàng trả ${money(goods)}${feeAmt > 0 ? ` = ${money(feeAmt)}` : ''}`}><NumInput money={false} min={0} max={100} suffix="%" value={fee} onChange={setFee} /></Field>
+        <Field label="Số tiền còn hoàn trả" hint={feeAmt > 0 ? `Tiền hàng ${money(goods)} − phí ${money(feeAmt)}` : 'Giảm công nợ / hoàn khách'}><Input value={money(value)} readOnly /></Field>
       </div>
       {can('thu_chi') && <div className="grid">
         <Field label="Hoàn tiền cho khách" hint={`Tối đa ${money(canRefund)} (phần khách đã trả vượt giá trị hàng còn giữ). Để 0 nếu trừ vào công nợ.`}><NumInput value={refund} onChange={setRefund} /></Field>
