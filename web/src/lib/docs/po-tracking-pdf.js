@@ -33,7 +33,7 @@ const C = {
 };
 const RED = '#d0021b';
 const LINE = '#000000';
-const MAX_DATES = 6; // giao quá 6 lần thì gộp các lần đầu vào cột "Trước đó"
+const MAX_DATES = 5; // giao quá 5 lần thì gộp các lần đầu vào cột "Trước đó"
 
 function bar(p, w, color, h) {
   const fillW = Math.max(0, Math.min(p, 1)) * w;
@@ -122,7 +122,8 @@ export async function poTrackingPdf({ supplier, orders, lines, receipts = [], to
   // Mỗi đơn là MỘT dòng của bảng chính, trong đó là bảng con (gộp ô Tên KH / Ngày trả theo số dòng hàng)
   // → đơn không bị cắt đôi khi sang trang, tiêu đề cột lặp lại mỗi trang. Bảng chính không có lề trong; bảng con lề PAD
   // nên độ rộng bảng con = độ rộng cột chính − 2·PAD, các cột thẳng hàng với dòng tiêu đề.
-  // Cột "Đã giao" của bảng con chia đều thành từng ngày giao của đơn đó, dòng đầu bảng con ghi các ngày.
+  // Cột "Đã giao" của bảng con chia đều thành từng ngày giao của đơn đó và cột cuối "Tổng" (tổng đã giao của dòng hàng),
+  // dòng đầu bảng con ghi các ngày. Chưa giao lần nào thì chỉ một ô tổng.
   // Khổ dọc hẹp hơn: thu các cột cố định theo tỷ lệ, chừa ~110pt cho cột Tên sản phẩm
   const PAD = 4; const avail = (orient === 'portrait' ? 595.28 : 841.89) - 48;
   const WK = Math.min(1, (avail - 110) / 608);
@@ -145,14 +146,14 @@ export async function poTrackingPdf({ supplier, orders, lines, receipts = [], to
     if (!ls.length) continue;
     const t = o.t; const col = C[t.key] || C.nodate; const fill = col.fill || undefined;
     const dv = deliveriesOf(rcByPo[o.id] || []);
-    const k = Math.max(dv.cols.length, 1);
+    const k = dv.cols.length + 1;
     const head = dv.cols.length > 0; const rs = ls.length + (head ? 1 : 0);
     const nameCell = { text: o.sales_customer_name || o.code, bold: true, fontSize: 11, rowSpan: rs, fillColor: fill, margin: [0, 1, 0, 1] };
     const widths = [inner(WIDTHS[0]), inner(WIDTHS[1]), inner(WIDTHS[2]), inner(WIDTHS[3]), ...Array(k).fill(WIDTHS[4] / k - 2 * PAD), inner(WIDTHS[5]), inner(WIDTHS[6]), inner(WIDTHS[7])];
     const rows = [];
     if (head) {
       const sub = { text: '', fillColor: '#f7f7f7' };
-      rows.push([nameCell, sub, sub, sub, ...dv.cols.map((c) => ({ text: c.label, bold: true, alignment: 'center', fontSize: 9.5, fillColor: '#f7f7f7' })), sub, sub, dueCell(o, t, rs)]);
+      rows.push([nameCell, sub, sub, sub, ...dv.cols.map((c) => ({ text: c.label, bold: true, alignment: 'center', fontSize: 9.5, fillColor: '#f7f7f7' })), { text: 'Tổng', bold: true, alignment: 'center', fontSize: 9.5, fillColor: '#f7f7f7' }, sub, sub, dueCell(o, t, rs)]);
     }
     ls.forEach((l, i) => {
       const got = Math.min(l.received_qty || 0, l.eff_qty); const p = l.eff_qty > 0 ? got / l.eff_qty : 0; const left = Math.max(l.remaining_qty || 0, 0);
@@ -162,7 +163,8 @@ export async function poTrackingPdf({ supplier, orders, lines, receipts = [], to
         { stack: [{ text: l.product_name, fontSize: 10 }, l.note ? { text: l.note, fontSize: 8, italics: true, color: '#555555' } : ''], fillColor: fill },
         { text: qty(l.eff_qty), alignment: 'center', fillColor: fill },
         { text: unitOf(l), alignment: 'center', fillColor: fill },
-        ...(head ? dv.cols.map((c) => { const v = dv.val(l.id, c); return { text: v ? qty(v) : '', alignment: 'center', fillColor: fill }; }) : [{ text: '', fillColor: fill }]),
+        ...dv.cols.map((c) => { const v = dv.val(l.id, c); return { text: v ? qty(v) : '', alignment: 'center', fillColor: fill }; }),
+        { text: qty(l.received_qty || 0), alignment: 'center', bold: true, fillColor: fill },
         { text: qty(left), alignment: 'center', bold: true, color: RED, fillColor: left > 0 ? fill : C.done.fill },
         { ...barWithPct(p, Math.round(32 * WK), (left <= 0 ? C.done : col).bar), fillColor: fill, margin: [0, 3, 0, 0] },
         first ? dueCell(o, t, rs) : {},
