@@ -6,7 +6,7 @@ import { money, qty as fq, dmy, match, norm, todayVN, searchRank, specText } fro
 import { ProductSearch } from './OrderPos.jsx';
 import { useProducts, useCustomers, priceOf, usePriceBooks, booksFor, autoBookFor, priceSourceOptions, parsePriceSource, priceSourceValue, levelTier, priceChoices } from '../lib/lookups.js';
 import { DealPriceButton } from '../components/DealPrice.jsx';
-import { docSettings, DEFAULT_TEXTS, weightOf } from '../lib/docs/model.js';
+import { docSettings, DEFAULT_TEXTS, weightOf, productSpec, liveQuoteBody } from '../lib/docs/model.js';
 import { exportXlsx } from '../lib/excel.js';
 import { Btn, Icon, Pill, Input, TextArea, Select, DateInput, NumInput, Check, Search, ErrorBox, Loading, Note, Table, Modal, Picker, KV, ListPage, FilterBox, RadioList } from '../components/ui.jsx';
 import { useTimeFilter, TimeFilter } from '../components/DocFilters.jsx';
@@ -17,8 +17,7 @@ const QStatus = ({ v }) => <Pill tone={STATUS[v]?.[1]}>{STATUS[v]?.[0]}</Pill>;
 let seq = 0;
 const newLine = () => ({ key: ++seq, product_id: null, name: '', spec: '', image: '', note: '', measure: null, measure_unit: 'm2', norm: null, deduct: null, qty: null, unit: 'viên', price: 0, manual: false, deal: false });
 
-// Quy cách gộp từ danh mục: kích thước, cân nặng, chất liệu, màu sắc
-const specOf = (p) => specText([p.size, p.weight_per_unit ? `${fq(p.weight_per_unit)} kg` : '', p.material, p.color].filter(Boolean).join(', '));
+const specOf = productSpec;
 // Số lượng = khối lượng × định mức − phần diềm trừ đi
 const autoQty = (l) => (l.measure && l.norm ? Math.round(Number(l.measure) * Number(l.norm) - (Number(l.deduct) || 0)) : l.qty);
 
@@ -135,8 +134,8 @@ function QuoteLine({ l, i, mosaic, showNorm, onChange, onDel, pmap, products, on
       <button className="pos-line-del" onClick={onDel} aria-label="Xóa dòng" title="Xóa dòng"><Icon name="x" size={16} /></button>
       <div className="pos-line-info">
         {p && <span className="small muted">{p.sku}</span>}
-        <ProductNameInput value={l.name} onChange={(v) => set({ name: v })} onPick={onPick} products={products} />
-        <input className="pos-note qline-spec" value={l.spec || ''} onChange={(e) => set({ spec: e.target.value })} placeholder="Quy cách (kích thước, cân nặng, chất liệu, màu)" aria-label="Quy cách" />
+        <ProductNameInput value={l.name} onChange={(v) => set({ name: v, name_manual: true })} onPick={onPick} products={products} />
+        <input className="pos-note qline-spec" value={l.spec || ''} onChange={(e) => set({ spec: e.target.value, spec_manual: true })} placeholder="Quy cách (kích thước, cân nặng, chất liệu, màu)" aria-label="Quy cách" />
         <input className="pos-note" value={l.note || ''} onChange={(e) => set({ note: e.target.value })} placeholder={mosaic ? 'Ghi chú: họa tiết tranh…' : 'Ghi chú dưới tên hàng'} aria-label="Ghi chú" maxLength={300} />
       </div>
       <div className="pos-line-total">{money(amount)}</div>
@@ -175,15 +174,17 @@ export function QuoteForm({ id, onClose, onSaved }) {
   const [active, setActive] = useState(null);   // nhóm nhận hàng chọn ở ô tìm kiếm
   const [armClose, setArmClose] = useState(false); const [showTerms, setShowTerms] = useState(false);
   const set = (k, v) => setF((s) => ({ ...s, [k]: v }));
+  // Mở báo giá đã lưu khi danh mục đã tải: tên, quy cách, ảnh lấy theo hàng hóa hiện tại (trừ ô đã gõ tay)
   useEffect(() => {
-    if (!id) return;
+    if (!id || !products.data) return;
     rpc('q', { view: 'quotes', filters: [['id', 'eq', id]] }).then(([q]) => {
       const mosaic = q.template === 'mosaic';
-      setF((s) => ({ ...s, ...q, ...q.body, address: q.address || '', site: q.site || '', customer_id: q.customer_id || '',
-        groups: q.body.groups.map((g) => ({ ...g, key: ++seq, lines: markManual(g.lines.map((l) => ({ ...l, key: ++seq })), mosaic) })) }));
+      const body = liveQuoteBody(q.body, Object.fromEntries(products.data.map((p) => [p.id, p])), mosaic);
+      setF((s) => ({ ...s, ...q, ...body, address: q.address || '', site: q.site || '', customer_id: q.customer_id || '',
+        groups: body.groups.map((g) => ({ ...g, key: ++seq, lines: markManual(g.lines.map((l) => ({ ...l, key: ++seq })), mosaic) })) }));
       setLoaded(true);
     }).catch((e) => toast(e.message, 'err'));
-  }, [id]);
+  }, [id, !!products.data]);
   const mosaic = f.template === 'mosaic';
   const pmap = useMemo(() => Object.fromEntries((products.data || []).map((p) => [p.id, p])), [products.data]);
   const cust = customers.data?.find((c) => c.id === f.customer_id);
@@ -221,13 +222,13 @@ export function QuoteForm({ id, onClose, onSaved }) {
     const x = fromProduct(p); if (!x) return;
     setLines(groupKey, (ls) => [...ls, { ...newLine(), ...x }]);
   };
-  const pickInto = (gkey, l, p) => { const x = fromProduct(p); if (x) setLines(gkey, (ls) => ls.map((y) => (y.key === l.key ? { ...l, ...x, qty_manual: false, deal: false } : y))); };
+  const pickInto = (gkey, l, p) => { const x = fromProduct(p); if (x) setLines(gkey, (ls) => ls.map((y) => (y.key === l.key ? { ...l, ...x, qty_manual: false, deal: false, name_manual: false, spec_manual: false } : y))); };
   const switchTemplate = (t) => setF((s) => ({ ...s, template: t, terms: textOf(t === 'mosaic' ? 'quote_mosaic' : 'quote_ngoi'),
     groups: s.groups.map((g) => ({ ...g, lines: recalcLines(g.lines, t === 'mosaic') })) }));
 
   const lineCount = f.groups.reduce((s, g) => s + g.lines.length, 0);
   const goods = f.groups.reduce((s, g) => s + g.lines.reduce((t, l) => t + Math.round((Number(l.qty) || 0) * (Number(l.price) || 0)), 0), 0);
-  const shipAmt = Math.round((Number(f.ship.qty) || 0) * (Number(f.ship.price) || 0));
+  const shipAmt = f.ship.manual ? Math.round(Number(f.ship.amount) || 0) : Math.round((Number(f.ship.qty) || 0) * (Number(f.ship.price) || 0));
   const vat = f.vat_mode === 'them' ? Math.round(goods * (Number(f.vat_rate) || 0) / 100) : 0;
   const kg = f.groups.reduce((s, g) => s + g.lines.reduce((t, l) => t + (weightOf(l.qty, pmap[l.product_id]) || 0), 0), 0);
 
@@ -317,13 +318,16 @@ export function QuoteForm({ id, onClose, onSaved }) {
             {vat > 0 && <><span className="muted small">VAT {fq(f.vat_rate)}%</span><span className="r muted small">{money(vat)}</span></>}
           </div>
           <div className="qship">
-            <span className="small strong">Vận chuyển</span>
-            <div className="qship-row">
-              <NumInput money={false} min={0} value={f.ship.qty} onChange={(v) => set('ship', { ...f.ship, qty: v })} placeholder="Khối lượng" aria-label="Khối lượng vận chuyển" />
-              <Input value={f.ship.unit} onChange={(v) => set('ship', { ...f.ship, unit: v })} aria-label="Đơn vị vận chuyển" />
-              <NumInput suffix={false} min={0} value={f.ship.price} onChange={(v) => set('ship', { ...f.ship, price: v })} placeholder="Đơn giá" aria-label="Đơn giá vận chuyển" />
-            </div>
-            {kg > 0 && <button className="link-btn small" onClick={() => set('ship', { ...f.ship, qty: Math.round(kg / 10) / 100, unit: 'tấn' })}>Lấy theo trọng lượng hàng: {fq(kg / 1000)} tấn</button>}
+            <div className="row gap-s"><span className="small strong grow">Vận chuyển</span>
+              <Select value={f.ship.manual ? 'tay' : 'kl'} aria-label="Cách tính tiền vận chuyển" options={[{ value: 'kl', label: 'Theo khối lượng' }, { value: 'tay', label: 'Tự nhập số tiền' }]}
+                onChange={(v) => set('ship', v === 'tay' ? { ...f.ship, manual: true, amount: shipAmt || null } : { ...f.ship, manual: false })} /></div>
+            {f.ship.manual ? <NumInput suffix={false} min={0} value={f.ship.amount} onChange={(v) => set('ship', { ...f.ship, amount: v })} placeholder="Tiền vận chuyển" aria-label="Tiền vận chuyển" />
+              : <div className="qship-row">
+                <NumInput money={false} min={0} value={f.ship.qty} onChange={(v) => set('ship', { ...f.ship, qty: v })} placeholder="Khối lượng" aria-label="Khối lượng vận chuyển" />
+                <Input value={f.ship.unit} onChange={(v) => set('ship', { ...f.ship, unit: v })} aria-label="Đơn vị vận chuyển" />
+                <NumInput suffix={false} min={0} value={f.ship.price} onChange={(v) => set('ship', { ...f.ship, price: v })} placeholder="Đơn giá" aria-label="Đơn giá vận chuyển" />
+              </div>}
+            {!f.ship.manual && kg > 0 && <button className="link-btn small" onClick={() => set('ship', { ...f.ship, qty: Math.round(kg / 10) / 100, unit: 'tấn' })}>Lấy theo trọng lượng hàng: {fq(kg / 1000)} tấn</button>}
           </div>
           <div className="pos-sum">
             {shipAmt > 0 && <><span>Tiền vận chuyển</span><b className="r">{money(shipAmt)}</b></>}
@@ -347,10 +351,13 @@ export function QuoteForm({ id, onClose, onSaved }) {
 export function QuoteDetail({ id, onClose }) {
   const { open, can } = useApp();
   const q = useQ('quotes', [['id', 'eq', id]]);
+  const products = useProducts();
   const { run, busy } = useAction();
   const d = q.data?.[0];
   if (!d) return <Modal title="Báo giá" onClose={onClose}>{q.error ? <ErrorBox error={q.error} /> : <Loading />}</Modal>;
-  const lines = d.body.groups.flatMap((g) => g.lines);
+  // Dòng hàng theo hàng hóa hiện tại trong danh mục (giống bản xuất)
+  const body = products.data ? liveQuoteBody(d.body, Object.fromEntries(products.data.map((p) => [p.id, p])), d.template === 'mosaic') : d.body;
+  const lines = body.groups.flatMap((g) => g.lines);
   const noProduct = lines.filter((l) => !l.product_id).length;
   const excel = () => exportXlsx(`bao-gia_${d.code}.xlsx`, [{ name: 'Báo giá', rows: lines.map((l) => ({ ...l, spec: specText(l.spec) })), columns: [{ key: 'name', label: 'Tên sản phẩm' }, { key: 'spec', label: 'Quy cách' }, { key: 'note', label: 'Ghi chú' }, { key: 'measure', label: 'Khối lượng' }, { key: 'qty', label: 'Số lượng' }, { key: 'unit', label: 'ĐVT' }, { key: 'price', label: 'Đơn giá' }, { key: 'amount', label: 'Thành tiền' }] }]);
   return (
@@ -371,8 +378,8 @@ export function QuoteDetail({ id, onClose }) {
       ]} />
       <div className="card"><div className="totals">
         <span>Tiền hàng</span><span className="r">{money(d.body.goods)}</span>
-        {d.body.ship?.amount > 0 && <><span>Vận chuyển</span><span className="r">{money(d.body.ship.amount)}</span></>}
         {d.body.vat > 0 && <><span>VAT {fq(d.body.vat_rate)}%</span><span className="r">{money(d.body.vat)}</span></>}
+        {d.body.ship?.amount > 0 && <><span>Vận chuyển</span><span className="r">{money(d.body.ship.amount)}</span></>}
         <span className="strong">Tổng thanh toán</span><span className="r strong">{money(d.total)}</span>
       </div></div>
     </Modal>

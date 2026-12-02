@@ -15,7 +15,9 @@ export function normalizeBody(body) {
       const qty = num(l.qty) ?? 0; const price = num(l.price) ?? 0;
       if (qty < 0 || price < 0) fail(`Dòng "${l.name}": số lượng và đơn giá không được âm`);
       const line = { product_id: nz(l.product_id), name: trimNz(l.name), spec: l.spec ?? '', image: l.image ?? '', note: l.note ?? '', measure: num(l.measure), measure_unit: l.measure_unit ?? '',
-        norm: num(l.norm), deduct: num(l.deduct), qty, unit: l.unit ?? '', price, amount: rnd(qty * price), ...(l.deal && nz(l.product_id) ? { deal: true } : {}) };
+        norm: num(l.norm), deduct: num(l.deduct), qty, unit: l.unit ?? '', price, amount: rnd(qty * price), ...(l.deal && nz(l.product_id) ? { deal: true } : {}),
+        // Tên / quy cách gõ tay: khi xuất giữ nguyên, không lấy theo hàng hóa hiện tại trong danh mục
+        ...(l.name_manual && nz(l.product_id) ? { name_manual: true } : {}), ...(l.spec_manual && nz(l.product_id) ? { spec_manual: true } : {}) };
       goods += line.amount;
       return line;
     }),
@@ -24,9 +26,11 @@ export function normalizeBody(body) {
   const vat_mode = VAT_MODES.includes(b.vat_mode) ? b.vat_mode : 'khong';
   const vat_rate = num(b.vat_rate) ?? 0;
   if (vat_rate < 0 || vat_rate > 100) fail('Thuế suất VAT không hợp lệ');
-  const sq = num(b.ship?.qty) ?? 0; const sp = num(b.ship?.price) ?? 0;
-  if (sq < 0 || sp < 0) fail('Tiền vận chuyển không được âm');
-  const ship = { qty: sq, unit: b.ship?.unit ?? 'tấn', price: sp, amount: rnd(sq * sp) };
+  // Vận chuyển: theo khối lượng × đơn giá, hoặc tự nhập số tiền (manual)
+  const manual = !!b.ship?.manual;
+  const sq = num(b.ship?.qty) ?? 0; const sp = num(b.ship?.price) ?? 0; const sa = num(b.ship?.amount) ?? 0;
+  if (sq < 0 || sp < 0 || (manual && sa < 0)) fail('Tiền vận chuyển không được âm');
+  const ship = { ...(manual ? { manual: true } : {}), qty: sq, unit: b.ship?.unit ?? 'tấn', price: sp, amount: manual ? rnd(sa) : rnd(sq * sp) };
   const vat = vat_mode === 'them' ? rnd(goods * vat_rate / 100) : 0;
   return { groups, vat_mode, vat_rate, ship, terms: b.terms ?? '', show_norm: !!b.show_norm, goods, vat, total: goods + vat + ship.amount };
 }

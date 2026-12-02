@@ -123,6 +123,18 @@ export function ProductDetail({ id, onClose }) {
   const images = p.images?.length ? p.images : p.image_url ? [p.image_url] : [];
   const comps = p.is_kit ? p.components : p.product_type === 'san_xuat' ? p.bom : [];
   const svc = p.is_service;
+  // Tải ảnh lên ngay ở khung chi tiết (không cần mở Chỉnh sửa): thêm vào cuối danh sách ảnh, tối đa 5, ảnh đầu là ảnh đại diện
+  const canImg = can('danh_muc') && images.length < 5;
+  const upload = async (e) => {
+    const files = [...(e.target.files || [])].slice(0, 5 - images.length); e.target.value = '';
+    if (files.some((x) => x.size > 2 * 1024 * 1024)) toast('Mỗi ảnh không quá 2 MB', 'err');
+    const urls = await Promise.all(files.filter((x) => x.size <= 2 * 1024 * 1024).map((x) => resizeImage(x))).catch(() => { toast('Không đọc được ảnh', 'err'); return []; });
+    if (!urls.length) return;
+    const next = [...images, ...urls].slice(0, 5);
+    const thumb = await thumbOf(next[0]).catch(() => null);
+    if (await run('save_product', { ...p, images: next, thumb }, `Đã thêm ${urls.length} ảnh cho ${p.sku}`)) setImg(images.length);
+  };
+  const fileInput = <input type="file" accept="image/*" multiple hidden disabled={busy} onChange={upload} />;
   return (
     <Modal title={`${p.sku} · ${p.name}`} subtitle={[typeLabel(p.product_type), p.category, productSub(p)].filter(Boolean).join(' · ')} onClose={onClose} size="xl"
       footer={<>
@@ -145,8 +157,12 @@ export function ProductDetail({ id, onClose }) {
       <Tabs value={tab} onChange={setTab} tabs={[{ value: 'info', label: 'Thông tin' }, { value: 'desc', label: 'Mô tả, ghi chú' }, ...(comps?.length ? [{ value: 'comp', label: 'Hàng thành phần', count: comps.length }] : [])]} />
       {tab === 'info' && <div className="row gap" style={{ alignItems: 'flex-start', marginTop: 12 }}>
         <div className="stack" style={{ gap: 6, width: 200 }}>
-          {images.length ? <img src={images[img] || images[0]} alt="" style={{ width: 200, height: 200, objectFit: 'cover', borderRadius: 10 }} /> : <span className="thumb" style={{ width: 200, height: 200 }}><Icon name="vase" size={48} /></span>}
-          {images.length > 1 && <div className="row gap-s">{images.map((u, i) => <button key={i} className="img-mini" onClick={() => setImg(i)}><img className="thumb" src={u} alt="" style={{ outline: i === img ? '2px solid var(--accent)' : 'none' }} /></button>)}</div>}
+          {images.length ? <img src={images[img] || images[0]} alt="" style={{ width: 200, height: 200, objectFit: 'cover', borderRadius: 10 }} />
+            : canImg ? <label className="thumb img-add" style={{ width: 200, height: 200, cursor: 'pointer', gridAutoFlow: 'row', alignContent: 'center', gap: 6 }} title="Tải ảnh hàng hóa lên">
+              {busy ? <span className="spin" /> : <Icon name="up" size={32} />}<span className="small">Tải ảnh lên</span>{fileInput}</label>
+              : <span className="thumb" style={{ width: 200, height: 200 }}><Icon name="vase" size={48} /></span>}
+          {(images.length > 1 || (images.length > 0 && canImg)) && <div className="row gap-s" style={{ flexWrap: 'wrap' }}>{images.map((u, i) => <button key={i} className="img-mini" onClick={() => setImg(i)}><img className="thumb" src={u} alt="" style={{ outline: i === img ? '2px solid var(--accent)' : 'none' }} /></button>)}
+            {canImg && <label className="thumb img-add" style={{ cursor: 'pointer' }} title="Thêm ảnh">{busy ? <span className="spin" /> : <Icon name="plus" size={16} />}{fileInput}</label>}</div>}
           <div className="row gap-s" style={{ flexWrap: 'wrap' }}><Pill>{typeLabel(p.product_type)}</Pill>{p.sell_direct ? <Pill tone="good">Bán trực tiếp</Pill> : <Pill tone="mute">Không bán trực tiếp</Pill>}{!p.active && <Pill tone="mute">Ngừng kinh doanh</Pill>}</div>
         </div>
         <div className="grow stack">

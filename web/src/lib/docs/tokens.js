@@ -2,9 +2,10 @@
 // Biến nhóm "Hàng hóa" là biến theo dòng: dòng bảng nào chứa biến này sẽ được lặp lại cho từng mặt hàng.
 // Giá trị là chuỗi (in nguyên văn) hoặc { h: '<html>' } (đoạn HTML dựng sẵn: logo, bảng đối chiếu…);
 // { h, block: true } là khối lớn (bảng) — đặt riêng một dòng trong mẫu thì thay luôn cả dòng đó.
-import { specText, addDays } from '../format.js';
+import { addDays } from '../format.js';
 import { invoiceMoney } from '../pay-term.js';
 import { fmtNum, phoneFmt, dateLine, moneyWords, profileFor, goodsLines, packLabel, totalKg, fmtKg, weightPerUnit, DEFAULT_TEXTS, runsOf, PER_DELIVERY, RECONCILE, qtyFigures, invoiceReturned, invoiceVat, progressRound } from './model.js';
+import { quoteGrid } from './quote-table.js';
 
 const T = (k, label, desc) => ({ k, label, desc: desc || label });
 
@@ -463,30 +464,8 @@ function progressTable(data, N, info = {}) {
   return { html: htmlTable(head, body, [30, 62, '*', 56, 40, 56, 66, 70], 10), due: over ? 0 : amount };
 }
 function quoteTable(q, N) {
-  const b = q.body || { groups: [] }; const mosaic = q.template === 'mosaic'; const showNorm = !mosaic && b.show_norm;
-  const head = ['STT', 'Tên sản phẩm', 'Quy cách', 'Hình ảnh', 'Khối lượng', ...(showNorm ? ['Định mức'] : []), ...(mosaic ? [] : ['Số lượng']), 'ĐVT', mosaic ? 'Giá bán' : 'Đơn giá', 'Thành tiền'];
-  const widths = [22, '*', 78, 44, 46, ...(showNorm ? [54] : []), ...(mosaic ? [] : [44]), 26, 52, 62];
-  // m2 → m², m3 → m³; định mức ghi kèm đơn vị (vd. 42 viên/m²) để người đọc hiểu là bao nhiêu cái trên một đơn vị khối lượng
-  const mu = (u) => String(u || '').replace(/^m2$/i, 'm²').replace(/^m3$/i, 'm³');
-  const normText = (l) => (l.norm ? `${N(l.norm)}${l.unit ? ` ${l.unit}` : ''}${l.measure_unit ? `/${mu(l.measure_unit)}` : ''}` : '');
-  const n = head.length; const multi = b.groups.filter((g) => g.lines.length).length > 1 || b.groups[0]?.name;
-  const roman = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X']; const rows = [];
-  b.groups.forEach((g, gi) => {
-    if (multi) {
-      const sum = g.lines.reduce((s, l) => s + l.amount, 0);
-      rows.push([{ text: roman[gi] || String(gi + 1), align: 'center', b: true }, { text: g.name || '', sub: g.note || undefined, colSpan: n - 2, b: true }, { text: N(sum), align: 'right', b: true }]);
-    }
-    g.lines.forEach((l, i) => rows.push([{ text: String(i + 1), align: 'center' }, { text: l.name, sub: l.note || undefined }, { text: specText(l.spec) },
-      l.image && /^data:image\//.test(l.image) ? { h: `<img src="${l.image}" style="width:50px">`, align: 'center' } : { text: '' },
-      { text: l.measure ? `${N(l.measure)} ${mu(l.measure_unit)}` : (mosaic ? N(l.qty) : ''), align: 'center' }, ...(showNorm ? [{ text: normText(l), align: 'center' }] : []),
-      ...(mosaic ? [] : [{ text: N(l.qty), align: 'right' }]), { text: l.unit || '', align: 'center' }, { text: N(l.price), align: 'right' }, { text: N(l.amount), align: 'right' }]));
-  });
-  const total = (label, val, bold) => [{ text: label, colSpan: n - 1, align: 'right', b: bold }, { text: N(val), align: 'right', b: bold }];
-  if (b.ship?.amount) rows.push(total(`Vận chuyển (${N(b.ship.qty)} ${b.ship.unit} × ${N(b.ship.price)})`, b.ship.amount));
-  rows.push(total('Tổng tiền', b.goods + (b.ship?.amount || 0), true));
-  if (b.vat_mode === 'them') rows.push(total(`VAT ${fmtNum(b.vat_rate)}%`, b.vat));
-  rows.push(total('Tổng thanh toán', b.total, true));
-  return htmlTable(head, rows, widths, 8.5);
+  const g = quoteGrid(q, N, { image: (src) => ({ h: `<img src="${src}" style="width:50px">`, align: 'center' }) });
+  return htmlTable(g.head, g.rows, g.widths, 8.5);
 }
 function quoteTerms(terms) {
   const lines = String(terms).split('\n').map((ln) => `<p style="font-size:9.5pt; line-height:1.25${/^\s/.test(ln) ? '; margin-left:10pt' : ''}">${richText(ln.trim()) || '&nbsp;'}</p>`);

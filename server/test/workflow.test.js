@@ -33,6 +33,11 @@ const qd = await api.call('save_quote', { book_id: TH, customer_id: cust, body: 
   { product_id: am, name: 'Ngói âm', qty: 10, unit: 'viên', price: 9000, deal: true }, { name: 'Hàng tự nhập', qty: 1, unit: 'cái', price: 5000, deal: true }] }] } });
 const qdl = (await api.one('quotes', TH, [['id', 'eq', qd.id]])).body.groups[0].lines;
 C('Báo giá giữ cờ giá riêng cho dòng gắn hàng hóa', qdl.map((l) => [l.price, !!l.deal]), [[9000, true], [5000, false]]);
+const qm = await api.call('save_quote', { book_id: TH, customer_id: cust, body: { vat_mode: 'khong', ship: { manual: true, qty: 2, price: 100, amount: 450000 }, groups: [{ name: '', lines: [
+  { product_id: am, name: 'Ngói âm loại A', spec: 'tự gõ', name_manual: true, spec_manual: true, qty: 10, unit: 'viên', price: 9000 }, { name: 'Tự nhập', spec_manual: true, qty: 1, unit: 'cái', price: 1 }] }] } });
+const qmb = (await api.one('quotes', TH, [['id', 'eq', qm.id]])).body;
+C('Báo giá: tiền vận chuyển tự nhập', [qmb.ship.manual, qmb.ship.amount, qmb.total], [true, 450000, 90001 + 450000]);
+C('Báo giá giữ cờ tên / quy cách gõ tay cho dòng gắn hàng hóa', qmb.groups[0].lines.map((l) => [!!l.name_manual, !!l.spec_manual]), [[true, true], [false, false]]);
 await E('Báo giá trống bị từ chối', () => api.call('save_quote', { book_id: TH, customer_name: 'A', body: { groups: [] } }), /chưa có sản phẩm/);
 const o = await api.call('save_sales_order', { book_id: TH, kind: 'dat_hang', customer_id: cust, status: 'xac_nhan', quote_id: quote.id, vat_rate: 8, lines: [{ product_id: am, qty: 10000, unit_price: 10000 }] });
 q1 = await api.one('quotes', TH, [['id', 'eq', quote.id]]);

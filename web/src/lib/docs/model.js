@@ -1,5 +1,6 @@
 import { buildExtraDoc } from './contract-docs.js';
 import { invoiceMoney, progressStatement } from '../pay-term.js';
+import { specText, qty as fq } from '../format.js';
 
 // Chứng từ xuất cho khách: hóa đơn bán hàng, đơn đặt hàng, biên bản bàn giao, phiếu xuất kho, phiếu thu/chi.
 // Mỗi chứng từ được dựng thành một danh sách "khối" (blocks) trung gian; cùng một danh sách đó
@@ -153,6 +154,16 @@ export function weightPerUnit(p) {
   const pw = Number(p.pack_weight) || 0; const per = Number(p.units_per_pack) || 0;
   return pw > 0 && per > 0 ? pw / per : 0;
 }
+// Quy cách gộp từ danh mục: kích thước, cân nặng, chất liệu, màu sắc
+export const productSpec = (p) => specText([p.size, p.weight_per_unit ? `${fq(p.weight_per_unit)} kg` : '', p.material, p.color].filter(Boolean).join(', '));
+// Báo giá đã lập lấy tên, quy cách, ảnh theo hàng hóa hiện tại trong danh mục: sửa hàng hóa thì báo giá cũ xuất ra theo thông tin mới.
+// Giữ nguyên dòng tự nhập, ô tên / quy cách đã gõ tay (name_manual / spec_manual) và tên chung của mẫu tranh mosaic.
+export function liveQuoteBody(body, pmap, mosaic) {
+  return { ...body, groups: (body?.groups || []).map((g) => ({ ...g, lines: g.lines.map((l) => {
+    const p = l.product_id && pmap[l.product_id]; if (!p) return l;
+    return { ...l, name: mosaic || l.name_manual ? l.name : p.name, spec: l.spec_manual ? l.spec : productSpec(p), image: p.image_url || '' };
+  }) })) };
+}
 export function weightOf(qty, p) { const w = weightPerUnit(p); return w ? Math.round((Number(qty) || 0) * w * 100) / 100 : null; }
 export const fmtKg = (v, sep = ',') => `${fmtNum(Math.round((Number(v) || 0) * 10) / 10, sep)} kg`;
 
@@ -180,7 +191,9 @@ export async function loadDocData(q, rpc, src) {
   if (src.kind === 'quote') {
     const [qu] = await q('quotes', [['id', 'eq', src.id]]);
     if (!qu) throw new Error('Không tìm thấy báo giá');
-    return { kind: 'quote', q: qu, info: (await rpc('get_doc_info', { ref_type: 'quote', ref_id: src.id })) || {} };
+    const ids = [...new Set((qu.body?.groups || []).flatMap((g) => g.lines.map((l) => l.product_id)).filter(Boolean))];
+    const prods = ids.length ? await q('products', [['id', 'in', ids]]) : [];
+    return { kind: 'quote', q: { ...qu, body: liveQuoteBody(qu.body, Object.fromEntries(prods.map((p) => [p.id, p])), qu.template === 'mosaic') }, info: (await rpc('get_doc_info', { ref_type: 'quote', ref_id: src.id })) || {} };
   }
   let d = null; let dlines = null; let orderId = src.id; let k = null; let allDl = null; let kInfo = null; let pays = null;
   if (src.kind === 'contract') {

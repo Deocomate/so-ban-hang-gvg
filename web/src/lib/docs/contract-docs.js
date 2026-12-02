@@ -1,6 +1,5 @@
 // Chứng từ theo hợp đồng và báo giá: đề nghị tạm ứng / thanh toán, đối chiếu số lượng, đối chiếu kèm thanh toán, hợp đồng vận chuyển, báo giá.
 // Dựng cùng dạng danh sách khối như model.js để bản xem trước và tệp PDF giống hệt nhau.
-import { specText } from '../format.js';
 import { P, fmtNum, phoneFmt, dateLine, moneyWords, profileFor, goodsLines, weightPerUnit, DEFAULT_TEXTS, runsOf, qtyFigures } from './model.js';
 
 const dmy = (iso) => { const [y, m, d] = String(iso || '').slice(0, 10).split('-'); return y ? `${d}/${m}/${y}` : ''; };
@@ -136,7 +135,7 @@ function transportDoc(data, ds, info, prof, N) {
 
 // Báo giá: mẫu ngói (nhóm hàng, định mức) và mẫu tranh mosaic
 function quoteDoc(data, ds, info, prof, N) {
-  const q = data.q; const b = q.body; const blocks = []; const mosaic = q.template === 'mosaic'; const showNorm = !mosaic && b.show_norm;
+  const q = data.q; const b = q.body; const blocks = [];
   blocks.push({ t: 'letterhead', logo: prof.logo, lines: [{ text: prof.name, b: true, size: 12 }, prof.address && { text: `Địa chỉ: ${prof.address}` }, prof.phone && { text: `Điện thoại: ${prof.phone}` }, prof.email && { text: `Email: ${prof.email}` }].filter(Boolean), size: 9.5, gap: 2 });
   blocks.push({ t: 'title', text: 'BÁO GIÁ', size: 17, mt: 8, mb: 6 });
   blocks.push(P([{ text: `Kính gửi: ${q.customer_name}`, b: true }], { size: 10.5 }));
@@ -144,25 +143,7 @@ function quoteDoc(data, ds, info, prof, N) {
   blocks.push(P(`Địa điểm công trình: ${q.site || ''}`, { size: 10.5, mb: 4 }));
   blocks.push(P('Trước tiên, công ty gửi lời cảm ơn đến Quý khách hàng đã quan tâm đến sản phẩm của công ty chúng tôi.', { size: 10 }));
   blocks.push(P('Chúng tôi xin gửi Quý khách hàng báo giá dưới đây:', { size: 10, mb: 5 }));
-  const head = ['STT', 'Tên sản phẩm', 'Quy cách', 'Hình ảnh', 'Khối lượng', ...(showNorm ? ['Định mức'] : []), ...(mosaic ? [] : ['Số lượng']), 'ĐVT', mosaic ? 'Giá bán' : 'Đơn giá', 'Thành tiền'];
-  const widths = [22, '*', 78, 44, 46, ...(showNorm ? [36] : []), ...(mosaic ? [] : [44]), 26, 52, 62];
-  const n = head.length; const multi = b.groups.filter((g) => g.lines.length).length > 1 || b.groups[0]?.name;
-  const roman = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X']; const rows = [];
-  const span = (cells) => { const r = [...cells]; while (r.length < n) r.push({}); return r; };
-  b.groups.forEach((g, gi) => {
-    if (multi) {
-      const sum = g.lines.reduce((s, l) => s + l.amount, 0);
-      rows.push(span([{ text: roman[gi] || String(gi + 1), align: 'center', b: true }, { text: g.name || '', sub: g.note || undefined, colSpan: n - 2, b: true }, ...Array(n - 3).fill({}), { text: N(sum), align: 'right', b: true }]));
-    }
-    g.lines.forEach((l, i) => rows.push([{ text: String(i + 1), align: 'center' }, l.note ? { text: l.name, sub: l.note } : { text: l.name }, { text: specText(l.spec) }, l.image ? { image: l.image } : { text: '' },
-      { text: l.measure ? `${N(l.measure)} ${l.measure_unit || ''}` : (mosaic ? N(l.qty) : ''), align: 'center' }, ...(showNorm ? [{ text: l.norm ? N(l.norm) : '', align: 'center' }] : []),
-      ...(mosaic ? [] : [{ text: N(l.qty), align: 'right' }]), { text: l.unit || '', align: 'center' }, { text: N(l.price), align: 'right' }, { text: N(l.amount), align: 'right' }]));
-  });
-  const total = (label, v, bold) => { const r = [{ text: label, colSpan: n - 1, align: 'right', b: bold }]; for (let i = 0; i < n - 2; i++) r.push({}); r.push({ text: N(v), align: 'right', b: bold }); return r; };
-  if (b.ship?.amount) rows.push(total(`Vận chuyển (${N(b.ship.qty)} ${b.ship.unit} × ${N(b.ship.price)})`, b.ship.amount));
-  rows.push(total('Tổng tiền', b.goods + (b.ship?.amount || 0), true));
-  if (b.vat_mode === 'them') rows.push(total(`VAT ${fmtNum(b.vat_rate)}%`, b.vat));
-  rows.push(total('Tổng thanh toán', b.total, true));
+  const { head, widths, rows } = quoteGrid(q, N, { image: (src) => ({ image: src }), normWidth: 36, filler: {} });
   blocks.push({ t: 'table', widths, head: head.map((h) => ({ text: h, b: true, align: 'center' })), body: rows, size: 8.5, pad: 3 });
   if (String(b.terms || '').trim()) {
     blocks.push(P([{ text: 'LƯU Ý:', b: true }], { size: 10, mt: 8, mb: 2 }));
