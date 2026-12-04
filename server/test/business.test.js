@@ -368,4 +368,17 @@ await api.call('deliver', { order_id: sDirect.id, request_id: rid(), date: D(0),
 const lDirect = (await api.q('purchase_order_lines', TH, [['po_id', 'eq', poDirect.id]]))[0];
 C('Giao thẳng 40 cho khách: đơn đặt xưởng còn phải giao 60', [lDirect.received_qty, lDirect.so_delivered_qty, lDirect.open_qty], [0, 40, 60]);
 
+// Đơn bán có thêm dòng cùng mặt hàng (như đơn gộp nhiều hóa đơn): đã giao của dòng đặt xưởng cộng mọi dòng cùng mặt hàng;
+// đổi ngày hẹn giao của đơn bán thì ngày trả dự kiến của đơn đặt xưởng đổi theo
+const sdl = (await lines(sDirect.id))[0];
+const edited = await api.call('save_sales_order', { book_id: TH, request_id: rid(), id: sDirect.id, customer_id: B, kind: 'dat_hang', order_date: D(1), due_date: D(-9), status: 'xac_nhan',
+  lines: [{ id: sdl.id, product_id: P4, qty: 100, unit_price: sdl.unit_price, po_line_id: lDirect.id }, { product_id: P4, qty: 50 }] });
+const solExtra = (await lines(sDirect.id)).find((l) => l.id !== sdl.id).id;
+await api.call('deliver', { order_id: sDirect.id, request_id: rid(), date: D(0), lines: [{ order_line_id: solExtra, qty: 20 }] });
+const lDirect2 = (await api.q('purchase_order_lines', TH, [['po_id', 'eq', poDirect.id]]))[0];
+C('Dòng thứ hai cùng mặt hàng giao 20: đơn đặt xưởng đã giao 60, còn 40', [lDirect2.so_delivered_qty, lDirect2.open_qty], [60, 40]);
+const poD = (await api.q('purchase_orders', TH, [['id', 'eq', poDirect.id]]))[0];
+C('Đơn đặt xưởng: tổng đã giao / còn phải giao theo đơn bán', [poD.sent_qty, poD.open_qty], [60, 40]);
+C('Đổi ngày hẹn giao đơn bán → ngày trả dự kiến đơn đặt xưởng đổi theo', [poD.expected_date, edited.notices.some((x) => x.includes('ngày trả dự kiến'))], [D(-9), true]);
+
 finish('Nghiệp vụ bán hàng');

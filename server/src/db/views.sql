@@ -395,7 +395,7 @@ with l as (
 )
 select po.id, po.book_id, po.code, po.kind, po.mode, po.status, po.supplier_id, s.code as supplier_code, s.name as supplier_name,
   s.phone as supplier_phone, po.discount, po.invoice_no, po.created_by, u.name as created_by_name, po.return_count,
-  case when po.status = 'huy' then 0 else round(po.goods_total) end as goods_total, po.order_date, po.expected_date, po.prod_step, po.prod_step_at, po.sales_order_id,
+  case when po.status = 'huy' then 0 else round(po.goods_total) end as goods_total, po.order_date, coalesce(po.expected_date, so.due_date) as expected_date, po.prod_step, po.prod_step_at, po.sales_order_id,
   so.code as sales_order_code, sc.name as sales_customer_name, po.note, po.cancel_reason, po.created_at,
   case when po.status = 'huy' then 0 else round(po.l_total) end as order_total,
   po.eff_qty, po.received_qty, po.returned_qty, po.remaining_qty, po.line_count, po.sent_qty, po.open_qty,
@@ -424,7 +424,7 @@ select po.id, po.book_id, po.code, po.kind, po.mode, po.status, po.supplier_id, 
     when po.received_qty > 0 then 'Nhập một phần'
     else 'Đã xác nhận NCC' end as status_label,
   case when po.status = 'xac_nhan' and po.open_qty > 0 then days(today(), po.order_date) end as wait_days,
-  (po.status = 'xac_nhan' and po.open_qty > 0 and po.expected_date is not null and po.expected_date < today()) as is_late,
+  (po.status = 'xac_nhan' and po.open_qty > 0 and coalesce(po.expected_date, so.due_date) < today()) as is_late,
   case when po.received_value - po.paid_net > 0 and po.last_receipt_date is not null
        then date(po.last_receipt_date, '+' || s.credit_days || ' days') end as pay_due_date,
   case when po.received_value - po.paid_net > 0 and po.last_receipt_date is not null

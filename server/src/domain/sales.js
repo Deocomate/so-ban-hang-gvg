@@ -218,6 +218,13 @@ export function save_sales_order(p) {
           status = case when ? = 'xac_nhan' then 'xac_nhan' else status end,
           confirmed_at = case when ? = 'xac_nhan' and confirmed_at is null then ? else confirmed_at end where id = ?`,
         ...keys.map((k) => head[k]), nz(p.kind) || o.kind, st, st, nowIso(), o.id);
+      // Đổi ngày hẹn giao khách thì các đơn đặt NCC / xưởng giữ hàng cho đơn này đổi ngày trả dự kiến theo
+      if (head.due_date && head.due_date !== o.due_date) {
+        const n = run(`update purchase_orders set expected_date = ? where book_id = ? and status <> 'huy' and (sales_order_id = ?
+          or id in (select pl.po_id from purchase_order_lines pl join sales_order_lines sl on sl.id = pl.sales_order_line_id where sl.order_id = ?))`,
+        head.due_date, b, o.id, o.id).changes;
+        if (n) notices.push(`Đã đổi ngày trả dự kiến của ${n} đơn đặt NCC theo ngày hẹn giao mới`);
+      }
       o = one(`select * from sales_orders where id = ?`, o.id);
     }
 
