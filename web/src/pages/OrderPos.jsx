@@ -459,7 +459,8 @@ export function OrderPos({ id, copy_id, kind: kind0, customer_id: cust0, quote_i
             <Picker items={customers.data} value={f.customer_id} onChange={(v) => set('customer_id', v)} placeholder="Tìm khách hàng (F4)"
               getLabel={(c) => c.name} getSub={(c) => `${c.code}${c.phone ? ' · ' + c.phone : ''}`}
               filterKeys={(c) => `${c.name} ${c.code} ${c.phone || ''} ${String(c.phone || '').replace(/\D/g, '')}`}
-              onCreate={(name) => open('party', { type: 'kh', name, onSaved: (r) => set('customer_id', r.id) })} createLabel="Thêm khách mới" />
+              onCreate={(name) => open('party', { type: 'kh', name, onSaved: (r) => set('customer_id', r.id) })} createLabel="Thêm khách mới"
+              onEdit={can('danh_muc') && cust && cust.code !== 'KL' ? (c) => open('party', { type: 'kh', id: c.id }) : undefined} editLabel="Sửa thông tin khách hàng" />
             <button className="pos-cust-add" title="Thêm khách mới" onClick={() => open('party', { type: 'kh', onSaved: (r) => set('customer_id', r.id) })}><Icon name="plus" size={18} /></button>
           </div>
           <Select value={priceSourceValue(f, custTier)} onChange={pickPriceSource} aria-label="Bảng giá"

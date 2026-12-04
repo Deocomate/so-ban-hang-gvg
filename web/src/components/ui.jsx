@@ -339,7 +339,8 @@ export function ConfirmBtn({ children, confirmText = 'Bấm lần nữa để x�
 }
 
 // Ô chọn có tìm kiếm (khách hàng, sản phẩm…)
-export function Picker({ items, value, onChange, getLabel, getSub, placeholder = 'Chọn…', renderItem, onCreate, createLabel, autoFocus, filterKeys }) {
+// onEdit(item): có thì ô đang chọn hiện nút bút chì để sửa thông tin mục đã chọn ngay tại ô
+export function Picker({ items, value, onChange, getLabel, getSub, placeholder = 'Chọn…', renderItem, onCreate, createLabel, autoFocus, filterKeys, onEdit, editLabel = 'Sửa thông tin' }) {
   const [open, setOpen] = useState(false);
   const [q, setQ] = useState('');
   const [hi, setHi] = useState(0);
@@ -367,6 +368,7 @@ export function Picker({ items, value, onChange, getLabel, getSub, placeholder =
         ) : (
           <button type="button" className="picker-val" autoFocus={autoFocus}>{sel ? getLabel(sel) : <span className="muted">{placeholder}</span>}</button>
         )}
+        {onEdit && sel && !open && <button type="button" className="picker-edit" title={editLabel} aria-label={editLabel} onClick={(e) => { e.stopPropagation(); onEdit(sel); }}><Icon name="edit" size={15} /></button>}
         <Icon name="down" size={15} />
       </div>
       {open && (
