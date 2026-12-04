@@ -71,8 +71,11 @@ function PdfPreview({ make, name, count, onClose, onSave }) {
   const custom = !!opts.cols?.[key];
   return createPortal(
     <Modal title="Xem trước PDF" subtitle={`${name} · ${count} đơn${state.pages ? ` · ${state.pages} trang` : ''}`} size="xl" onClose={onClose}
-      footer={<><Btn onClick={onClose}>Đóng</Btn><span className="grow" /><Btn kind="primary" icon="dl" busy={saving} disabled={!state.ready}
-        onClick={async () => { setSaving(true); try { await onSave(blobRef.current); } finally { setSaving(false); } }}>Tải PDF về</Btn></>}>
+      footer={<><Btn onClick={onClose}>Đóng</Btn><span className="grow" />
+        <Btn icon="dl" busy={saving === 'img'} disabled={!state.ready || !!saving} title="Mỗi trang một ảnh PNG; nhiều trang thì gộp trong một tệp .zip"
+          onClick={async () => { setSaving('img'); try { await onSave(blobRef.current, true); } finally { setSaving(false); } }}>Tải ảnh</Btn>
+        <Btn kind="primary" icon="dl" busy={saving === 'pdf'} disabled={!state.ready || !!saving}
+          onClick={async () => { setSaving('pdf'); try { await onSave(blobRef.current); } finally { setSaving(false); } }}>Tải PDF về</Btn></>}>
       <div className="row gap" style={{ flexWrap: 'wrap', alignItems: 'flex-end' }}>
         <div style={{ minWidth: 200 }}><ExportOpts opts={{ ...opts, orient: opts.orient || 'landscape' }} set={setOpt} /></div>
         <div style={{ minWidth: 200 }}>
@@ -136,9 +139,18 @@ export function SupplierOrdersTab({ supplier, orders }) {
     } catch (e) { toast('Không tạo được PDF: ' + e.message, 'err'); } finally { setBusy(null); }
   };
   const [preview, setPreview] = useState(null);
-  const savePreview = async (blob) => {
+  // asImage: đổi đúng bản PDF đang xem thành ảnh PNG (một trang một ảnh, nhiều trang gộp .zip)
+  const savePreview = async (blob, asImage = false) => {
     const { name, count } = preview;
-    if (await saveFile(name, blob)) { toast(`Đã tải ${name} (${count} đơn)`); setPreview(null); }
+    try {
+      let file = { name, blob };
+      if (asImage) {
+        const { imagesFile } = await import('../lib/docs/image.js');
+        const base = name.replace(/\.pdf$/i, '');
+        file = await imagesFile([{ name: base, pdf: blob }], base);
+      }
+      if (await saveFile(file.name, file.blob)) { toast(`Đã tải ${file.name} (${count} đơn)`); setPreview(null); }
+    } catch (e) { toast('Không tải được: ' + e.message, 'err'); }
   };
 
   if (!orders.data) return <Loading />;
