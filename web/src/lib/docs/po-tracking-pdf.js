@@ -67,32 +67,53 @@ function dueCell(o, t, rs) {
   return { stack, rowSpan: rs, alignment: 'center', fillColor: col.fill || undefined, margin: [0, 1, 0, 1] };
 }
 
-// Số đã giao theo ngày cho từng dòng đơn: { dates: [iso…], cell(lineId, idx) }; quá MAX_DATES ngày thì cột đầu là "Trước đó"
-function deliveriesOf(receipts) {
+// Số đã giao theo ngày cho từng dòng đơn: { cols: [{ label, dates }], val(lineId, col) }; quá MAX_DATES ngày thì cột đầu là "Trước đó".
+// entries: [{ date, lineId, qty }] lấy từ phiếu nhập của NCC hoặc phiếu giao cho khách (tùy dòng nào giao nhiều hơn)
+function deliveriesOf(entries) {
   const by = {}; // ngày → po_line_id → số lượng
-  for (const r of receipts) {
-    const ls = typeof r.lines === 'string' ? JSON.parse(r.lines || '[]') : r.lines || [];
-    const d = String(r.receipt_date).slice(0, 10); by[d] ||= {};
-    for (const l of ls) if (l && l.po_line_id) by[d][l.po_line_id] = (by[d][l.po_line_id] || 0) + (Number(l.qty) || 0);
-  }
+  for (const e of entries) { by[e.date] ||= {}; by[e.date][e.lineId] = (by[e.date][e.lineId] || 0) + e.qty; }
   const all = Object.keys(by).sort();
   const cut = all.length > MAX_DATES ? all.length - (MAX_DATES - 1) : 0;
   const cols = cut ? [{ label: 'Trước đó', dates: all.slice(0, cut) }, ...all.slice(cut).map((d) => ({ label: dm(d), dates: [d] }))] : all.map((d) => ({ label: dm(d), dates: [d] }));
   return { cols, val: (lineId, c) => c.dates.reduce((s, d) => s + (by[d][lineId] || 0), 0) };
 }
+// Đã giao của một dòng đặt: số lớn hơn giữa đã nhận từ NCC và đã xuất cho khách của dòng đơn bán giữ hàng này
+// (xưởng giao thẳng cho khách thì chỉ ghi giao ở đơn bán); còn SX = số đặt − đã giao
+const sentOf = (l) => Math.max(Number(l.received_qty) || 0, Number(l.so_delivered_qty) || 0);
+const leftOf = (l) => Math.max(l.open_qty ?? (l.eff_qty - sentOf(l)), 0);
+const byCustomer = (l) => (Number(l.so_delivered_qty) || 0) > (Number(l.received_qty) || 0);
 
 // Khóa lưu độ rộng cột đã kéo (opts.cols của tùy chọn xuất) theo hướng giấy
 export const poColsKey = (orient) => `po_tracking:${orient === 'portrait' ? 'portrait' : 'landscape'}`;
 // opts: { orient: '' | 'portrait' | 'landscape' (mặc định ngang), scale: hệ số cỡ chữ, cols: độ rộng cột đã kéo }
 // Trả về { blob, geo }: geo là vị trí bảng chính (pt) để kéo đường kẻ cột trên bản xem trước
-export async function poTrackingPdf({ supplier, orders, lines, receipts = [], today, opts = {} }) {
+export async function poTrackingPdf({ supplier, orders, lines, receipts = [], deliveries = [], today, opts = {} }) {
   const orient = opts.orient === 'portrait' ? 'portrait' : 'landscape';
   const scale = Number(opts.scale) || 1;
-  const list = orders.map((o) => ({ ...o, t: o.t || trackOf(o, today) }))
-    .sort((a, b) => TRACK_RANK[a.t.key] - TRACK_RANK[b.t.key] || String(a.expected_date || '9').localeCompare(String(b.expected_date || '9')));
   const byPo = {}; const rcByPo = {};
   for (const l of lines) (byPo[l.po_id] ||= []).push(l);
-  for (const r of receipts) if (!r.cancelled_at) (rcByPo[r.po_id] ||= []).push(r);
+  // Tiến độ đơn tính lại theo từng dòng: phần đã xuất cho khách cũng tính là đã giao
+  const list = orders.map((o) => {
+    const ls = byPo[o.id] || [];
+    if (!ls.length) return { ...o, t: o.t || trackOf(o, today) };
+    const got = ls.reduce((s, l) => s + Math.min(sentOf(l), l.eff_qty), 0); const left = ls.reduce((s, l) => s + leftOf(l), 0);
+    return { ...o, t: trackOf({ ...o, received_qty: got, remaining_qty: left }, today) };
+  }).sort((a, b) => TRACK_RANK[a.t.key] - TRACK_RANK[b.t.key] || String(a.expected_date || '9').localeCompare(String(b.expected_date || '9')));
+  // Ngày giao từng dòng: dòng đã xuất cho khách nhiều hơn số nhận từ NCC thì theo các phiếu giao khách, không thì theo phiếu nhập
+  const lineById = Object.fromEntries(lines.map((l) => [l.id, l]));
+  const bySoLine = {}; for (const l of lines) if (l.sales_order_line_id && byCustomer(l)) bySoLine[l.sales_order_line_id] = l;
+  for (const r of receipts) {
+    if (r.cancelled_at) continue;
+    const rl = typeof r.lines === 'string' ? JSON.parse(r.lines || '[]') : r.lines || [];
+    for (const x of rl) {
+      const l = x && lineById[x.po_line_id];
+      if (l && !byCustomer(l)) (rcByPo[l.po_id] ||= []).push({ date: String(r.receipt_date).slice(0, 10), lineId: l.id, qty: Number(x.qty) || 0 });
+    }
+  }
+  for (const d of deliveries) {
+    const l = bySoLine[d.order_line_id]; const n = (Number(d.qty) || 0) - (Number(d.returned_qty) || 0);
+    if (l && n > 0) (rcByPo[l.po_id] ||= []).push({ date: String(d.delivery_date).slice(0, 10), lineId: l.id, qty: n });
+  }
   const [yy, mm] = today.split('-');
 
   const content = [
@@ -156,7 +177,7 @@ export async function poTrackingPdf({ supplier, orders, lines, receipts = [], to
       rows.push([nameCell, sub, sub, sub, ...dv.cols.map((c) => ({ text: c.label, bold: true, alignment: 'center', fontSize: 9.5, fillColor: '#f7f7f7' })), { text: 'Tổng', bold: true, alignment: 'center', fontSize: 9.5, fillColor: '#f7f7f7' }, sub, sub, dueCell(o, t, rs)]);
     }
     ls.forEach((l, i) => {
-      const got = Math.min(l.received_qty || 0, l.eff_qty); const p = l.eff_qty > 0 ? got / l.eff_qty : 0; const left = Math.max(l.remaining_qty || 0, 0);
+      const sent = sentOf(l); const got = Math.min(sent, l.eff_qty); const p = l.eff_qty > 0 ? got / l.eff_qty : 0; const left = leftOf(l);
       const first = !head && i === 0;
       rows.push([
         first ? nameCell : {},
@@ -164,7 +185,7 @@ export async function poTrackingPdf({ supplier, orders, lines, receipts = [], to
         { text: qty(l.eff_qty), alignment: 'center', fillColor: fill },
         { text: unitOf(l), alignment: 'center', fillColor: fill },
         ...dv.cols.map((c) => { const v = dv.val(l.id, c); return { text: v ? qty(v) : '', alignment: 'center', fillColor: fill }; }),
-        { text: qty(l.received_qty || 0), alignment: 'center', bold: true, fillColor: fill },
+        { text: qty(sent), alignment: 'center', bold: true, fillColor: fill },
         { text: qty(left), alignment: 'center', bold: true, color: RED, fillColor: left > 0 ? fill : C.done.fill },
         { ...barWithPct(p, Math.round(32 * WK), (left <= 0 ? C.done : col).bar), fillColor: fill, margin: [0, 3, 0, 0] },
         first ? dueCell(o, t, rs) : {},
