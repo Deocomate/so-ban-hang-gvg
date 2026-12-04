@@ -11,8 +11,9 @@ export const TRACK_RANK = { late: 0, soon: 1, ok: 2, nodate: 3, done: 4, nhap: 5
 
 export function trackOf(o, today = todayVN()) {
   const eff = Number(o.eff_qty) || 0;
-  const got = Math.min(Number(o.received_qty) || 0, eff);
-  const left = Math.max(Number(o.remaining_qty) || 0, 0);
+  // Đã giao gồm cả phần đã xuất cho khách của đơn bán giữ hàng (sent_qty / open_qty của v_purchase_orders)
+  const got = Math.min(Number(o.sent_qty ?? o.received_qty) || 0, eff);
+  const left = Math.max(Number(o.open_qty ?? o.remaining_qty) || 0, 0);
   const pct = eff > 0 ? got / eff : 0;
   const open = o.status === 'xac_nhan' && left > 0;
   const base = { eff, got, left, pct, open };

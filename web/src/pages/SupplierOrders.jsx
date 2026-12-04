@@ -117,15 +117,10 @@ export function SupplierOrdersTab({ supplier, orders }) {
     setBusy(which);
     try {
       const ids = list.map((o) => o.id);
-      const [lines, receipts] = await Promise.all([
-        q('purchase_order_lines', [['po_id', 'in', ids]], 'line_no', 10000),
-        q('receipts', [['po_id', 'in', ids], ['cancelled_at', 'is_null']], 'receipt_date', 10000), // số đã giao theo từng ngày
-      ]);
-      // Phiếu giao cho khách của các dòng đơn bán giữ hàng → ngày xuất cho khách (không có quyền xem bán hàng thì bỏ qua)
-      const soLines = [...new Set(lines.filter((l) => l.sales_order_line_id && l.so_delivered_qty > 0).map((l) => l.sales_order_line_id))];
-      const deliveries = soLines.length ? await q('delivery_lines', [['order_line_id', 'in', soLines]], 'delivery_date', 10000).catch(() => []) : [];
+      // Dòng đặt kèm số đã giao (đã nhận từ NCC hoặc đã xuất cho khách của đơn bán giữ hàng)
+      const lines = await q('purchase_order_lines', [['po_id', 'in', ids]], 'line_no', 10000);
       const { poTrackingPdf } = await import('../lib/docs/po-tracking-pdf.js');
-      const make = (opts) => poTrackingPdf({ supplier, orders: list, lines, receipts, deliveries, today, opts });
+      const make = (opts) => poTrackingPdf({ supplier, orders: list, lines, today, opts });
       setPreview({ make, name: `theo-doi-don-dat_${supplier.code || 'ncc'}_${today}.pdf`, count: list.length });
     } catch (e) { toast('Không tạo được PDF: ' + e.message, 'err'); } finally { setBusy(null); }
   };

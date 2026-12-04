@@ -47,6 +47,7 @@ drop view if exists v_supplier_returns;
 drop view if exists v_receipts;
 drop view if exists v_purchase_order_lines;
 drop view if exists v_purchase_orders;
+drop view if exists v_po_line_sent;
 drop view if exists v_sales_returns;
 drop view if exists v_delivery_lines;
 drop view if exists v_deliveries;
@@ -346,13 +347,36 @@ left join (select l.return_id, sum(l.revenue) as revenue, sum(l.cogs) as cogs,
    from sales_return_lines l join products p on p.id = l.product_id group by l.return_id) x on x.return_id = r.id;
 
 -- ---------- MUA HÀNG ----------
+-- Đã giao cho khách của từng dòng đặt NCC giữ hàng cho đơn bán: cộng mọi dòng cùng mặt hàng của đơn bán đó (đơn gộp nhiều hóa đơn
+-- có nhiều dòng cùng một mặt hàng), rồi chia lần lượt cho các dòng đặt cùng mặt hàng của đơn bán theo thứ tự đặt, mỗi dòng tối đa số đặt.
+create view v_po_line_sent as
+with x as (
+  select l.id, l.product_id, l.qty - l.cancelled_qty as eff, coalesce(sl.order_id, po.sales_order_id) as so_id, po.order_date, po.created_at, l.line_no
+  from purchase_order_lines l join purchase_orders po on po.id = l.po_id and po.status <> 'huy'
+  left join sales_order_lines sl on sl.id = l.sales_order_line_id
+  where coalesce(sl.order_id, po.sales_order_id) is not null
+), d as (
+  select sl.order_id, sl.product_id, sum(sl.delivered_qty) as dq
+  from sales_order_lines sl join sales_orders so on so.id = sl.order_id and so.status <> 'huy'
+  where sl.order_id in (select so_id from x) group by sl.order_id, sl.product_id
+), y as (
+  select x.id, x.eff, coalesce(d.dq, 0) as dq,
+    coalesce(sum(x.eff) over (partition by x.so_id, x.product_id order by x.order_date, x.created_at, x.line_no, x.id
+      rows between unbounded preceding and 1 preceding), 0) as prev
+  from x left join d on d.order_id = x.so_id and d.product_id = x.product_id
+)
+select id as po_line_id, max(min(eff, dq - prev), 0) as so_delivered_qty from y;
+
 create view v_purchase_orders as
 with l as (
-  select po_id, sum((qty - cancelled_qty) * unit_cost) as order_total, sum(qty - cancelled_qty) as eff_qty,
+  select pl.po_id, sum((qty - cancelled_qty) * unit_cost) as order_total, sum(qty - cancelled_qty) as eff_qty,
     sum((qty - cancelled_qty) * (coalesce(unit_price, unit_cost) - discount)) as goods_total,
     sum(received_qty) as received_qty, sum(returned_qty) as returned_qty,
-    sum(max(qty - cancelled_qty - received_qty, 0)) as remaining_qty, count(*) as line_count
-  from purchase_order_lines group by po_id
+    sum(max(qty - cancelled_qty - received_qty, 0)) as remaining_qty, count(*) as line_count,
+    -- Tiến độ giao của đơn đặt: đã giao = số lớn hơn giữa đã nhận từ NCC và đã xuất cho khách; còn phải giao = đặt − đã giao
+    sum(min(max(received_qty, coalesce(s.so_delivered_qty, 0)), qty - cancelled_qty)) as sent_qty,
+    sum(max(qty - cancelled_qty - max(received_qty, coalesce(s.so_delivered_qty, 0)), 0)) as open_qty
+  from purchase_order_lines pl left join v_po_line_sent s on s.po_line_id = pl.id group by pl.po_id
 ), r as (
   select g.po_id, sum(x.value) as received_value, max(g.receipt_date) as last_receipt_date
   from goods_receipt_lines x join goods_receipts g on g.id = x.receipt_id where g.cancelled_at is null group by g.po_id
@@ -362,6 +386,7 @@ with l as (
 ), base as (
   select po.*, coalesce(l.order_total, 0) as l_total, coalesce(l.goods_total, 0) as goods_total, coalesce(rt.return_count, 0) as return_count, coalesce(l.eff_qty, 0) as eff_qty, coalesce(l.received_qty, 0) as received_qty,
     coalesce(l.returned_qty, 0) as returned_qty, coalesce(l.remaining_qty, 0) as remaining_qty, coalesce(l.line_count, 0) as line_count,
+    coalesce(l.sent_qty, 0) as sent_qty, coalesce(l.open_qty, 0) as open_qty,
     coalesce(r.received_value, 0) - coalesce(rt.returned_value, 0) as received_value, coalesce(rt.returned_value, 0) as returned_value,
     coalesce(pd.paid_net, 0) as paid_net, r.last_receipt_date
   from purchase_orders po
@@ -373,7 +398,7 @@ select po.id, po.book_id, po.code, po.kind, po.mode, po.status, po.supplier_id, 
   case when po.status = 'huy' then 0 else round(po.goods_total) end as goods_total, po.order_date, po.expected_date, po.prod_step, po.prod_step_at, po.sales_order_id,
   so.code as sales_order_code, sc.name as sales_customer_name, po.note, po.cancel_reason, po.created_at,
   case when po.status = 'huy' then 0 else round(po.l_total) end as order_total,
-  po.eff_qty, po.received_qty, po.returned_qty, po.remaining_qty, po.line_count,
+  po.eff_qty, po.received_qty, po.returned_qty, po.remaining_qty, po.line_count, po.sent_qty, po.open_qty,
   po.received_value, po.paid_net, po.last_receipt_date,
   max(po.received_value - po.paid_net, 0) as payable,
   max(po.paid_net - po.received_value, 0) as prepaid,
@@ -398,8 +423,8 @@ select po.id, po.book_id, po.code, po.kind, po.mode, po.status, po.supplier_id, 
     when po.remaining_qty = 0 then 'Hoàn thành'
     when po.received_qty > 0 then 'Nhập một phần'
     else 'Đã xác nhận NCC' end as status_label,
-  case when po.status = 'xac_nhan' and po.remaining_qty > 0 then days(today(), po.order_date) end as wait_days,
-  (po.status = 'xac_nhan' and po.remaining_qty > 0 and po.expected_date is not null and po.expected_date < today()) as is_late,
+  case when po.status = 'xac_nhan' and po.open_qty > 0 then days(today(), po.order_date) end as wait_days,
+  (po.status = 'xac_nhan' and po.open_qty > 0 and po.expected_date is not null and po.expected_date < today()) as is_late,
   case when po.received_value - po.paid_net > 0 and po.last_receipt_date is not null
        then date(po.last_receipt_date, '+' || s.credit_days || ' days') end as pay_due_date,
   case when po.received_value - po.paid_net > 0 and po.last_receipt_date is not null
@@ -417,13 +442,13 @@ select l.id, l.book_id, l.po_id, po.code as po_code, l.line_no, l.product_id, p.
   round((l.qty - l.cancelled_qty) * (coalesce(l.unit_price, l.unit_cost) - l.discount)) as goods_total, l.cancelled_qty, l.received_qty, l.returned_qty, l.qty - l.cancelled_qty as eff_qty,
   max(l.qty - l.cancelled_qty - l.received_qty, 0) as remaining_qty,
   round((l.qty - l.cancelled_qty) * l.unit_cost) as line_total, l.sales_order_line_id, so.code as sales_order_code, l.note, l.unit_name, l.unit_conv,
-  -- Đã giao cho khách của dòng đơn bán giữ hàng này (cùng mặt hàng); số còn phải giao của dòng đặt trừ số lớn hơn giữa
+  -- Đã giao cho khách của đơn bán giữ hàng này (cùng mặt hàng, xem v_po_line_sent); số còn phải giao của dòng đặt trừ số lớn hơn giữa
   -- đã nhận từ NCC và đã giao cho khách (xưởng giao thẳng cho khách thì chỉ ghi giao ở đơn bán)
-  case when sl.po_line_id = l.id and sl.product_id = l.product_id and so.status <> 'huy' then sl.delivered_qty else 0 end as so_delivered_qty,
-  max(l.qty - l.cancelled_qty - max(l.received_qty,
-    case when sl.po_line_id = l.id and sl.product_id = l.product_id and so.status <> 'huy' then sl.delivered_qty else 0 end), 0) as open_qty
+  coalesce(s.so_delivered_qty, 0) as so_delivered_qty,
+  max(l.qty - l.cancelled_qty - max(l.received_qty, coalesce(s.so_delivered_qty, 0)), 0) as open_qty
 from purchase_order_lines l join purchase_orders po on po.id = l.po_id join products p on p.id = l.product_id
-left join sales_order_lines sl on sl.id = l.sales_order_line_id left join sales_orders so on so.id = sl.order_id;
+left join sales_order_lines sl on sl.id = l.sales_order_line_id left join sales_orders so on so.id = sl.order_id
+left join v_po_line_sent s on s.po_line_id = l.id;
 
 create view v_receipts as
 select g.id, g.book_id, g.code, g.po_id, po.code as po_code, po.mode as po_mode, po.status as po_status, po.invoice_no,
