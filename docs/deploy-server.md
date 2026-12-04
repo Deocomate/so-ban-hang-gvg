@@ -4,6 +4,8 @@ Bản chạy thật: https://so-ban-hang-thceramics.admirable.site, và cùng b�
 
 Ứng dụng này phục vụ sổ Thanh Hải và Anamtile. Sổ Gốm Vũ Gia tách ra ngày 01/12/2026: bộ mã riêng ở `../so-ban-hang-vu-gia` (GitHub `Deocomate/so-ban-hang-vu-gia`), dịch vụ `so-ban-hang-vu-gia` cổng 3011, CSDL `/var/lib/so-ban-hang-vu-gia/`, tên miền https://kiot-gvg.thceramics.admirable.site. Bản sao lưu CSDL chung ngay trước khi bỏ sổ VG: `/var/lib/so-ban-hang-gom/backups/truoc-tach-vu-gia-20261201-094756/`.
 
+Sổ Thanh Hải Xưởng dựng ngày 04/12/2026 từ bản sao bộ mã này (thư mục `../so-ban-hang-thanh-hai-xuong`, không dùng git): dịch vụ `so-ban-hang-thanh-hai-xuong` cổng 3012, CSDL `/var/lib/so-ban-hang-thanh-hai-xuong/`, tên miền https://so-ban-hang-xuong.thceramics.admirable.site; chỉ mang theo danh mục hàng, không chung dữ liệu với sổ này.
+
 ## Máy chủ
 
 - CentOS 7, SSH cổng và tài khoản trong `.env` ở thư mục dự án (`SSH_IP`, `SSH_PORT`, `SSH_USER`, `SSH_PASSWORD`; không đưa lên git).
