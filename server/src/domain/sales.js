@@ -4,7 +4,7 @@ import { requirePerm, isOwner, checkDate, nextCode, salesOrderCode, once, bookSe
 import { postMove, doAdjust, lineUnit } from './stock.js';
 import { dropDocMoves } from './costing.js';
 import { checkPriceBook, priceLevel } from './price-books.js';
-import { doPayment, moveDocPayments } from './cash.js';
+import { doPayment, moveDocPayments, void_payment } from './cash.js';
 import { notifyOrderConfirmed } from './notify.js';
 import { saveOrderTrip } from './drivers.js';
 import { logOrder, orderSnapshot, describeChanges, deliveryLinesText } from './order-log.js';
@@ -570,5 +570,47 @@ export function sales_return(p) {
       fee > 0 ? `Phí trả hàng: ${vnd(fee)}` : null, p.reason ? `Lý do: ${p.reason}` : null].filter(Boolean));
     return { id: rid, code: rc, refund_code: pay?.code ?? null, loss_code: adj?.code ?? null,
       revenue: one(`select sum(revenue) as s from sales_return_lines where return_id = ?`, rid).s };
+  });
+}
+
+// Xóa phiếu trả hàng lập nhầm: như chưa từng trả. Hàng bỏ khỏi kho (và phiếu xuất hủy hàng lỗi đi kèm), số đã trả của hóa đơn giảm,
+// doanh thu / công nợ / điểm tích lũy trở lại như trước, phiếu chi hoàn tiền của phiếu này (nếu có) được hủy theo.
+export function delete_sales_return(p) {
+  const r = one(`select * from sales_returns where id = ?`, p.id);
+  if (!r) fail('Không tìm thấy phiếu trả hàng');
+  requirePerm(r.book_id, 'ban_hang');
+  return once(p, r.book_id, 'delete_sales_return', () => {
+    const o = one(`select * from sales_orders where id = ?`, r.order_id);
+    checkDate(r.book_id, r.return_date);
+    checkEinvoiceLock(o);
+    const lines = all(`select l.*, x.order_line_id from sales_return_lines l join delivery_lines x on x.id = l.delivery_line_id where l.return_id = ?`, r.id);
+    const products = [...new Set(all(`select product_id from stock_moves where doc_type in ('tra_hang', 'dieu_chinh') and doc_id = ?`, r.id).map((x) => x.product_id))];
+    const refunds = all(`select id from payments where book_id = ? and kind = 'hoan_khach' and voided = 0 and note = ?`, r.book_id, 'Hoàn tiền trả hàng ' + r.code);
+    for (const f of refunds) void_payment({ id: f.id, reason: `Xóa phiếu trả hàng ${r.code}` });
+    // Phiếu xuất hủy hàng lỗi sinh ra cùng phiếu trả (hàng lỗi không nhập lại kho)
+    const loss = one(`select id, adj_date from stock_adjustments where book_id = ? and reason = 'hang_tra_loi' and note = ?`, r.book_id, 'Hàng khách trả bị lỗi, không nhập lại kho – phiếu ' + r.code);
+    if (loss) {
+      products.push(...all(`select product_id from stock_adjustment_lines where adjustment_id = ?`, loss.id).map((x) => x.product_id));
+      dropDocMoves(r.book_id, 'dieu_chinh', [loss.id], loss.adj_date);
+      run(`delete from stock_adjustments where id = ?`, loss.id);
+    }
+    dropDocMoves(r.book_id, 'tra_hang', [r.id], r.return_date);
+    // Hàng trả đã nhập kho rồi bán tiếp thì bỏ phiếu trả sẽ làm tồn kho âm
+    if (!bookSettings(r.book_id).allow_oversell) {
+      for (const x of all(`select sku, name, on_hand from products where id in (select value from json_each(?)) and on_hand < 0`, JSON.stringify(products))) {
+        fail(`Không xóa được: ${x.sku} – ${x.name} đã bán bớt phần hàng khách trả, xóa phiếu sẽ làm tồn kho âm ${-x.on_hand}.`);
+      }
+    }
+    for (const l of lines) {
+      run(`update delivery_lines set returned_qty = returned_qty - ? where id = ?`, l.qty, l.delivery_line_id);
+      run(`update sales_order_lines set returned_qty = returned_qty - ? where id = ?`, l.qty, l.order_line_id);
+    }
+    const text = all(`select p.sku, p.name, p.unit, l.qty from sales_return_lines l join products p on p.id = l.product_id where l.return_id = ?`, r.id)
+      .map((x) => `${x.sku} · ${x.name}: ${x.qty} ${x.unit}`);
+    cancelPoints(r.id, today());
+    run(`delete from sales_returns where id = ?`, r.id);
+    logOrder(r.order_id, 'xoa_tra_hang', `Xóa phiếu trả hàng ${r.code} (trả ngày ${r.return_date.split('-').reverse().join('/')})`,
+      [...text, ...(trimNz(p.reason) ? [`Lý do: ${p.reason}`] : []), 'Hàng trả đã bỏ khỏi kho, doanh thu và công nợ trở lại như trước khi trả']);
+    return { ok: true, code: r.code, refunds: refunds.length };
   });
 }

@@ -2,11 +2,11 @@
 // "Hóa đơn trả hàng". Giá trị trả của từng dòng theo đơn giá trên hóa đơn bán (= số giảm doanh thu cộng phí trả hàng
 // cửa hàng giữ lại của dòng đó); phí trả hàng hiện theo % trên tổng tiền hàng trả.
 import React, { useState } from 'react';
-import { useApp, useQ } from '../lib/store.jsx';
+import { useApp, useQ, useAction } from '../lib/store.jsx';
 import { money, qty as fq, dmy, dmyhm } from '../lib/format.js';
 import { moneyWords } from '../lib/docs/model.js';
 import { saveFile } from '../lib/excel.js';
-import { Btn, ErrorBox, Loading, Modal, Table } from '../components/ui.jsx';
+import { Btn, ConfirmBtn, ErrorBox, Loading, Modal, Table } from '../components/ui.jsx';
 
 const linesOf = (r) => (typeof r.lines === 'string' ? JSON.parse(r.lines || '[]') : r.lines || []).filter(Boolean)
   .map((l, i) => { const value = (Number(l.revenue) || 0) + (Number(l.fee) || 0); return { ...l, key: i, value, price: l.qty ? value / l.qty : 0 }; });
@@ -19,7 +19,8 @@ function useReturn(id) {
 }
 
 export function SalesReturnDetail({ id, onClose }) {
-  const { open } = useApp();
+  const { open, can } = useApp();
+  const { run, busy } = useAction();
   const { r, error } = useReturn(id);
   if (!r) return <Modal title="Phiếu trả hàng" onClose={onClose} size="lg">{error ? <ErrorBox error={error} /> : <Loading />}</Modal>;
   const ls = linesOf(r); const t = totals(r, ls);
@@ -29,6 +30,9 @@ export function SalesReturnDetail({ id, onClose }) {
     <Modal title={r.customer_name || 'Phiếu trả hàng'} onClose={onClose} size="xl" subtitle={`${r.code} · Trả hàng từ hóa đơn ${src}`}
       footer={<>
         <Btn icon="order" onClick={openSrc}>Mở hóa đơn {src}</Btn>
+        {can('ban_hang') && <ConfirmBtn icon="trash" busy={busy} onConfirm={async () => {
+          if (await run('delete_sales_return', { id }, `Đã xóa phiếu trả hàng ${r.code} — hàng trả đã bỏ khỏi kho, hóa đơn ${src} trở lại như trước khi trả`)) onClose();
+        }}>Xóa phiếu trả hàng</ConfirmBtn>}
         <span className="grow" />
         <Btn kind="primary" icon="print" onClick={() => open('sale-return-print', { id })}>In hóa đơn trả hàng</Btn>
       </>}>
