@@ -1,5 +1,5 @@
 // Tệp PDF "Đơn đặt hàng xưởng": bảng như bảng tính theo dõi đơn (Tên KH · sản phẩm · SL đặt · tổng đã giao · còn SX · ngày trả)
-// thêm cảnh báo hạn giao và thanh tiến độ giao cho từng dòng hàng.
+// tô màu theo hạn giao và thanh tiến độ giao cho từng dòng hàng.
 import { qty, dmy } from '../format.js';
 import { trackOf, pctText, TRACK_RANK, SOON_DAYS } from '../po-tracking.js';
 import { pdfFromDef } from './pdf.js';
@@ -20,6 +20,22 @@ function scaleSizes(node, k) {
   if (!node || typeof node !== 'object' || node.canvas) return node;
   const out = {};
   for (const [key, v] of Object.entries(node)) out[key] = key === 'fontSize' ? Math.round(v * k * 10) / 10 : typeof v === 'object' && key !== 'layout' ? scaleSizes(v, k) : v;
+  return out;
+}
+// Thu nhỏ đều mọi kích thước (chữ, độ rộng cột, lề, khoảng đệm, nét kẻ, hình vẽ) theo hệ số s — như "vừa trang" khi in
+const SIZE_KEYS = new Set(['fontSize', 'width', 'height', 'w', 'h', 'x', 'y', 'x1', 'x2', 'y1', 'y2', 'r', 'lineWidth', 'columnGap']);
+function scaleDef(node, s) {
+  if (Array.isArray(node)) return node.map((n) => scaleDef(n, s));
+  if (!node || typeof node !== 'object') return node;
+  const out = {};
+  for (const [k, v] of Object.entries(node)) {
+    if (SIZE_KEYS.has(k) && typeof v === 'number') out[k] = v * s;
+    else if (k === 'margin') out[k] = Array.isArray(v) ? v.map((x) => x * s) : typeof v === 'number' ? v * s : v;
+    else if (k === 'widths') out[k] = v.map((x) => (typeof x === 'number' ? x * s : x));
+    else if (k === 'layout' && v && typeof v === 'object') {
+      out[k] = Object.fromEntries(Object.entries(v).map(([lk, f]) => [lk, typeof f === 'function' ? (...a) => { const r = f(...a); return typeof r === 'number' ? r * s : r; } : f]));
+    } else out[k] = typeof v === 'object' ? scaleDef(v, s) : v;
+  }
   return out;
 }
 
@@ -51,17 +67,13 @@ const legend = () => ({
   margin: [0, 6, 0, 8],
 });
 
-// Ô "Ngày trả dự kiến" của một đơn
+// Ô "Ngày trả dự kiến" của một đơn: chỉ ngày đặt và ngày giao (trạng thái hạn giao thể hiện bằng màu nền)
 function dueCell(o, t, rs) {
   const col = C[t.key] || C.nodate;
   const stack = [
     { text: [{ text: 'Đặt: ', bold: true }, dmy(o.order_date)], color: RED, fontSize: 9.5 },
-    { text: [{ text: 'Giao: ', bold: true }, { text: o.expected_date ? dmy(o.expected_date) : 'chưa hẹn', bold: true }], color: RED, fontSize: 9.5, margin: [0, 2, 0, 4] },
-    { text: t.label, bold: true, fontSize: 10 },
+    { text: [{ text: 'Giao: ', bold: true }, { text: o.expected_date ? dmy(o.expected_date) : 'chưa hẹn', bold: true }], color: RED, fontSize: 9.5, margin: [0, 2, 0, 0] },
   ];
-  if (t.open && t.behind && t.key !== 'late') stack.push({ text: 'Chậm so với kế hoạch', fontSize: 8.5, bold: true });
-  if (t.open && t.perDay) stack.push({ text: `Cần giao ~${qty(t.perDay)}/ngày để kịp hạn`, fontSize: 8.5, margin: [0, 2, 0, 0] });
-  if (t.open && t.key === 'late') stack.push({ text: `Còn ${qty(t.left)} chưa giao`, fontSize: 8.5, margin: [0, 2, 0, 0] });
   return { stack, rowSpan: rs, alignment: 'center', fillColor: col.fill || undefined, margin: [0, 1, 0, 1] };
 }
 
@@ -72,11 +84,12 @@ const leftOf = (l) => Math.max(l.open_qty ?? (l.eff_qty - sentOf(l)), 0);
 
 // Khóa lưu độ rộng cột đã kéo (opts.cols của tùy chọn xuất) theo hướng giấy
 export const poColsKey = (orient) => `po_tracking_v2:${orient === 'portrait' ? 'portrait' : 'landscape'}`;
-// opts: { orient: '' | 'portrait' | 'landscape' (mặc định ngang), scale: hệ số cỡ chữ, cols: độ rộng cột đã kéo }
-// Trả về { blob, geo }: geo là vị trí bảng chính (pt) để kéo đường kẻ cột trên bản xem trước
+// opts: { orient: '' | 'portrait' | 'landscape' (mặc định ngang), scale: hệ số cỡ chữ, cols: độ rộng cột đã kéo,
+//         fit: 'one' = gộp vừa một trang (thu nhỏ đều cả bảng cho vừa một trang A4, như "vừa trang" khi in) }
+// Trả về { blob, geo, pages }: geo là vị trí bảng chính (pt) để kéo đường kẻ cột trên bản xem trước
 export async function poTrackingPdf({ supplier, orders, lines, today, opts = {} }) {
   const orient = opts.orient === 'portrait' ? 'portrait' : 'landscape';
-  const scale = Number(opts.scale) || 1;
+  const want = Number(opts.scale) || 1;
   const byPo = {};
   for (const l of lines) (byPo[l.po_id] ||= []).push(l);
   // Tiến độ đơn tính theo từng dòng: phần đã xuất cho khách cũng tính là đã giao
@@ -87,28 +100,30 @@ export async function poTrackingPdf({ supplier, orders, lines, today, opts = {} 
     return { ...o, t: trackOf({ ...o, sent_qty: got, open_qty: left }, today) };
   }).sort((a, b) => TRACK_RANK[a.t.key] - TRACK_RANK[b.t.key] || String(a.expected_date || '9').localeCompare(String(b.expected_date || '9')));
   const [yy, mm] = today.split('-');
+  const build = (fit) => buildPdf({ supplier, list, byPo, today, yy, mm, orient, opts, scale: want, fit });
 
+  const first = await build(null);
+  if (opts.fit !== 'one' || first.pages <= 1) return first;
+  // Gộp một trang: dựng một lần trên trang rất cao để đo chiều cao cả bảng, rồi thu nhỏ đều mọi thứ cho vừa một trang A4
+  const m = await build({ measure: true });
+  const room = PAGE_H[orient] - TOP - BOTTOM;
+  let k = Math.min(1, room / Math.max(1, m.height)) * 0.98;
+  for (let i = 0; i < 3; i++) { const r = await build({ s: k }); if (r.pages <= 1) return r; k *= 0.94; }
+  return build({ s: k });
+}
+
+const PAGE_W = { landscape: 841.89, portrait: 595.28 };
+const PAGE_H = { landscape: 595.28, portrait: 841.89 };
+const TOP = 24; const BOTTOM = 30; const SIDE = 24; const TALL = 14400;
+// Dựng tệp PDF. fit: null = chia trang bình thường; { measure: true } = một trang rất cao để đo chiều cao nội dung;
+// { s } = thu nhỏ đều theo hệ số s, căn giữa trên một trang A4
+async function buildPdf({ supplier, list, byPo, today, yy, mm, orient, opts, scale, fit }) {
+  const VP = 3.5;
   const content = [
     { text: `ĐƠN ĐẶT HÀNG XƯỞNG ${yy} - THÁNG ${Number(mm)}`, fontSize: 22, bold: true, alignment: 'center' },
     { text: [{ text: 'Xưởng / NCC: ', color: '#555555' }, { text: supplier.name, bold: true }, supplier.phone ? `  ·  ${supplier.phone}` : '', { text: `   ·   Cập nhật ngày ${dmy(today)}`, color: '#555555' }], alignment: 'center', fontSize: 10.5, margin: [0, 3, 0, 6] },
   ];
 
-  // ---------- Cần chú ý: đơn quá hạn / sắp hạn / đang chậm ----------
-  const watch = list.filter((o) => o.t.key === 'late' || o.t.key === 'soon' || (o.t.open && o.t.behind));
-  if (watch.length) {
-    content.push({ text: 'CẦN CHÚ Ý', bold: true, fontSize: 11, margin: [0, 4, 0, 3] });
-    content.push({
-      ul: watch.map((o) => {
-        const who = o.sales_customer_name ? `${o.sales_customer_name} (${o.code})` : o.code;
-        return { text: [
-          { text: who, bold: true }, ': ',
-          { text: o.t.key === 'ok' ? 'chậm so với kế hoạch' : o.t.label.toLowerCase(), bold: true },
-          ` — hạn giao ${dmy(o.expected_date)}, mới giao ${pctText(o.t.pct)} (${qty(o.t.got)}/${qty(o.t.eff)}), còn ${qty(o.t.left)} chưa giao`,
-          o.t.perDay ? `, cần ~${qty(o.t.perDay)}/ngày` : '',
-        ], fontSize: 9.5, margin: [0, 1, 0, 1] };
-      }),
-    });
-  }
   content.push(legend());
 
   // ---------- Bảng chi tiết ----------
@@ -127,11 +142,11 @@ export async function poTrackingPdf({ supplier, orders, lines, today, opts = {} 
   const fixedSum = WIDTHS.reduce((s, w) => s + (w === '*' ? 0 : w), 0);
   const colsPt = WIDTHS.map((w) => (w === '*' ? avail - fixedSum : w));
   const inner = (w) => (w === '*' ? '*' : w - 2 * PAD);
-  const hd = (text, color) => ({ text, bold: true, alignment: 'center', color, fillColor: '#f2f2f2', fontSize: 10.5, margin: [PAD, 3.5, PAD, 3.5] });
+  const hd = (text, color) => ({ text, bold: true, alignment: 'center', color, fillColor: '#f2f2f2', fontSize: 10.5, margin: [PAD, VP, PAD, VP] });
   const body = [[hd('Tên KH'), hd('Tên sản phẩm'), hd('Số lượng đặt'), hd('ĐVT'), hd('Đã giao'), hd('Còn SX', RED), hd('Tiến độ'), hd('Ngày trả dự kiến')]];
   const innerLayout = {
     hLineWidth: (i, node) => (i === 0 || i === node.table.body.length ? 0 : 0.6), vLineWidth: (i, node) => (i === 0 || i === node.table.widths.length ? 0 : 0.6),
-    hLineColor: () => LINE, vLineColor: () => LINE, paddingLeft: () => PAD, paddingRight: () => PAD, paddingTop: () => 3.5, paddingBottom: () => 3.5,
+    hLineColor: () => LINE, vLineColor: () => LINE, paddingLeft: () => PAD, paddingRight: () => PAD, paddingTop: () => VP, paddingBottom: () => VP,
   };
   for (const o of list) {
     const ls = (byPo[o.id] || []).filter((l) => l.eff_qty > 0);
@@ -162,19 +177,30 @@ export async function poTrackingPdf({ supplier, orders, lines, today, opts = {} 
     table: { headerRows: 1, dontBreakRows: true, widths: WIDTHS, body },
     layout: { hLineWidth: () => 0.6, vLineWidth: () => 0.6, hLineColor: () => LINE, vLineColor: () => LINE, paddingLeft: () => 0, paddingRight: () => 0, paddingTop: () => 0, paddingBottom: () => 0 },
   });
+  content.push({ text: ' ', id: 'po-end', fontSize: 1 }); // mốc cuối nội dung để đo chiều cao
 
   // Cùng chuẩn giấy tờ: Times New Roman, chữ không nhỏ hơn cỡ cơ bản 13
   const base = Math.round(DEFAULT_BASE * scale * 10) / 10;
-  let head = null;
+  const k = fit?.s || 1; const side = SIDE + (avail * (1 - k)) / 2;
+  let def = scaleSizes(floorSizes(content, DEFAULT_BASE), scale);
+  if (k !== 1) def = scaleDef(def, k);
+  let head = null; let pages = 1; let end = null;
   const blob = await pdfFromDef({
     // Vị trí đầu bảng chính: khi bảng dài sang nhiều trang, pdfmake ghi số trang của startPosition thành trang cuối
     // (độ cao top vẫn đúng) nên lấy trang bắt đầu = trang nhỏ nhất trong pageNumbers
-    pageBreakBefore: (node) => { if (node.id === 'po-table' && node.startPosition) head = { page: Math.min(...(node.pageNumbers?.length ? node.pageNumbers : [node.startPosition.pageNumber])), top: node.startPosition.top }; return false; },
-    pageSize: 'A4', pageOrientation: orient, pageMargins: [24, 24, 24, 30], content: scaleSizes(floorSizes(content, DEFAULT_BASE), scale),
+    pageBreakBefore: (node) => {
+      if (node.id === 'po-table' && node.startPosition) head = { page: Math.min(...(node.pageNumbers?.length ? node.pageNumbers : [node.startPosition.pageNumber])), top: node.startPosition.top };
+      if (node.id === 'po-end' && node.startPosition) end = node.startPosition;
+      return false;
+    },
+    pageSize: fit?.measure ? { width: PAGE_W[orient], height: TALL } : 'A4', pageOrientation: fit?.measure ? undefined : orient,
+    pageMargins: [side, TOP, side, BOTTOM], content: def,
     info: { title: `Đơn đặt hàng xưởng – ${supplier.name}`, creator: 'Sổ bán hàng gốm sứ' },
-    defaultStyle: { font: 'Tinos', fontSize: base, lineHeight: 1.05 },
-    footer: (page, pages) => ({ columns: [{ text: `${supplier.name} · ${list.length} đơn · xuất ngày ${dmy(today)}`, fontSize: base, color: '#777777' }, { text: `Trang ${page}/${pages}`, alignment: 'right', fontSize: base, color: '#777777' }], margin: [24, 8, 24, 0] }),
+    defaultStyle: { font: 'Tinos', fontSize: base * k, lineHeight: 1.05 },
+    footer: (page, n) => { pages = n; const fs = Math.max(base * k, 7); return { columns: [{ text: `${supplier.name} · ${list.length} đơn · xuất ngày ${dmy(today)}`, fontSize: fs, color: '#777777' }, { text: `Trang ${page}/${n}`, alignment: 'right', fontSize: fs, color: '#777777' }], margin: [side, 8, side, 0] }; },
   });
-  const pageH = orient === 'portrait' ? 841.89 : 595.28;
-  return { blob, geo: { cols: colsPt, left: 24, head: head || { page: 1, top: 24 }, bottom: pageH - 30 } };
+  const pageH = PAGE_H[orient];
+  // Chiều cao nội dung (chỉ dùng khi đo trên trang rất cao)
+  const height = end ? (end.pageNumber - 1) * (TALL - TOP - BOTTOM) + end.top - TOP : 0;
+  return { blob, geo: { cols: colsPt.map((w) => w * k), left: side, head: head || { page: 1, top: TOP }, bottom: pageH - BOTTOM }, pages, height };
 }

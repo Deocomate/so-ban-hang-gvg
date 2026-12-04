@@ -5,7 +5,7 @@ import { useApp } from '../lib/store.jsx';
 import { money, dmy, qty, todayVN } from '../lib/format.js';
 import { saveFile } from '../lib/excel.js';
 import { trackOf, pctText, TRACK_RANK, SOON_DAYS } from '../lib/po-tracking.js';
-import { Btn, Icon, Pill, StatusPill, RECEIVE, Loading, ErrorBox, Modal } from '../components/ui.jsx';
+import { Btn, Icon, Pill, StatusPill, RECEIVE, Loading, ErrorBox, Modal, Field, Select } from '../components/ui.jsx';
 import { ExportOpts, useExportOpts, useColumnDrag, drawColumnHandles } from './Documents.jsx';
 import { poColsKey } from '../lib/docs/po-tracking-pdf.js';
 
@@ -17,6 +17,7 @@ const FILTERS = [
   { value: 'done', label: 'Đã giao đủ', test: (t) => t.key === 'done' },
   { value: 'all', label: 'Tất cả', test: () => true },
 ];
+const FIT_KEY = 'po_tracking_fit';
 const canPick = (o) => o.status === 'xac_nhan';
 const byUrgency = (a, b) => TRACK_RANK[a.t.key] - TRACK_RANK[b.t.key] || String(a.expected_date || '9').localeCompare(String(b.expected_date || '9')) || String(b.order_date).localeCompare(String(a.order_date));
 
@@ -36,7 +37,11 @@ function PdfPreview({ make, name, count, onClose, onSave }) {
   const box = useRef(null); const blobRef = useRef(null); const geo = useRef({ tables: [] });
   const [state, setState] = useState({ ready: false, error: null, pages: 0 });
   const [saving, setSaving] = useState(false);
-  const [opts, setOpt] = useExportOpts();
+  const [baseOpts, setOpt] = useExportOpts();
+  // Chia trang: tách nhiều trang (mặc định) hoặc gộp vừa một trang; nhớ trên máy này
+  const [fit, setFitState] = useState(() => { try { return localStorage.getItem(FIT_KEY) === 'one' ? 'one' : ''; } catch (e) { return ''; } });
+  const setFit = (v) => { setFitState(v); try { localStorage.setItem(FIT_KEY, v); } catch (e) { /* bỏ qua */ } };
+  const opts = useMemo(() => ({ ...baseOpts, fit }), [baseOpts, fit]);
   useEffect(() => {
     let alive = true; setState((s) => ({ ...s, ready: false, error: null }));
     (async () => {
@@ -70,6 +75,12 @@ function PdfPreview({ make, name, count, onClose, onSave }) {
         onClick={async () => { setSaving(true); try { await onSave(blobRef.current); } finally { setSaving(false); } }}>Tải PDF về</Btn></>}>
       <div className="row gap" style={{ flexWrap: 'wrap', alignItems: 'flex-end' }}>
         <div style={{ minWidth: 200 }}><ExportOpts opts={{ ...opts, orient: opts.orient || 'landscape' }} set={setOpt} /></div>
+        <div style={{ minWidth: 200 }}>
+          <Field label="Chia trang">
+            <Select value={fit} onChange={setFit}
+              options={[{ value: '', label: 'Tách nhiều trang' }, { value: 'one', label: 'Gộp vừa 1 trang' }]} />
+          </Field>
+        </div>
         <div className="stack-s">
           <span className="muted small">Kéo các vạch xanh giữa hai cột trên trang (sang trái / phải) để chỉnh độ rộng cột.</span>
           {custom && <button type="button" className="link-btn small" onClick={() => { const n = { ...(opts.cols || {}) }; delete n[key]; setOpt('cols', n); }}>Dùng lại độ rộng cột tự động</button>}
