@@ -148,6 +148,37 @@ function repriceDelivered(orderId) {
   }
 }
 
+// Giấy tờ đã gửi ra ngoài (đơn đặt NCC, vận đơn COD, hóa đơn VAT, hợp đồng đã soạn tay) không tự sửa theo đơn — chỉ báo
+// để người dùng xử lý tiếp; phần tự tính được (phiếu giao, doanh thu, công nợ, ngày trả dự kiến của NCC) đã cập nhật ở trên.
+function linkedDocNotices(o, prev, droppedPo) {
+  const out = [...droppedPo];
+  const total = one(`select order_total from v_sales_orders where id = ?`, o.id).order_total;
+  const lines = all(`select l.id, l.product_id, (l.qty - l.cancelled_qty) * l.unit_conv as q, x.sku from sales_order_lines l join products x on x.id = l.product_id where l.order_id = ?`, o.id);
+  const changed = lines.filter((l) => { const b = prev.lines.get(l.id); return !b || b.product_id !== l.product_id || Math.abs(b.q - l.q) > 1e-9; });
+  for (const l of changed) {
+    for (const pl of all(`select pl.id, pl.product_id, (pl.qty - pl.cancelled_qty) * pl.unit_conv as q, po.code from purchase_order_lines pl
+        join purchase_orders po on po.id = pl.po_id where pl.sales_order_line_id = ? and po.status <> 'huy'`, l.id)) {
+      if (pl.product_id !== l.product_id) {
+        run(`update purchase_order_lines set sales_order_line_id = null where id = ?`, pl.id);
+        out.push(`Đơn đặt NCC ${pl.code}: dòng giữ hàng cho ${o.code} đã đổi sang ${l.sku} nên bỏ liên kết — kiểm tra lại đơn NCC`);
+      } else if (Math.abs(pl.q - l.q) > 1e-9) {
+        out.push(`Đơn đặt NCC ${pl.code}: ${l.sku} đang đặt ${rnd(pl.q, 3)}, đơn khách nay cần ${rnd(l.q, 3)} — sửa đơn NCC nếu cần`);
+      }
+    }
+  }
+  if (Math.abs(total - prev.total) < 0.5) return out;
+  for (const s of all(`select tracking_no, cod_amount from shipments where order_id = ? and cod_amount > 0 and cod_status = 'chua_thu'
+      and status not in ('giao_thanh_cong', 'da_huy', 'da_hoan', 'dang_hoan')`, o.id)) {
+    out.push(`Vận đơn ${s.tracking_no} đang thu hộ COD ${vnd(s.cod_amount)} — tổng đơn đổi từ ${vnd(prev.total)} sang ${vnd(total)}, sửa COD nếu cần`);
+  }
+  for (const t of all(`select inv_no, amount + vat_amount as v from tax_invoices where order_id = ? and direction = 'ra' and voided = 0`, o.id)) {
+    out.push(`Hóa đơn VAT số ${t.inv_no} (${vnd(t.v)}) lập theo tổng cũ — tổng đơn nay ${vnd(total)}, cần điều chỉnh / lập lại hóa đơn VAT`);
+  }
+  const k = one(`select code from contracts where order_id = ? and (body_html is not null or gdoc_url is not null)`, o.id);
+  if (k) out.push(`Hợp đồng ${k.code} đã soạn / sửa tay nên không tự đổi theo đơn — tổng đơn nay ${vnd(total)}, soạn lại hợp đồng nếu cần`);
+  return out;
+}
+
 export function save_sales_order(p) {
   const b = p.book_id;
   requirePerm(b, 'ban_hang');
@@ -169,7 +200,7 @@ export function save_sales_order(p) {
       discount: rnd(num(p.discount) ?? 0), shipping_fee: rnd(num(p.shipping_fee) ?? 0), note: p.note ?? null, vat_rate: vat,
       price_book_id: checkPriceBook(b, nz(p.price_book_id), cust, d, (p.lines || []).map((l) => l.product_id)), price_level: priceLevel(b, p.price_level),
       ...payTermOf(p, nz(p.id) ? one(`select pay_term, pay_ratio from sales_orders where id = ? and book_id = ?`, p.id, b) : null) };
-    let o; let wasConfirmed = false; let delivered = false; let before = null; let redo = null; const notices = [];
+    let o; let wasConfirmed = false; let delivered = false; let before = null; let redo = null; let prev = null; const notices = []; const droppedPo = [];
     if (!nz(p.id)) {
       const id = uuid();
       insert('sales_orders', { id, book_id: b, code: salesOrderCode(b, kind), kind, status: st, ...head, created_by: ctx.uid, created_at: nowIso(),
@@ -179,6 +210,8 @@ export function save_sales_order(p) {
       o = one(`select * from sales_orders where id = ? and book_id = ?`, p.id, b);
       if (!o) fail('Không tìm thấy đơn hàng');
       if (o.status === 'huy') fail('Đơn đã hủy, không thể sửa');
+      prev = { total: one(`select order_total from v_sales_orders where id = ?`, o.id).order_total,
+        lines: new Map(all(`select id, product_id, (qty - cancelled_qty) * unit_conv as q from sales_order_lines where order_id = ?`, o.id).map((l) => [l.id, l])) };
       checkDate(b, o.order_date);
       checkTxnDate(b, 'ban_hang', d, o.order_date);
       checkEinvoiceLock(o);
@@ -256,6 +289,10 @@ export function save_sales_order(p) {
       keep.push(lid);
     }
     const ks = JSON.stringify(keep);
+    for (const r of all(`select po.code, x.sku from purchase_order_lines pl join purchase_orders po on po.id = pl.po_id join sales_order_lines sl on sl.id = pl.sales_order_line_id
+        join products x on x.id = sl.product_id where sl.order_id = ? and po.status <> 'huy' and sl.id not in (select value from json_each(?))`, o.id, ks)) {
+      droppedPo.push(`Đơn đặt NCC ${r.code}: ${r.sku} đã bỏ khỏi đơn ${o.code} — hàng NCC giao về sẽ thành hàng tồn, sửa / hủy dòng NCC nếu cần`);
+    }
     run(`update purchase_order_lines set sales_order_line_id = null where sales_order_line_id in
       (select id from sales_order_lines where order_id = ? and id not in (select value from json_each(?)))`, o.id, ks);
     run(`delete from sales_order_lines where order_id = ? and id not in (select value from json_each(?))`, o.id, ks);
@@ -276,6 +313,7 @@ export function save_sales_order(p) {
       } else notices.push(`Đã tự hủy phiếu giao ${redo.codes.join(', ')} — hàng đã nhập lại kho`);
     }
     if (delivered) repriceDelivered(o.id);
+    const checks = prev ? linkedDocNotices(o, prev, droppedPo) : [];
     if (before) {
       const ch = describeChanges(before, orderSnapshot(o.id));
       if (ch.length) logOrder(o.id, 'sua', `Sửa đơn${delivered ? ' (đơn đã giao)' : ''}`, ch);
@@ -303,7 +341,8 @@ export function save_sales_order(p) {
     }
     if (o.status === 'xac_nhan' && !wasConfirmed) notifyOrderConfirmed(o.id);
     if (notices.length) logOrder(o.id, 'sua', 'Tự động xử lý khi sửa đơn', notices);
-    return { id: o.id, code: o.code, payment_code: dep?.code ?? null, delivery_code: dlv?.code ?? null, notices,
+    if (checks.length) logOrder(o.id, 'sua', 'Giấy tờ liên quan cần kiểm tra sau khi sửa đơn', checks);
+    return { id: o.id, code: o.code, payment_code: dep?.code ?? null, delivery_code: dlv?.code ?? null, notices, checks,
       warnings: st === 'xac_nhan' && !deliverNow ? availabilityWarnings(o.id) : [] };
   });
 }

@@ -381,4 +381,11 @@ const poD = (await api.q('purchase_orders', TH, [['id', 'eq', poDirect.id]]))[0]
 C('Đơn đặt xưởng: tổng đã giao / còn phải giao theo đơn bán', [poD.sent_qty, poD.open_qty], [60, 40]);
 C('Đổi ngày hẹn giao đơn bán → ngày trả dự kiến đơn đặt xưởng đổi theo', [poD.expected_date, edited.notices.some((x) => x.includes('ngày trả dự kiến'))], [D(-9), true]);
 
+// Sửa số lượng dòng đơn bán đang giữ hàng ở đơn đặt xưởng: đơn xưởng không tự đổi (đã gửi xưởng) nhưng phải báo để kiểm tra
+const sdl2 = (await lines(sDirect.id)).find((l) => l.id === sdl.id);
+const edited2 = await api.call('save_sales_order', { book_id: TH, request_id: rid(), id: sDirect.id, customer_id: B, kind: 'dat_hang', order_date: D(1), due_date: D(-9), status: 'xac_nhan',
+  lines: [{ id: sdl.id, product_id: P4, qty: 120, unit_price: sdl2.unit_price, po_line_id: lDirect.id }, { id: solExtra, product_id: P4, qty: 50 }] });
+C('Tăng số lượng đơn bán → báo đơn đặt xưởng đang đặt 100, khách cần 120', edited2.checks.some((x) => x.includes('đang đặt 100') && x.includes('cần 120')), true);
+C('Sửa đơn không làm đổi số lượng đơn đặt xưởng', (await api.q('purchase_order_lines', TH, [['po_id', 'eq', poDirect.id]]))[0].qty, 100);
+
 finish('Nghiệp vụ bán hàng');

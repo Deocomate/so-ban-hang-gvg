@@ -333,6 +333,7 @@ export function OrderPos({ id, copy_id, kind: kind0, customer_id: cust0, quote_i
       if (fresh) lsDel(draftKey(book));
       onClose();
       if (r.notices?.length) toast(`Đã tự động xử lý đơn ${r.code}: ${r.notices.join('; ')}`);
+      if (r.checks?.length) toast(`Giấy tờ liên quan cần kiểm tra (đã ghi vào lịch sử đơn ${r.code}): ${r.checks.join('; ')}`, 'err');
       if (r.warnings?.length) toast('Lưu ý tồn kho: ' + r.warnings.join('; '), 'err');
       if (then_contract) open('contract-form', { order_id: r.id });
       else if (print) open('doc', { kind: 'order', id: r.id, type: isDat ? 'don_dat_hang' : 'hoa_don' });
