@@ -1,14 +1,16 @@
 // Chi tiết một hóa đơn HD lập từ đơn đặt hàng (một đợt giao): đúng dòng hàng, số tiền, đã thu / còn nợ của riêng hóa đơn đó,
 // dùng như một hóa đơn bán hàng thông thường (như KiotViet): thẻ Thông tin · Lịch sử thanh toán · Lịch sử trả hàng; sửa ngày bán,
-// người bán, kênh bán (của đơn), ghi chú (của hóa đơn) rồi Lưu; Hủy · Sao chép · Xuất file · Thu tiền · Trả hàng · In. "Mở đơn" sang đơn đặt hàng.
+// người bán, kênh bán (của đơn), ghi chú (của hóa đơn) rồi Lưu. Nút như KiotViet: Hủy · Sao chép · Xuất file … Chỉnh sửa · Lưu · Trả hàng · In
+// (Chỉnh sửa = sửa đơn đặt hàng gốc, hóa đơn tự cập nhật theo). Mã đặt hàng là liên kết sang đơn đặt hàng.
 import React, { useState } from 'react';
 import { useApp, useQ, useAction } from '../lib/store.jsx';
 import { money, qty as fq, dmy, todayVN } from '../lib/format.js';
-import { Btn, Pill, ErrorBox, Loading, Table, Modal, DateInput, ConfirmBtn, Tabs, Input, TextArea, useInline } from '../components/ui.jsx';
+import { Btn, Pill, ErrorBox, Loading, Table, Modal, DateInput, ConfirmBtn, Tabs, Input, TextArea, Icon, useInline } from '../components/ui.jsx';
 import { ChannelSelect } from '../components/ChannelSelect.jsx';
 import { exportXlsx } from '../lib/excel.js';
 import { OrderDetail } from './Sales.jsx';
 import { invoiceMoney } from '../lib/pay-term.js';
+import { usePriceBooks } from '../lib/lookups.js';
 
 const conv = (l) => l.unit_conv || 1;
 
@@ -19,6 +21,7 @@ export function OrderInvoiceDetail({ id, onClose }) {
   const lq = useQ('delivery_lines', [['delivery_id', 'eq', id]], 'id', 500);
   const rq = useQ('sales_returns', [['invoice_id', 'eq', id]], 'created_at', 200);
   const employees = useQ('employees', [['active', 'eq', 'true']], 'name', 500, can('ban_hang'));
+  const priceBooks = usePriceBooks();
   const { run, busy } = useAction();
   const [tab, setTab] = useState('info');
   const [info, setInfo] = useState(null); // người bán / kênh bán / ghi chú đang sửa (nút Lưu)
@@ -62,7 +65,9 @@ export function OrderInvoiceDetail({ id, onClose }) {
   const staffNames = [...new Set([...(employees.data || []).map((e) => e.name), ...(settings.staff_names || [])].filter(Boolean))];
   return (
     <Modal title={inv.customer_name} onClose={onClose} size="xl"
-      subtitle={<span className="row gap-s">{inv.code} · Hóa đơn của đơn đặt hàng {inv.order_code}
+      subtitle={<span className="row gap-s">{inline && <button type="button" className="icon-btn" title="Mở hóa đơn trong cửa sổ riêng" aria-label="Xem chi tiết hóa đơn"
+        onClick={() => open('sale-invoice', { orderId: inv.order_id, deliveryId: id })}><Icon name="link" size={15} /></button>}
+        {inv.code} · Hóa đơn của đơn đặt hàng {inv.order_code}
         <Pill tone={inv.debt > 0 ? (inv.paid > 0 ? 'warn' : 'bad') : 'good'}>{inv.debt > 0 ? (inv.paid > 0 ? 'Thanh toán một phần' : 'Chưa thanh toán') : 'Đã thanh toán đủ'}</Pill>
         {!live && <Pill tone="bad">Đơn đã hủy</Pill>}</span>}
       footer={<>
@@ -70,14 +75,14 @@ export function OrderInvoiceDetail({ id, onClose }) {
         {can('ban_hang') && <Btn icon="copy" onClick={() => { onClose(); open('order-form', { copy_id: inv.order_id, copy_delivery_id: id }); }}
           title="Tạo hóa đơn bán mới cùng khách, cùng hàng và giá của hóa đơn này">Sao chép</Btn>}
         <Btn icon="dl" onClick={exportInvoice}>Xuất file</Btn>
-        {inline && <Btn icon="invoice" onClick={() => open('sale-invoice', { orderId: inv.order_id, deliveryId: id })}>Xem chi tiết hóa đơn</Btn>}
         <span className="grow" />
         {can('thu_chi') && live && inv.debt > 0 && <Btn kind="soft" icon="in" onClick={() => open('payment', { kind: 'thu_khach', party_id: inv.customer_id,
           alloc: { doc_type: 'hoa_don', doc_id: id, code: inv.code, amount: inv.debt } })}>Thu tiền</Btn>}
-        <Btn icon="order" onClick={openOrder}>Mở đơn {inv.order_code}</Btn>
+        {canSell && <Btn kind="primary" icon="edit" onClick={() => { onClose(); open('order-form', { id: inv.order_id }); }}
+          title={`Sửa hàng, số lượng, giá trên đơn đặt hàng ${inv.order_code} — hóa đơn ${inv.code} tự cập nhật theo`}>Chỉnh sửa</Btn>}
         {canSell && <Btn icon="check" busy={busy} disabled={!orderDirty && !noteDirty} onClick={saveInfo} title="Lưu người bán, kênh bán, ghi chú vừa sửa">Lưu</Btn>}
         {canSell && o && lines.some((l) => l.returnable_qty > 0) && <Btn icon="return" onClick={() => open('return', { order: o, deliveryId: id, invoiceCode: inv.code })}>Trả hàng</Btn>}
-        <Btn kind="primary" icon="print" onClick={() => open('doc', { kind: 'delivery', id, type: 'hoa_don' })}>In</Btn>
+        <Btn icon="print" onClick={() => open('doc', { kind: 'delivery', id, type: 'hoa_don' })}>In</Btn>
       </>}>
       <Tabs value={tab} onChange={setTab} tabs={[
         { value: 'info', label: 'Thông tin' },
@@ -86,6 +91,7 @@ export function OrderInvoiceDetail({ id, onClose }) {
       ]} />
       {tab === 'info' && <>
         <div className="od-info">
+          <label><span>Người tạo</span><b>{inv.created_by_name || '—'}</b></label>
           <label><span>Ngày bán</span>{canSell
             ? <DateInput value={inv.delivery_date} max={todayVN()} aria-label="Ngày bán"
               onChange={(v) => v && v !== inv.delivery_date && run('set_delivery_date', { id, date: v }, `Đã đổi ngày hóa đơn ${inv.code} sang ${dmy(v)}`)} />
@@ -93,6 +99,8 @@ export function OrderInvoiceDetail({ id, onClose }) {
           <label><span>Người bán</span>{canSell ? <><Input value={cur.staff} onChange={(v) => setCur('staff', v)} placeholder="Người bán" list="inv-staff-list" aria-label="Người bán" />
             <datalist id="inv-staff-list">{staffNames.map((x) => <option key={x} value={x} />)}</datalist></> : <b>{inv.staff || '—'}</b>}</label>
           <label><span>Kênh bán</span>{canSell ? <ChannelSelect value={cur.channel} onChange={(v) => setCur('channel', v || '')} extra={[inv.channel]} placeholder="Chọn kênh bán" aria-label="Kênh bán" /> : <b>{inv.channel || '—'}</b>}</label>
+          <label><span>Bảng giá</span><b>{(o && ((priceBooks.data || []).find((b) => b.id === o.price_book_id)?.name
+            || (o.price_level === 'cost' ? 'Giá vốn' : (settings.price_names || [])[(Number(o.price_level) || o.price_tier || 1) - 1]))) || 'Bảng giá chung'}</b></label>
           <label><span>Mã đặt hàng</span><a href="#" onClick={(e) => { e.preventDefault(); openOrder(); }}>{inv.order_code}</a></label>
           <label><span>Khách hàng</span><a href="#" onClick={(e) => { e.preventDefault(); open('party-detail', { type: 'kh', id: inv.customer_id }); }}>{inv.customer_name}{inv.customer_code ? ` (${inv.customer_code})` : ''}</a></label>
           {inv.customer_phone && <label><span>Điện thoại</span><b>{inv.customer_phone}</b></label>}

@@ -315,6 +315,8 @@ select t2.id, t2.book_id, t2.code, t2.order_id, so.code as order_code, so.status
   so.customer_phone, so.staff, so.channel, so.vat_rate, t2.delivery_date, t2.created_at, t2.note, t2.shipping_fee, t2.deposit_used,
   t2.total, t2.paid, max(t2.total - t2.paid, 0) as debt, t2.rn_last = 1 as is_last,
   t2.goods_back + round(t2.goods_back * so.vat_rate / 100.0) as returned_value,
+  (select coalesce(m.display_name, u.name, u.email) from deliveries dd left join users u on u.id = dd.created_by
+    left join book_members m on m.user_id = dd.created_by and m.book_id = dd.book_id where dd.id = t2.id) as created_by_name,
   case when t2.total - t2.paid > 0 then date(t2.delivery_date, '+' || coalesce(c.credit_days, 0) || ' days') end as due_date,
   case when t2.total - t2.paid > 0 and date(t2.delivery_date, '+' || coalesce(c.credit_days, 0) || ' days') < today()
        then days(today(), date(t2.delivery_date, '+' || coalesce(c.credit_days, 0) || ' days')) else 0 end as overdue_days
