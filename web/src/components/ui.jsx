@@ -290,6 +290,8 @@ export function Table({ columns, rows, onRow, empty = 'Chưa có dữ liệu', r
 // Chi tiết hiển thị ngay trong bảng (dòng xổ ra kiểu KiotViet): Modal bên trong vẽ thành khung chi tiết thay vì hộp thoại
 const InlineCtx = React.createContext(false);
 export const InlineDetail = ({ children }) => <InlineCtx.Provider value>{children}</InlineCtx.Provider>;
+// true khi chi tiết đang xổ ra ngay dưới dòng của bảng (không phải hộp thoại riêng)
+export const useInline = () => useContext(InlineCtx);
 
 export function Modal({ title, onClose, children, footer, size = 'md', subtitle, className }) {
   const ref = useRef(null);

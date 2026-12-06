@@ -736,9 +736,10 @@ export function DeliverDialog({ order, onClose }) {
 }
 
 // ===================== TRẢ HÀNG =====================
-export function ReturnDialog({ order, onClose }) {
+// deliveryId: mở từ một hóa đơn HD thì chỉ hiện hàng của hóa đơn đó
+export function ReturnDialog({ order, deliveryId, invoiceCode, onClose }) {
   const { can } = useApp();
-  const dl = useQ('delivery_lines', [['order_id', 'eq', order.id]], 'delivery_date');
+  const dl = useQ('delivery_lines', deliveryId ? [['delivery_id', 'eq', deliveryId]] : [['order_id', 'eq', order.id]], 'delivery_date');
   const funds = useFunds(can('thu_chi'));
   const { run, busy } = useAction();
   const [q, setQ] = useState({}); const [rs, setRs] = useState({});
@@ -752,7 +753,7 @@ export function ReturnDialog({ order, onClose }) {
   const canRefund = Math.max(0, Math.min(Math.round(value), Math.round(order.paid_net - (order.delivered_value - value))));
   useEffect(() => { setRefund(canRefund || null); }, [canRefund]);
   return (
-    <Modal title={`Trả hàng – đơn ${order.code}`} subtitle={order.customer_name} onClose={onClose} size="lg"
+    <Modal title={invoiceCode ? `Trả hàng – hóa đơn ${invoiceCode}` : `Trả hàng – đơn ${order.code}`} subtitle={invoiceCode ? `${order.customer_name} · đơn ${order.code}` : order.customer_name} onClose={onClose} size="lg"
       footer={<><Btn onClick={onClose}>Thôi</Btn><Btn kind="primary" busy={busy} onClick={async () => {
         const r = await run('sales_return', { order_id: order.id, date, reason, fee_pct: Number(fee) || 0, lines: Object.entries(q).filter(([, v]) => Number(v) > 0).map(([k, v]) => ({ delivery_line_id: k, qty: Number(v), restock: rs[k] !== false })),
           refund: refund > 0 ? { amount: refund, fund_id: fund } : null }, (x) => `Đã lập phiếu trả ${x.code}${x.refund_code ? ' · hoàn tiền ' + x.refund_code : ''}`);

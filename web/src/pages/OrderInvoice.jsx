@@ -1,14 +1,16 @@
 // Chi tiết một hóa đơn HD lập từ đơn đặt hàng (một đợt giao): đúng dòng hàng, số tiền, đã thu / còn nợ của riêng hóa đơn đó (như KiotViet),
-// không phải cả đơn. Mở từ danh sách Hóa đơn và lịch sử bán / trả hàng của khách; nút "Mở đơn" sang chi tiết đơn đặt hàng.
+// không phải cả đơn. Mở từ danh sách Hóa đơn và lịch sử bán / trả hàng của khách; nút "Mở đơn" sang chi tiết đơn đặt hàng,
+// "Trả hàng" lập phiếu trả cho đúng hàng của hóa đơn này; khi đang xổ ra dưới dòng bảng có thêm nút mở chi tiết thành hộp thoại riêng.
 import React from 'react';
 import { useApp, useQ, useAction } from '../lib/store.jsx';
 import { money, qty as fq, dmy, todayVN } from '../lib/format.js';
-import { Btn, Pill, ErrorBox, Loading, Table, Modal, DateInput, ConfirmBtn } from '../components/ui.jsx';
+import { Btn, Pill, ErrorBox, Loading, Table, Modal, DateInput, ConfirmBtn, useInline } from '../components/ui.jsx';
 import { OrderDetail } from './Sales.jsx';
 import { invoiceMoney } from '../lib/pay-term.js';
 
 export function OrderInvoiceDetail({ id, onClose }) {
   const { open, can } = useApp();
+  const inline = useInline();
   const iq = useQ('order_invoices', [['id', 'eq', id]]);
   const lq = useQ('delivery_lines', [['delivery_id', 'eq', id]], 'id', 500);
   const { run, busy } = useAction();
@@ -33,7 +35,9 @@ export function OrderInvoiceDetail({ id, onClose }) {
         <Pill tone={inv.debt > 0 ? (inv.paid > 0 ? 'warn' : 'bad') : 'good'}>{inv.debt > 0 ? (inv.paid > 0 ? 'Thanh toán một phần' : 'Chưa thanh toán') : 'Đã thanh toán đủ'}</Pill>
         {!live && <Pill tone="bad">Đơn đã hủy</Pill>}</span>}
       footer={<>
+        {inline && <Btn icon="invoice" onClick={() => open('sale-invoice', { orderId: inv.order_id, deliveryId: id })}>Xem chi tiết hóa đơn</Btn>}
         <Btn icon="order" onClick={openOrder}>Mở đơn {inv.order_code}</Btn>
+        {canSell && o && lines.some((l) => l.returnable_qty > 0) && <Btn icon="return" onClick={() => open('return', { order: o, deliveryId: id, invoiceCode: inv.code })}>Trả hàng</Btn>}
         {canSell && <ConfirmBtn icon="trash" busy={busy} onConfirm={async () => { if (await run('cancel_delivery', { id }, `Đã hủy hóa đơn ${inv.code} — hàng đã nhập lại kho`)) onClose(); }}>Hủy hóa đơn</ConfirmBtn>}
         <span className="grow" />
         {can('thu_chi') && live && inv.debt > 0 && <Btn kind="soft" icon="in" onClick={() => open('payment', { kind: 'thu_khach', party_id: inv.customer_id,
