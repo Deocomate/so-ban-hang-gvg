@@ -4,7 +4,7 @@ import { money, qty as fq, dmy, dmyhm } from '../lib/format.js';
 import { exportXlsx } from '../lib/excel.js';
 import { Btn, Loading, ErrorBox, Note, Table, Modal } from '../components/ui.jsx';
 import { OrderDetail, DeliverDialog, ReturnDialog } from './Sales.jsx';
-import { PoDetail, ReceiveDialog, SupplierReturnDetail, PurchaseSlip } from './Purchases.jsx';
+import { PoDetail, ReceiveDialog, SupplierReturnDetail, PurchaseSlip, ReceiptDetail } from './Purchases.jsx';
 import { PurchasePos, ReturnPos } from './PurchasePos.jsx';
 import { PaymentForm, PaymentDetail, ExpenseForm } from './Cash.jsx';
 import { RecurringForm } from './RecurringExpenses.jsx';
@@ -38,7 +38,7 @@ import { orderTransferContent } from '../lib/vietqr.js';
 
 const MAP = {
   'order-form': OrderPos, 'order-process': OrderProcess, 'invoice-to-order': InvoiceToOrderDialog, order: OrderDetail, deliver: DeliverDialog, return: ReturnDialog,
-  'po-form': PurchasePos, po: PoDetail, receive: ReceiveDialog, 'po-return': ReturnPos, sret: SupplierReturnDetail, 'po-print': PurchaseSlip, 'sale-return': SalesReturnDetail, 'sale-return-print': SalesReturnSlip, 'sale-invoice': SaleDetail,
+  'po-form': PurchasePos, po: PoDetail, receive: ReceiveDialog, 'po-return': ReturnPos, sret: SupplierReturnDetail, 'po-print': PurchaseSlip, 'goods-receipt': ReceiptDetail, 'sale-return': SalesReturnDetail, 'sale-return-print': SalesReturnSlip, 'sale-invoice': SaleDetail,
   payment: PaymentForm, 'pay-detail': PaymentDetail, expense: ExpenseForm, recurring: RecurringForm, receipt: ReceiptForm,
   product: ProductForm, 'product-detail': ProductDetail, 'price-book': PriceBookForm, 'price-book-import': PriceBookImport, stockcard: StockCard, adjust: AdjustForm, production: ProductionForm, 'customer-group': CustomerGroupForm,
   employee: EmployeeForm, 'paysheet-new': PaysheetNewForm, paysheet: PaysheetDetail,

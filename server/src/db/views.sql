@@ -457,9 +457,11 @@ create view v_receipts as
 select g.id, g.book_id, g.code, g.po_id, po.code as po_code, po.mode as po_mode, po.status as po_status, po.invoice_no,
   po.supplier_id, s.code as supplier_code, s.name as supplier_name, g.receipt_date, g.note, g.created_at, g.created_by, u.name as created_by_name,
   g.cancelled_at, g.cancel_reason, case when g.cancelled_at is null then 'Đã nhập hàng' else 'Đã hủy' end as status_label, g.delivery_id,
-  x.value, x.qty, x.returned_qty, x.lines
+  x.value, x.qty, x.returned_qty, x.lines, po.kind as po_kind, s.phone as supplier_phone,
+  dv.code as delivery_code, dv.order_id as delivery_order_id, so.code as sales_order_code
 from goods_receipts g join purchase_orders po on po.id = g.po_id left join suppliers s on s.id = po.supplier_id
 left join users u on u.id = g.created_by
+left join deliveries dv on dv.id = g.delivery_id left join sales_orders so on so.id = coalesce(dv.order_id, po.sales_order_id)
 left join (select l.receipt_id, sum(l.value) as value, sum(l.qty) as qty, sum(l.returned_qty) as returned_qty,
     json_group_array(json_object('id', l.id, 'sku', p.sku, 'name', p.name, 'unit', p.unit,
     'qty', l.qty, 'unit_cost', l.unit_cost, 'value', l.value, 'returned_qty', l.returned_qty, 'product_id', l.product_id, 'po_line_id', l.po_line_id) order by p.sku) as lines

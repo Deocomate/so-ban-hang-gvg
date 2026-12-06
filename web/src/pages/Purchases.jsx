@@ -9,7 +9,7 @@ import { moneyWords } from '../lib/docs/model.js';
 import { useTimeFilter, TimeFilter } from '../components/DocFilters.jsx';
 import {
   Btn, Icon, Pill, Field, Input, TextArea, DateInput, NumInput, Check, Search, Loading, Tabs,
-  ErrorBox, Note, Table, Modal, ConfirmBtn, KV, Section, ListPage, FilterBox, RadioList, InlineDetail,
+  ErrorBox, Note, Table, Modal, ConfirmBtn, KV, Section, ListPage, FilterBox, RadioList, InlineDetail, useInline,
 } from '../components/ui.jsx';
 import { ExtraCosts } from '../components/ExtraCosts.jsx';
 
@@ -40,7 +40,7 @@ export function PurchasesPage() {
   const all = useMemo(() => (pos.data && recs.data ? [
     ...pos.data.map((o) => ({ id: o.id, po_id: o.id, code: o.code, date: o.order_date, at: o.created_at, supplier_code: o.supplier_code, supplier_name: o.supplier_name,
       invoice_no: o.invoice_no, need: o.order_total, paid: o.paid_net, status_label: o.status_label, by: o.created_by_name, note: o.note })),
-    ...recs.data.map((r) => ({ id: r.id, po_id: r.po_id, code: r.code, sub: `theo đơn ${r.po_code}`, date: r.receipt_date, at: r.created_at, supplier_code: r.supplier_code,
+    ...recs.data.map((r) => ({ id: r.id, po_id: r.po_id, rec: true, code: r.code, sub: `theo đơn ${r.po_code}`, date: r.receipt_date, at: r.created_at, supplier_code: r.supplier_code,
       supplier_name: r.supplier_name, invoice_no: r.invoice_no, need: r.status_label === 'Đã hủy' ? 0 : r.value, paid: null, status_label: r.status_label, by: r.created_by_name, note: r.note })),
   ].sort((a, b) => String(b.at).localeCompare(String(a.at))) : null), [pos.data, recs.data]);
   const inTime = (all || []).filter((r) => time.inRange(r.date) && match(`${r.code} ${r.supplier_name} ${r.supplier_code || ''} ${r.invoice_no || ''} ${r.sub || ''} ${r.note || ''}`, search));
@@ -60,7 +60,7 @@ export function PurchasesPage() {
       </>}>
       <ErrorBox error={pos.error || recs.error} />
       <Table rows={rows && all ? rows : null} onRow={(r) => setOpenId((x) => (x === r.id ? null : r.id))} empty="Không tìm thấy phiếu nhập hàng nào trong thời gian này"
-        expandKey={openId} expand={(r) => <InlineDetail><PoDetail id={r.po_id} onClose={() => setOpenId(null)} /></InlineDetail>}
+        expandKey={openId} expand={(r) => <InlineDetail>{r.rec ? <ReceiptDetail id={r.id} onClose={() => setOpenId(null)} /> : <PoDetail id={r.po_id} onClose={() => setOpenId(null)} />}</InlineDetail>}
         foot={rows.length ? { c: `${rows.length} phiếu`, n: money(rows.reduce((s, r) => s + (r.need || 0), 0)) } : null} columns={[
           { key: 'c', label: 'Mã nhập hàng', render: (r) => <><span className="strong">{r.code}</span>{r.sub && <span className="muted small"> · {r.sub}</span>}</> },
           { key: 't', label: 'Thời gian', className: 'nowrap', render: (r) => `${dmy(r.date)} ${dmyhm(r.at).slice(11)}` },
@@ -173,6 +173,67 @@ const openLines = (po, lines) => (po.mode === 'dat' && lines.some((l) => l.eff_q
 const exportLines = (po, lines) => { const open = openLines(po, lines); exportXlsx(`${po.code}.xlsx`, [{ name: po.code, rows: open || lines, columns: [
   { key: 'sku', label: 'Mã hàng' }, { key: 'product_name', label: 'Tên hàng' }, { key: 'unit', label: 'ĐVT' }, { key: 'eff_qty', label: open ? 'Số lượng còn lại' : 'Số lượng' },
   { key: 'unit_price', label: 'Đơn giá' }, { key: 'discount', label: 'Giảm giá' }, { key: 'price_net', label: 'Giá nhập' }, { key: 'goods_total', label: 'Thành tiền' }] }]); };
+
+// ===================== CHI TIẾT MỘT LẦN NHẬN HÀNG (NK) THEO ĐƠN ĐẶT =====================
+// Chỉ đúng hàng, số lượng, giá trị của lần nhập này (không liệt kê cả đơn đặt). Phiếu tự lập khi NCC / xưởng giao thẳng cho khách
+// gắn với hóa đơn bán: hủy / sửa hóa đơn đó thì phiếu tự hủy theo, nên không cho hủy riêng ở đây.
+export function ReceiptDetail({ id, onClose }) {
+  const { open, can } = useApp();
+  const inline = useInline();
+  const { run, busy } = useAction();
+  const q = useQ('receipts', [['id', 'eq', id]]);
+  const r = q.data?.[0];
+  if (!r) return <Modal title="Phiếu nhập hàng" onClose={onClose} size="lg">{q.error ? <ErrorBox error={q.error} /> : <Loading />}</Modal>;
+  const ls = (typeof r.lines === 'string' ? JSON.parse(r.lines || '[]') : r.lines || []).filter(Boolean);
+  const live = !r.cancelled_at;
+  const canBuy = can('nhap_hang');
+  const openPo = () => { onClose(); open('po', { id: r.po_id }); };
+  const exportIt = () => exportXlsx(`${r.code}.xlsx`, [{ name: r.code, rows: ls, columns: [
+    { key: 'sku', label: 'Mã hàng' }, { key: 'name', label: 'Tên hàng' }, { key: 'unit', label: 'ĐVT' }, { key: 'qty', label: 'Số lượng' },
+    { key: 'unit_cost', label: 'Giá nhập' }, { key: 'value', label: 'Thành tiền' }, { key: 'returned_qty', label: 'Đã trả NCC' }] }]);
+  return (
+    <Modal title={r.supplier_name} onClose={onClose} size="xl"
+      subtitle={<span className="row gap-s">{inline && <button type="button" className="icon-btn" title="Mở phiếu trong cửa sổ riêng" aria-label="Xem chi tiết phiếu nhập"
+        onClick={() => open('goods-receipt', { id })}><Icon name="link" size={15} /></button>}
+        {r.code} · Nhập hàng theo đơn {r.po_code} <StatusTag label={r.status_label} /></span>}
+      footer={<>
+        {canBuy && live && !r.delivery_id && <ConfirmBtn icon="trash" busy={busy} confirmText={`Hủy ${r.code}?`}
+          onConfirm={async () => { if (await run('cancel_receipt', { id, reason: 'Hủy lần nhập ' + r.code }, `Đã hủy phiếu nhập ${r.code} — hàng đã xuất lại khỏi kho`)) onClose(); }}>Hủy</ConfirmBtn>}
+        <Btn icon="dl" onClick={exportIt}>Xuất file</Btn>
+        <span className="grow" />
+        <Btn icon="order" onClick={openPo}>Mở đơn {r.po_code}</Btn>
+        {canBuy && live && r.qty > (r.returned_qty || 0) && <Btn icon="return" onClick={() => open('po-return', { po_id: r.po_id })}>Trả hàng nhập</Btn>}
+        <Btn icon="print" onClick={() => open('po-print', { kind: 'receipt', id })}>In</Btn>
+      </>}>
+      <div className="od-info">
+        <label><span>Người tạo</span><b>{r.created_by_name || '—'}</b></label>
+        <label><span>Ngày nhập</span><b>{dmy(r.receipt_date)}</b></label>
+        <label><span>Nhà cung cấp</span><b>{r.supplier_name}{r.supplier_code ? ` (${r.supplier_code})` : ''}</b></label>
+        <label><span>Đơn đặt</span><a href="#" onClick={(e) => { e.preventDefault(); openPo(); }}>{r.po_code}</a></label>
+        {r.delivery_code && <label><span>Giao thẳng theo hóa đơn</span><a href="#" onClick={(e) => { e.preventDefault(); onClose(); open('sale-invoice', { orderId: r.delivery_order_id, deliveryId: r.delivery_id }); }}>{r.delivery_code}</a></label>}
+        {r.sales_order_code && <label><span>Cho đơn bán</span><b>{r.sales_order_code}</b></label>}
+        {r.invoice_no && <label><span>Số hóa đơn</span><b>{r.invoice_no}</b></label>}
+      </div>
+      {r.cancelled_at && <Note tone="bad">Đã hủy {dmy(r.cancelled_at)}{r.cancel_reason ? ` · ${r.cancel_reason}` : ''}</Note>}
+      <Table dense rows={ls} empty="Phiếu không có dòng hàng" columns={[
+        { key: 'sku', label: 'Mã hàng', render: (l) => <a href="#" onClick={(e) => { e.preventDefault(); open('product-detail', { id: l.product_id }); }}>{l.sku}</a> },
+        { key: 'n', label: 'Tên hàng', render: (l) => <>{l.name}{l.unit ? ` (${l.unit})` : ''}</> },
+        { key: 'q', label: 'Số lượng', align: 'right', render: (l) => <>{fq(l.qty)}{l.returned_qty > 0 && <div className="cell-sub">trả NCC {fq(l.returned_qty)}</div>}</> },
+        { key: 'p', label: 'Giá nhập', align: 'right', render: (l) => money(l.unit_cost) },
+        { key: 't', label: 'Thành tiền', align: 'right', render: (l) => <b>{money(l.value)}</b> },
+      ]} />
+      <div className="od-foot">
+        <div className="od-note-text">{r.note || <span className="muted">Không có ghi chú</span>}</div>
+        <div className="totals od-totals">
+          <span>Tổng số lượng</span><span className="r">{fq(r.qty || 0)}</span>
+          <span>Tổng tiền hàng ({ls.length})</span><span className="r">{money(r.value || 0)}</span>
+          <span>Cần trả NCC (lần nhập này)</span><span className="r strong">{money(live ? r.value || 0 : 0)}</span>
+        </div>
+      </div>
+      {r.delivery_id && live && <Note>Phiếu tự lập khi nhà cung cấp / xưởng giao thẳng cho khách theo hóa đơn {r.delivery_code}. Muốn bỏ thì hủy hoặc sửa hóa đơn đó — phiếu nhập tự hủy theo.</Note>}
+    </Modal>
+  );
+}
 
 // ===================== CHI TIẾT PHIẾU NHẬP / ĐƠN ĐẶT =====================
 // Như KiotViet: nhà cung cấp, mã phiếu, trạng thái; thẻ Thông tin (người tạo, ngày nhập, bảng hàng, ghi chú + tổng tiền) trước,
@@ -424,6 +485,12 @@ export function PurchaseSlip({ kind, id, onClose }) {
           setD({ code: o.code, date: o.order_date, title: o.mode === 'nhap' ? 'PHIẾU NHẬP HÀNG' : 'ĐƠN ĐẶT HÀNG NHẬP', supplier: o.supplier_name, phone: o.supplier_phone, note: o.note,
             invoice: o.invoice_no, expected: o.mode === 'dat' ? o.expected_date : null, goods: o.goods_total, discount: o.discount, total: o.order_total, paid: o.paid_net,
             left: open ? rows.reduce((t, r) => t + r.total, 0) : null, rows });
+        } else if (kind === 'receipt') {
+          const [g] = await q('receipts', [['id', 'eq', id]]);
+          const ls = (typeof g.lines === 'string' ? JSON.parse(g.lines || '[]') : g.lines || []).filter(Boolean);
+          setD({ code: g.code, date: g.receipt_date, title: 'PHIẾU NHẬP HÀNG', supplier: g.supplier_name, phone: g.supplier_phone, note: [`Theo đơn ${g.po_code}`, g.note].filter(Boolean).join(' · '),
+            invoice: g.invoice_no, goods: g.value, discount: 0, total: g.value, paid: null,
+            rows: ls.map((l) => ({ id: l.id, sku: l.sku, name: l.name, unit: l.unit, qty: l.qty, price: l.unit_cost, disc: 0, total: l.value })) });
         } else {
           const [r] = await q('supplier_returns', [['id', 'eq', id]]);
           setD({ code: r.code, date: r.return_date, title: 'PHIẾU TRẢ HÀNG NHẬP', supplier: r.supplier_name, note: [r.reason, r.note].filter(Boolean).join(' · '),
@@ -457,15 +524,15 @@ export function PurchaseSlip({ kind, id, onClose }) {
             {d.left != null ? <tr><td><b>Tổng tiền hàng còn lại</b></td><td style={R}><b>{money(d.left)} đ</b></td></tr> : <>
               <tr><td>Tổng tiền hàng</td><td style={R}>{money(d.goods)}</td></tr>
               {d.discount > 0 && <tr><td>Giảm giá</td><td style={R}>−{money(d.discount)}</td></tr>}
-              <tr><td><b>{kind === 'po' ? 'Cần trả nhà cung cấp' : 'Nhà cung cấp cần trả'}</b></td><td style={R}><b>{money(d.total)} đ</b></td></tr>
-              <tr><td>{d.paidLabel || 'Đã trả nhà cung cấp'}</td><td style={R}>{money(d.paid)}</td></tr>
+              <tr><td><b>{kind === 'po' || kind === 'receipt' ? 'Cần trả nhà cung cấp' : 'Nhà cung cấp cần trả'}</b></td><td style={R}><b>{money(d.total)} đ</b></td></tr>
+              {d.paid != null && <tr><td>{d.paidLabel || 'Đã trả nhà cung cấp'}</td><td style={R}>{money(d.paid)}</td></tr>}
             </>}
           </tbody></table>
           <div style={{ marginTop: 6 }}><i>Bằng chữ: {moneyWords(d.left ?? d.total)}</i></div>
           {d.note && <div>Ghi chú: {d.note}</div>}
           <div className="sign">
             <div><b>Nhà cung cấp</b><div className="small">(ký, ghi rõ họ tên)</div></div>
-            <div><b>{kind === 'po' ? 'Người nhận hàng' : 'Người giao hàng'}</b><div className="small">(ký, ghi rõ họ tên)</div></div>
+            <div><b>{kind === 'po' || kind === 'receipt' ? 'Người nhận hàng' : 'Người giao hàng'}</b><div className="small">(ký, ghi rõ họ tên)</div></div>
             <div><b>Chủ cửa hàng</b><div className="small">(ký, ghi rõ họ tên)</div></div>
           </div>
           <div className="small" style={{ marginTop: 16, color: '#666' }}>In lúc {dmyhm(new Date().toISOString())}</div>
