@@ -205,13 +205,14 @@ export function save_fund(p) {
   const b = p.book_id;
   requirePerm(b, 'owner');
   if (!trimNz(p.name)) fail('Thiếu tên quỹ');
+  const owner = ['cong_ty', 'ca_nhan'].includes(p.account_owner) ? p.account_owner : null;
   let fid = nz(p.id);
   if (!fid) {
     fid = uuid();
-    insert('funds', { id: fid, book_id: b, name: trimNz(p.name), opening_balance: num(p.opening_balance) ?? 0, sort: int(p.sort) ?? 9 });
+    insert('funds', { id: fid, book_id: b, name: trimNz(p.name), opening_balance: num(p.opening_balance) ?? 0, sort: int(p.sort) ?? 9, account_owner: owner });
   } else {
-    run(`update funds set name = ?, opening_balance = ?, active = ? where id = ? and book_id = ?`,
-      trimNz(p.name), num(p.opening_balance) ?? 0, (bool(p.active) ?? true) ? 1 : 0, fid, b);
+    run(`update funds set name = ?, opening_balance = ?, active = ?, account_owner = ? where id = ? and book_id = ?`,
+      trimNz(p.name), num(p.opening_balance) ?? 0, (bool(p.active) ?? true) ? 1 : 0, owner, fid, b);
   }
   return { id: fid };
 }

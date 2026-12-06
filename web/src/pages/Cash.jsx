@@ -158,7 +158,12 @@ export function PaymentForm({ id: editId, kind: kind0 = 'thu_khach', party_id: p
           <Field label="Hình thức"><div className="seg" role="radiogroup" aria-label="Hình thức">{['Tiền mặt', 'Chuyển khoản'].map((m) => (
             <button type="button" key={m} role="radio" aria-checked={thuMethod === m} className={thuMethod === m ? 'on' : ''}
               disabled={!(m === 'Tiền mặt' ? cashFunds : bankFunds).length} onClick={() => pickThuMethod(m)}>{m}</button>))}</div></Field>
-          {thuMethod === 'Chuyển khoản' && bankFunds.length > 1 && <Field label={isThu ? 'Vào tài khoản' : 'Từ tài khoản'}><Select value={fund} onChange={setFund} options={bankFunds.map((f) => ({ value: f.id, label: f.name }))} /></Field>}
+          {thuMethod === 'Chuyển khoản' && bankFunds.some((f) => f.account_owner) && <Field label="Tài khoản của"><div className="seg" role="radiogroup" aria-label="Tài khoản của">
+            {[['cong_ty', 'Công ty'], ['ca_nhan', 'Cá nhân']].map(([v, l]) => { const list = bankFunds.filter((f) => f.account_owner === v); const cur = allFunds.find((f) => f.id === fund)?.account_owner;
+              return <button type="button" key={v} role="radio" aria-checked={cur === v} className={cur === v ? 'on' : ''} disabled={!list.length} onClick={() => setFund(list[0]?.id || '')}>{l}</button>; })}</div></Field>}
+          {thuMethod === 'Chuyển khoản' && bankFunds.length > 0 && <Field label={isThu ? 'Vào tài khoản' : 'Từ tài khoản'}><Select value={fund} onChange={setFund}
+            options={bankFunds.filter((f) => !bankFunds.some((x) => x.account_owner) || f.account_owner === allFunds.find((x) => x.id === fund)?.account_owner || !f.account_owner)
+              .map((f) => ({ value: f.id, label: f.name + (f.account_owner === 'cong_ty' ? ' · TK công ty' : f.account_owner === 'ca_nhan' ? ' · TK cá nhân' : '') }))} /></Field>}
         </> : <>
           <Field label={isThu ? 'Vào quỹ' : 'Từ quỹ'}><Select value={fund} onChange={(v) => { setFund(v); if (['Tiền mặt', 'Chuyển khoản'].includes(method)) setMethod(isCashFund(allFunds.find((f) => f.id === v)) ? 'Tiền mặt' : 'Chuyển khoản'); }} options={allFunds.map((f) => ({ value: f.id, label: `${f.name} (${money(f.balance)})` }))} /></Field>
           {kind === 'chuyen_quy' && <Field label="Sang quỹ"><Select value={toFund} onChange={setToFund} placeholder="Chọn quỹ nhận" options={allFunds.filter((f) => f.id !== fund).map((f) => ({ value: f.id, label: f.name }))} /></Field>}

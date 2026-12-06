@@ -431,4 +431,9 @@ const pnInv = await api.call('save_purchase_order', { book_id: TH, request_id: r
 const pnRow = (await api.q('purchase_orders', TH, [['src_delivery_id', 'eq', invD.id]]))[0];
 C('Phiếu nhập lập từ hóa đơn: tìm được theo hóa đơn nguồn, đã nhập kho', [pnRow?.code, pnRow?.mode, pnRow?.received_qty], [pnInv.code, 'nhap', 5]);
 
+// Sổ công nợ nhà cung cấp: còn nợ cuối sổ khớp đúng số dư công nợ NCC; có dòng nhập hàng và dòng trả tiền
+const ledY = await api.call('supplier_ledger', { book_id: TH, supplier_id: Y });
+const supY = (await api.q('suppliers', TH, [['id', 'eq', Y]]))[0];
+C('Sổ công nợ NCC: số dư cuối = số dư công nợ, đủ loại dòng', [Math.round(ledY.rows.at(-1)?.balance ?? 0), Math.round(ledY.balance), ledY.rows.some((r) => r.type === 'nhap')], [Math.round(supY.balance), Math.round(supY.balance), true]);
+
 finish('Nghiệp vụ bán hàng');

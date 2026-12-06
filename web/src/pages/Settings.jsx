@@ -470,9 +470,11 @@ function FundForm({ fund, onClose }) {
   const [f, setF] = useState({ name: '', opening_balance: 0, active: true, ...fund });
   return (
     <Modal title={fund.id ? `Sửa quỹ ${fund.name}` : 'Thêm quỹ'} onClose={onClose} size="sm"
-      footer={<><Btn onClick={onClose}>Thôi</Btn><Btn kind="primary" busy={busy} onClick={async () => { if (await run('save_fund', { id: f.id || null, name: f.name, opening_balance: f.opening_balance, active: f.active }, 'Đã lưu quỹ')) onClose(); }}>Lưu</Btn></>}>
+      footer={<><Btn onClick={onClose}>Thôi</Btn><Btn kind="primary" busy={busy} onClick={async () => { if (await run('save_fund', { id: f.id || null, name: f.name, opening_balance: f.opening_balance, active: f.active, account_owner: f.account_owner || null }, 'Đã lưu quỹ')) onClose(); }}>Lưu</Btn></>}>
       <Field label="Tên quỹ"><Input value={f.name} onChange={(v) => setF((s) => ({ ...s, name: v }))} placeholder="vd. Tiền mặt, Vietcombank, Ví TikTok" /></Field>
       <Field label="Số dư đầu kỳ"><NumInput value={f.opening_balance} onChange={(v) => setF((s) => ({ ...s, opening_balance: v || 0 }))} /></Field>
+      <Field label="Tài khoản của" hint="Tài khoản ngân hàng: chọn để phiếu thu / chi chọn được TK công ty hay TK cá nhân"><Select value={f.account_owner || ''} onChange={(v) => setF((s) => ({ ...s, account_owner: v || null }))}
+        options={[{ value: '', label: 'Không phân loại (tiền mặt, ví…)' }, { value: 'cong_ty', label: 'Công ty' }, { value: 'ca_nhan', label: 'Cá nhân' }]} /></Field>
       {fund.id && <Check checked={f.active} onChange={(v) => setF((s) => ({ ...s, active: v }))}>Đang dùng</Check>}
     </Modal>
   );

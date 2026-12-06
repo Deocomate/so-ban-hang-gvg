@@ -139,6 +139,7 @@ const ADDED_COLUMNS = [
   ['goods_receipts', 'delivery_id', 'text'],
   // phiếu nhập lập từ một hóa đơn bán (nút "Lập phiếu nhập hàng"): hóa đơn bán ngay (src_order_id) hoặc hóa đơn HD của đơn đặt (src_delivery_id)
   ['purchase_orders', 'src_order_id', 'text'],
+  ['funds', 'account_owner', 'text'],   // tài khoản ngân hàng của công ty ('cong_ty') hay cá nhân ('ca_nhan'); tiền mặt để trống
   ['purchase_orders', 'src_delivery_id', 'text'],   // phiếu nhập tự lập khi NCC / xưởng giao thẳng cho khách (hóa đơn bán tương ứng)
   ['users', 'phone', 'text'],
   ['users', 'status', "text not null default 'active' check (status in ('invited','active','disabled'))"],

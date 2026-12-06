@@ -236,6 +236,14 @@ function DebtReport() {
     ? <HoverCard label={`${isKh ? 'Thu nợ' : 'Trả nợ'} ${d.code}`} trigger={trigger} width={360}>{({ close }) => <DebtQuickPay doc={d} isKh={isKh} close={close} />}</HoverCard>
     : trigger);
   const buckets = ['Chưa đến hạn', 'Quá hạn 1–30 ngày', 'Quá hạn 31–60 ngày', 'Quá hạn trên 60 ngày'].map((b) => ({ b, v: rows.filter((d) => bucket(d) === b).reduce((s, d) => s + d.remaining_due, 0) }));
+  // Nhà cung cấp: gộp theo tên (bấm tên mở lịch sử nhập hàng, sổ công nợ, trả nợ); khách hàng: từng chứng từ như cũ
+  const groups = isKh ? null : Object.values(rows.reduce((m, d) => {
+    const g = (m[d.party_id] ||= { party_id: d.party_id, party_name: d.party_name, docs: 0, due_now: 0, paid_net: 0, remaining_due: 0, overdue: 0, max_days: 0, due_date: null });
+    g.docs++; g.due_now += Number(d.due_now || 0); g.paid_net += Number(d.paid_net || 0); g.remaining_due += Number(d.remaining_due || 0);
+    const n = overdueDays(d, t) || 0; if (n > 0) g.overdue += Number(d.remaining_due || 0); if (n > g.max_days) g.max_days = n;
+    if (d.due_date && (!g.due_date || d.due_date < g.due_date)) g.due_date = d.due_date;
+    return m;
+  }, {})).sort((a, b) => b.remaining_due - a.remaining_due);
   return (
     <div className="stack">
       <div className="row gap">
@@ -247,7 +255,17 @@ function DebtReport() {
       </div>
       <div className="kpis">{buckets.map((x, i) => <div key={x.b} className={`kpi ${i > 0 && x.v > 0 ? 'alertk' : ''}`}><span className="kpi-label">{x.b}</span><span className="kpi-value">{money(x.v)}</span></div>)}</div>
       <ErrorBox error={q.error} />
-      <Table dense rows={q.data ? rows : null} rowKey="doc_id" empty="Không còn công nợ" foot={{ r: money(sum('remaining_due')) }}
+      {!isKh && <Table dense rows={q.data ? groups : null} rowKey="party_id" empty="Không còn công nợ" foot={{ r: money(sum('remaining_due')) }}
+        onRow={(g) => open('party-detail', { type: 'ncc', id: g.party_id, tab: 'ledger' })} rowClass={(g) => (g.max_days > 0 ? 'row-late' : '')} columns={[
+          { key: 'p', label: 'Nhà cung cấp', render: (g) => <a href="#" onClick={(e) => e.preventDefault()}><b>{g.party_name}</b></a> },
+          { key: 'n', label: 'Số chứng từ', align: 'right', render: (g) => g.docs },
+          { key: 't', label: 'Đã nhận', align: 'right', render: (g) => money(g.due_now) },
+          { key: 'pd', label: 'Đã trả', align: 'right', render: (g) => money(g.paid_net) },
+          { key: 'r', label: 'Còn nợ', align: 'right', render: (g) => <b>{money(g.remaining_due)}</b> },
+          { key: 'o', label: 'Trong đó quá hạn', align: 'right', render: (g) => (g.overdue > 0 ? <span className="bad">{money(g.overdue)}</span> : '—') },
+          { key: 'a', label: 'Tuổi nợ', render: (g) => <Pill tone={!(g.max_days > 0) ? 'neutral' : g.max_days > 30 ? 'bad' : 'warn'}>{g.max_days > 0 ? `Quá hạn lâu nhất ${g.max_days} ngày` : 'Chưa đến hạn'}</Pill> },
+        ]} />}
+      {isKh && <Table dense rows={q.data ? rows : null} rowKey="doc_id" empty="Không còn công nợ" foot={{ r: money(sum('remaining_due')) }}
         onRow={(d) => (d.doc_type === 'don_ban' ? open('order', { id: d.doc_id }) : d.doc_type === 'don_mua' ? open('po', { id: d.doc_id }) : d.doc_type === 'chi_phi' ? open('expense', { id: d.doc_id }) : open('party-detail', { type, id: d.party_id }))}
         rowClass={(d) => (d.due_date && d.due_date < t ? 'row-late' : '')} columns={[
           { key: 'p', label: isKh ? 'Khách hàng' : 'Nhà cung cấp', render: (d) => <b>{d.party_name}</b> },
@@ -258,7 +276,7 @@ function DebtReport() {
           { key: 'h', label: 'Hạn trả', render: (d) => (d.due_date ? dmy(d.due_date) : '—') },
           { key: 'a', label: 'Tuổi nợ', render: (d) => { const b = bucket(d); const n = overdueDays(d, t);
             return quick(d, <span title={agingText(d)}><Pill tone={!(n > 0) ? 'neutral' : n > 30 ? 'bad' : 'warn'}>{n > 0 ? `Quá hạn ${n} ngày` : b}</Pill></span>); } },
-        ]} />
+        ]} />}
     </div>
   );
 }

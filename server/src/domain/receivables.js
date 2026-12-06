@@ -65,6 +65,46 @@ function ledgerEvents(book, cid) {
   return ev.map((e) => { bal += e.amount; return { ...e, debt: e.col === 'no' ? e.amount : 0, paid: e.col === 'thu' ? -e.amount : 0, balance: bal }; });
 }
 
+// Sổ công nợ nhà cung cấp: nợ cũ, nhập hàng, mua dịch vụ (+ nợ); trả hàng nhập, trả tiền (− nợ); NCC hoàn tiền (+). Số dư cuối = Mình còn nợ của v_suppliers.
+function supplierEvents(book, sid) {
+  const ev = [];
+  for (const d of all(`select id, code, debt_date, amount, note, created_at from opening_debts where book_id = ? and party_type = 'ncc' and party_id = ?`, book, sid)) {
+    ev.push({ key: 'od:' + d.id, type: 'no_cu', title: d.amount >= 0 ? 'Nợ cũ' : 'Điều chỉnh giảm nợ', date: d.debt_date, at: d.created_at, code: d.code, note: d.note || null, amount: d.amount });
+  }
+  for (const g of all(`select g.id, g.code, g.receipt_date, g.created_at, g.note, po.id as po_id, po.code as po_code, po.mode,
+      coalesce((select sum(x.value) from goods_receipt_lines x where x.receipt_id = g.id), 0) as value
+    from goods_receipts g join purchase_orders po on po.id = g.po_id where po.book_id = ? and po.supplier_id = ? and g.cancelled_at is null`, book, sid)) {
+    ev.push({ key: 'gr:' + g.id, type: 'nhap', title: g.mode === 'nhap' ? 'Nhập hàng' : `Nhập hàng theo đơn ${g.po_code}`, date: g.receipt_date, at: g.created_at,
+      code: g.mode === 'nhap' ? g.po_code : g.code, po_id: g.po_id, receipt_id: g.mode === 'nhap' ? null : g.id, note: g.note || null, amount: g.value });
+  }
+  for (const r of all(`select r.id, r.code, r.return_date, r.created_at, r.reason, coalesce((select sum(x.value) from supplier_return_lines x where x.return_id = r.id), 0) as value
+    from supplier_returns r where r.book_id = ? and r.supplier_id = ? and r.cancelled_at is null`, book, sid)) {
+    ev.push({ key: 'rt:' + r.id, type: 'tra_hang', title: 'Trả hàng nhập', date: r.return_date, at: r.created_at, code: r.code, return_id: r.id, note: r.reason || null, amount: -r.value });
+  }
+  for (const e of all(`select id, code, exp_date, created_at, category, description, amount from expenses where book_id = ? and supplier_id = ? and voided = 0`, book, sid)) {
+    ev.push({ key: 'ex:' + e.id, type: 'dich_vu', title: `Mua dịch vụ · ${e.category}`, date: e.exp_date, at: e.created_at, code: e.code, note: e.description || null, amount: e.amount });
+  }
+  for (const p of all(`select * from v_payments where book_id = ? and party_type = 'ncc' and party_id = ? and kind in ('tra_ncc', 'chi_phi', 'ncc_hoan') and voided = 0`, book, sid)) {
+    const back = p.kind === 'ncc_hoan';
+    ev.push({ key: 'pm:' + p.id, type: back ? 'hoan' : 'tra', title: back ? 'Nhà cung cấp hoàn tiền' : 'Trả tiền', date: p.pay_date, at: p.created_at, code: p.code,
+      payment_id: p.id, note: p.note || null, method: [p.method, p.fund_name].filter(Boolean).join(' · '),
+      allocs: JSON.parse(p.allocations || '[]').filter((a) => a.doc_id).map((a) => a.doc_code).filter(Boolean), amount: back ? p.amount : -p.amount });
+  }
+  ev.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : (a.at || '') < (b.at || '') ? -1 : (a.at || '') > (b.at || '') ? 1 : 0));
+  let bal = 0;
+  return ev.map((e) => { bal += e.amount; return { ...e, debt: e.amount > 0 ? e.amount : 0, paid: e.amount < 0 ? -e.amount : 0, balance: bal }; });
+}
+
+export function supplier_ledger(p) {
+  const b = p.book_id;
+  requirePerm(b, 'xem_thu_chi');
+  const s = one(`select * from v_suppliers where id = ? and book_id = ?`, p.supplier_id, b);
+  if (!s) fail('Không tìm thấy nhà cung cấp');
+  const rows = supplierEvents(b, s.id);
+  const sumT = (types) => rows.filter((r) => types.includes(r.type)).reduce((t, r) => t + r.amount, 0);
+  return { total_in: sumT(['no_cu', 'nhap', 'dich_vu', 'tra_hang']), total_paid: -sumT(['tra', 'hoan']), balance: s.balance, payable: s.payable, prepaid: s.prepaid, rows };
+}
+
 const sumType = (rows, types, k) => rows.reduce((s, r) => s + (types.includes(r.type) ? r[k] : 0), 0);
 
 export function customer_ledger(p) {

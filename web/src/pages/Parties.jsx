@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { useApp, useQ, useAction } from '../lib/store.jsx';
+import { useApp, useQ, useAction, useRpcData } from '../lib/store.jsx';
 import { money, dmy, todayVN, addDays, match, short, searchRank } from '../lib/format.js';
 import { TimeFilter, useTimeFilter } from '../components/DocFilters.jsx';
 import { CustomerDetail } from './CustomerLedger.jsx';
@@ -175,7 +175,7 @@ export function PartyDetail(p) {
   return p.type === 'kh' ? <CustomerDetail id={p.id} onClose={p.onClose} /> : <SupplierDetail {...p} />;
 }
 
-function SupplierDetail({ type, id, onClose }) {
+function SupplierDetail({ type, id, tab: tab0, onClose }) {
   const { open, can, settings } = useApp();
   const isKh = type === 'kh';
   const q = useQ(isKh ? 'customers' : 'suppliers', [['id', 'eq', id]]);
@@ -184,7 +184,7 @@ function SupplierDetail({ type, id, onClose }) {
   const orders = useMemo(() => ({ ...allOrders, data: allOrders.data && allOrders.data.filter((o) => o.status !== 'huy') }), [allOrders]);
   const pays = useQ('payments', [['party_id', 'eq', id]], 'pay_date desc', 500, can('xem_thu_chi'));
   const debts = useQ('opening_debts', [['party_id', 'eq', id]], 'debt_date');
-  const [tab, setTab] = useState('orders');
+  const [tab, setTab] = useState(tab0 && (tab0 !== 'ledger' || can('thu_chi') || can('xem_thu_chi')) ? tab0 : 'orders');
   const [addDebt, setAddDebt] = useState(false);
   const [del, setDel] = useState(false);
   const c = q.data?.[0];
@@ -199,7 +199,7 @@ function SupplierDetail({ type, id, onClose }) {
         {isKh && can('ban_hang') && <Btn icon="cart" onClick={() => open('order-form', { customer_id: id })}>Tạo đơn</Btn>}
         {can('thu_chi') && (isKh
           ? <><Btn kind="soft" icon="in" onClick={() => open('payment', { kind: 'thu_khach', party_id: id })}>Thu tiền</Btn>{c.prepaid > 0 && <Btn icon="out" onClick={() => open('payment', { kind: 'hoan_khach', party_id: id })}>Hoàn tiền</Btn>}</>
-          : <Btn kind="soft" icon="out" onClick={() => open('payment', { kind: 'tra_ncc', party_id: id })}>Trả tiền</Btn>)}
+          : <Btn kind="primary" icon="out" onClick={() => open('payment', { kind: 'tra_ncc', party_id: id })}>Trả nợ</Btn>)}
       </>}>
       <div className="kpis">
         <div className={`kpi ${c[debtKey] > 0 ? 'key' : ''}`}><span className="kpi-label">{isKh ? 'Khách còn nợ' : 'Mình còn nợ'}</span><span className="kpi-value">{money(c[debtKey])}</span></div>
@@ -209,7 +209,10 @@ function SupplierDetail({ type, id, onClose }) {
       </div>
       <KV items={[['Số dư công nợ', `${money(c.opening)} (đầu kỳ) + ${money(c.delivered ?? c.received)} (${isKh ? 'đã giao' : 'đã nhận'}) − ${money(c.paid)} (đã trả) = ${money(c.balance)}`],
         c.credit_limit > 0 && ['Hạn mức nợ', money(c.credit_limit) + (c.receivable > c.credit_limit ? ' — ĐÃ VƯỢT' : '')], c.note && ['Ghi chú', c.note]]} />
-      <Tabs value={tab} onChange={setTab} tabs={[{ value: 'orders', label: isKh ? 'Lịch sử bán / trả hàng' : 'Lịch sử nhập hàng' }, ...(can('thu_chi') ? [{ value: 'pays', label: 'Lịch sử thanh toán' }] : []), { value: 'debts', label: 'Nợ đầu kỳ' }]} />
+      <Tabs value={tab} onChange={setTab} tabs={[{ value: 'orders', label: isKh ? 'Lịch sử bán / trả hàng' : 'Lịch sử nhập hàng' },
+        ...(!isKh && (can('thu_chi') || can('xem_thu_chi')) ? [{ value: 'ledger', label: 'Sổ công nợ' }] : []),
+        ...(can('thu_chi') ? [{ value: 'pays', label: 'Lịch sử thanh toán' }] : []), { value: 'debts', label: 'Nợ đầu kỳ' }]} />
+      {tab === 'ledger' && !isKh && <SupplierLedger id={id} name={c.name} />}
       {tab === 'orders' && !isKh && <SupplierOrdersTab supplier={c} orders={orders} />}
       {tab === 'orders' && isKh && <Table dense rows={orders.data} onRow={(o) => open(isKh ? 'order' : 'po', { id: o.id })} rowClass={(o) => (o.overdue_days > 0 ? 'row-late' : '')} columns={[
         { key: 'c', label: 'Đơn', render: (o) => <><b>{o.code}</b><div className="cell-sub">{dmy(o.order_date)}</div></> },
@@ -238,6 +241,37 @@ function SupplierDetail({ type, id, onClose }) {
       </div>}
       {del && <SupplierDeleteDialog id={id} onClose={() => setDel(false)} onDeleted={onClose} />}
     </Modal>
+  );
+}
+
+// Sổ công nợ NCC: từng lần nhập hàng (+ nợ), trả hàng nhập, trả tiền (− nợ) theo ngày, còn nợ sau mỗi dòng
+function SupplierLedger({ id, name }) {
+  const { open } = useApp();
+  const led = useRpcData('supplier_ledger', { supplier_id: id });
+  const d = led.data;
+  if (!d) return led.error ? <ErrorBox error={led.error} /> : <Loading />;
+  const rows = [...d.rows].reverse(); // mới nhất trước
+  const openRow = (r) => (r.payment_id ? open('pay-detail', { id: r.payment_id }) : r.receipt_id ? open('goods-receipt', { id: r.receipt_id }) : r.po_id ? open('po', { id: r.po_id })
+    : r.return_id ? open('sret', { id: r.return_id }) : null);
+  return (
+    <div className="stack-s">
+      <div className="kpis">
+        <div className="kpi"><span className="kpi-label">Tổng nợ phát sinh</span><span className="kpi-value">{money(d.total_in)}</span><span className="kpi-sub">nợ cũ + nhập hàng − trả hàng</span></div>
+        <div className="kpi"><span className="kpi-label">Đã trả</span><span className="kpi-value">{money(d.total_paid)}</span></div>
+        <div className={`kpi ${d.payable > 0 ? 'key' : ''}`}><span className="kpi-label">{d.prepaid > 0 ? 'Đã trả trước' : 'Còn nợ'}</span><span className="kpi-value">{money(d.prepaid > 0 ? d.prepaid : d.payable)}</span></div>
+        <div className="row" style={{ alignItems: 'center' }}><Btn small icon="dl" onClick={() => exportXlsx(`so-cong-no-${name}.xlsx`, [{ name: 'Sổ công nợ', rows: d.rows, columns: [
+          { key: 'date', label: 'Ngày', type: 'date' }, { key: 'code', label: 'Chứng từ' }, { key: 'title', label: 'Diễn giải' }, { key: 'method', label: 'Hình thức' },
+          { key: 'debt', label: 'Phát sinh nợ' }, { key: 'paid', label: 'Đã trả / giảm nợ' }, { key: 'balance', label: 'Còn nợ' }] }])}>Xuất Excel</Btn></div>
+      </div>
+      <Table dense rows={rows} rowKey="key" empty="Chưa có giao dịch" onRow={openRow} columns={[
+        { key: 'd', label: 'Ngày', className: 'nowrap', render: (r) => dmy(r.date) },
+        { key: 'c', label: 'Chứng từ', render: (r) => <b>{r.code}</b> },
+        { key: 't', label: 'Diễn giải', render: (r) => <><div>{r.title}</div><div className="cell-sub">{[r.method, r.allocs?.length ? 'trả cho ' + r.allocs.join(', ') : null, r.note].filter(Boolean).join(' · ')}</div></> },
+        { key: 'n', label: 'Phát sinh nợ', align: 'right', render: (r) => (r.debt ? money(r.debt) : '') },
+        { key: 'p', label: 'Đã trả / giảm nợ', align: 'right', render: (r) => (r.paid ? <span className="good">{money(r.paid)}</span> : '') },
+        { key: 'b', label: 'Còn nợ', align: 'right', render: (r) => <b className={r.balance > 0 ? 'bad' : ''}>{money(r.balance)}</b> },
+      ]} />
+    </div>
   );
 }
 

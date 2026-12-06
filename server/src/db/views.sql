@@ -657,7 +657,7 @@ union all
 select p.book_id, p.to_fund_id, p.pay_date, p.amount, p.id from payments p where p.voided = 0 and p.direction = 'chuyen';
 
 create view v_funds as
-select f.id, f.book_id, f.name, f.opening_balance, f.sort, f.active,
+select f.id, f.book_id, f.name, f.opening_balance, f.sort, f.active, f.account_owner,
   f.opening_balance + coalesce((select sum(amount) from v_fund_moves m where m.fund_id = f.id), 0) as balance
 from funds f;
 

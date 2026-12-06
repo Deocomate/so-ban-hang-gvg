@@ -53,7 +53,7 @@ export const RPC = {
   ...pick(stock, ['adjust_stock', 'save_production', 'import_products']),
   ...pick(cash, ['create_payment', 'update_payment', 'void_payment', 'save_expense', 'void_expense']),
   ...pick(recurring, ['save_recurring', 'delete_recurring', 'run_recurring']),
-  ...pick(receivables, ['customer_ledger', 'preview_receipt', 'record_receipt', 'apply_prepaid']),
+  ...pick(receivables, ['supplier_ledger', 'customer_ledger', 'preview_receipt', 'record_receipt', 'apply_prepaid']),
   ...pick(sales, ['save_sales_order', 'confirm_sales_order', 'update_order_info', 'set_delivery_date', 'update_delivery_info', 'cancel_sales_order', 'cancel_remaining', 'deliver', 'cancel_delivery', 'sales_return', 'delete_sales_return', 'backfill_direct_receipts']),
   ...pick(invoiceToOrder, ['invoice_merge_candidates', 'make_order_from_invoices']),
   ...pick(orderProgress, ['add_order_payment', 'allocate_receipt', 'add_order_adjustment', 'delete_order_adjustment']),
