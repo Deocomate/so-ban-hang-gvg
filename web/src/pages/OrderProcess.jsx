@@ -149,7 +149,7 @@ export function OrderProcess({ id, onClose }) {
       }
       const lines = takes.map((r) => ({ order_line_id: ids ? ids.get(r.key) : r.id, qty: (Number(r.qty) || 0) * r.conv }));
       const r = await run('deliver', { order_id: id, date, shipping_fee: shipAmt, note: note.trim() || null, lines },
-        (x) => `Đã tạo hóa đơn ${x.code} cho đơn ${d.code}`);
+        (x) => `Đã tạo hóa đơn ${x.code} cho đơn ${d.code}${x.receipts?.length ? ' · tự lập phiếu nhập ' + x.receipts.join(', ') + ' (NCC giao thẳng)' : ''}`);
       if (!r) { if (dirty) { toast('Đã lưu thay đổi vào đơn nhưng chưa tạo được hóa đơn', 'err'); onClose(); } return; }
       const amt = Math.min(payAmt, due);
       if (amt > 0) {

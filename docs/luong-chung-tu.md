@@ -13,6 +13,7 @@
 | Ngày hẹn giao | Ngày trả dự kiến của đơn đặt NCC / xưởng giữ hàng cho đơn đổi theo |
 | Mẫu in (đơn, hóa đơn, phiếu giao, hợp đồng dựng từ mẫu) | In ra luôn lấy số liệu mới nhất |
 | Theo dõi đơn đặt NCC (đã giao cho khách / còn phải giao) | Cộng theo mọi hóa đơn của đơn khách |
+| Nhập hàng từ NCC khi NCC / xưởng giao thẳng cho khách | Lập hóa đơn giao cho khách thì tự lập phiếu nhập hàng (Mua hàng → Nhập hàng) từ đơn đặt NCC giữ hàng cho đơn, đúng số lượng giao đi, cùng ngày — có tồn kho, giá vốn, công nợ NCC. Phần hàng đã nhận về kho trước thì không nhập thêm. Hủy / sửa hóa đơn thì phiếu nhập kèm tự hủy / lập lại. |
 
 ## 2. Đã gửi ra ngoài — không tự sửa, hệ thống báo để kiểm tra
 

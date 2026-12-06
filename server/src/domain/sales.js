@@ -10,6 +10,7 @@ import { saveOrderTrip } from './drivers.js';
 import { logOrder, orderSnapshot, describeChanges, deliveryLinesText } from './order-log.js';
 import { applyPromos, revertPromos, earnPoints, returnPoints, cancelPoints } from './loyalty.js';
 import { checkTxnDate, checkReturnLimit, checkEinvoiceLock } from './order-rules.js';
+import { doReceive, doCancelReceipt } from './purchases.js';
 
 export function availabilityWarnings(orderId) {
   return all(`select p.sku, p.name, max(p.on_hand - coalesce(rs.reserved, 0) + x.need, 0) as avail, x.need
@@ -17,6 +18,32 @@ export function availabilityWarnings(orderId) {
     join products p on p.id = x.product_id left join v_reserve_sum rs on rs.product_id = p.id
     where p.on_hand - coalesce(rs.reserved, 0) < 0`, orderId)
     .map((r) => `${r.sku} – ${r.name}: còn có thể bán ${r.avail}, đơn cần ${r.need}`);
+}
+
+// NCC / xưởng giao thẳng cho khách: phần giao đi lấy từ đơn đặt NCC giữ hàng cho đơn này mà chưa nhận về kho thì tự lập phiếu nhập hàng
+// cùng ngày, đúng số lượng giao đi (tồn kho, giá vốn, công nợ phải trả NCC đều có). Hàng đã nhận về kho trước đó thì không nhập thêm.
+// Đã giao của dòng đặt NCC tính như v_po_line_sent: chia lần lượt cho các dòng đặt cùng mặt hàng theo thứ tự đặt.
+function directReceipts(o, req, date, redo) {
+  const used = new Map(); const byPo = new Map();
+  for (const { sl, q } of req) {
+    let left = q;
+    const cands = all(`select pl.id, pl.po_id, pl.qty - pl.cancelled_qty as eff, pl.received_qty as rec, coalesce(s.so_delivered_qty, 0) as sd
+      from purchase_order_lines pl join purchase_orders po on po.id = pl.po_id and po.status = 'xac_nhan' and po.mode = 'dat'
+      left join sales_order_lines x on x.id = pl.sales_order_line_id left join v_po_line_sent s on s.po_line_id = pl.id
+      where pl.product_id = ? and coalesce(x.order_id, po.sales_order_id) = ? order by po.order_date, po.created_at, pl.line_no, pl.id`, sl.product_id, o.id);
+    for (const c of cands) {
+      if (left <= 1e-9) break;
+      const sd = c.sd + (used.get(c.id) || 0);
+      const inc = Math.min(left, Math.max(c.eff - sd, 0));
+      if (inc <= 1e-9) continue;
+      used.set(c.id, (used.get(c.id) || 0) + inc); left -= inc;
+      const auto = Math.min(c.eff, sd + inc) - Math.max(c.rec, sd);
+      if (auto <= 1e-9) continue;
+      const m = byPo.get(c.po_id) || new Map(); m.set(c.id, (m.get(c.id) || 0) + auto); byPo.set(c.po_id, m);
+    }
+  }
+  return [...byPo].map(([poId, m]) => doReceive(poId, date, [...m].map(([po_line_id, qty]) => ({ po_line_id, qty: rnd(qty, 4) })),
+    `Tự nhập: NCC / xưởng giao thẳng cho khách theo đơn ${o.code}`, null, redo));
 }
 
 export function doDeliver(orderId, date, lines, ship, note, override, depositUsed, redo = false) {
@@ -44,6 +71,8 @@ export function doDeliver(orderId, date, lines, ship, note, override, depositUse
     req.push({ sl, q });
   }
   if (!req.length) fail('Chưa nhập số lượng giao');
+  // Nhập trước khi kiểm tồn và xuất kho: hàng NCC giao thẳng không bị báo thiếu, giá vốn xuất theo giá nhập của NCC
+  const direct = directReceipts(o, req, date, redo);
 
   // kiểm tra tồn có thể bán (đã trừ hàng giữ cho đơn khác)
   const need = new Map();
@@ -77,6 +106,7 @@ export function doDeliver(orderId, date, lines, ship, note, override, depositUse
   const dcode = o.kind === 'dat_hang' ? salesOrderCode(o.book_id, 'ban_san') : nDel ? `${o.code}-${nDel + 1}` : o.code; const dlv = uuid();
   insert('deliveries', { id: dlv, book_id: o.book_id, code: dcode, order_id: o.id, delivery_date: date,
     shipping_fee: rnd(ship ?? Math.max(o.shipping_fee - shipped, 0)), note: note ?? null, deposit_used: dep, created_by: ctx.uid, created_at: nowIso() });
+  if (direct.length) run(`update goods_receipts set delivery_id = ? where id in (select value from json_each(?))`, dlv, JSON.stringify(direct.map((g) => g.id)));
 
   let lastDl = null;
   for (const { sl, q } of req.sort((a, b) => a.sl.line_no - b.sl.line_no)) {
@@ -108,9 +138,10 @@ export function doDeliver(orderId, date, lines, ship, note, override, depositUse
   }
   const dd = one(`select shipping_fee from deliveries where id = ?`, dlv);
   logOrder(o.id, 'giao', `Giao hàng – phiếu ${dcode}, ngày ${date.split('-').reverse().join('/')}`, [
-    ...deliveryLinesText(dlv), dd.shipping_fee ? `Phí vận chuyển: ${vnd(dd.shipping_fee)}` : null, dep ? `Khấu trừ tiền cọc: ${vnd(dep)}` : null, note ? `Ghi chú: ${note}` : null].filter(Boolean));
+    ...deliveryLinesText(dlv), direct.length ? `Tự lập phiếu nhập hàng ${direct.map((g) => g.code).join(', ')} (NCC / xưởng giao thẳng cho khách)` : null,
+    dd.shipping_fee ? `Phí vận chuyển: ${vnd(dd.shipping_fee)}` : null, dep ? `Khấu trừ tiền cọc: ${vnd(dep)}` : null, note ? `Ghi chú: ${note}` : null].filter(Boolean));
   earnPoints(o.book_id, o.customer_id, one(`select coalesce(sum(revenue), 0) as r from delivery_lines where delivery_id = ?`, dlv).r, 'giao', dlv, dcode, date);
-  return { id: dlv, code: dcode };
+  return { id: dlv, code: dcode, receipts: direct.map((g) => g.code) };
 }
 
 // Đơn đã giao được sửa: tính lại giá, doanh thu từng dòng đã giao theo giá / chiết khấu / giảm giá mới (cùng công thức lúc giao).
@@ -522,6 +553,9 @@ function undoDelivery(d, reason) {
   }
   // Như KiotViet: hóa đơn / phiếu giao đã hủy không còn trên thẻ kho, hàng coi như chưa từng xuất (kể cả tồn ở các ngày trước)
   dropDocMoves(d.book_id, 'giao', [d.id], d.delivery_date);
+  // Phiếu nhập tự lập khi NCC giao thẳng cho khách: hủy theo hóa đơn (hàng coi như NCC chưa giao)
+  const autoIn = all(`select * from goods_receipts where delivery_id = ? and cancelled_at is null`, d.id);
+  for (const g of autoIn) doCancelReceipt(g, `Tự hủy theo hóa đơn ${d.code}`, true);
   const shipments = all(`select id from shipments where delivery_id = ?`, d.id).map((r) => r.id);
   const trips = all(`select id from driver_trips where delivery_id = ?`, d.id).map((r) => r.id);
   run(`update shipments set delivery_id = null where delivery_id = ?`, d.id);
@@ -531,7 +565,8 @@ function undoDelivery(d, reason) {
   run(`update payment_allocations set delivery_id = null where delivery_id = ?`, d.id); // tiền đã thu quay về đơn đặt
   run(`delete from deliveries where id = ?`, d.id);
   logOrder(d.order_id, 'huy_giao', `Hủy phiếu giao ${d.code} (giao ngày ${d.delivery_date.split('-').reverse().join('/')})`,
-    [...(trimNz(reason) ? [`Lý do: ${reason}`] : []), ...text, 'Hàng đã nhập lại kho, doanh thu đợt này đã bỏ']);
+    [...(trimNz(reason) ? [`Lý do: ${reason}`] : []), ...text, 'Hàng đã nhập lại kho, doanh thu đợt này đã bỏ',
+      ...(autoIn.length ? [`Đã hủy phiếu nhập ${autoIn.map((g) => g.code).join(', ')} lập kèm (NCC giao thẳng)`] : [])]);
   return { shipments, trips };
 }
 

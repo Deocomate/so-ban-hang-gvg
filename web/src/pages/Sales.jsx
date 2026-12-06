@@ -220,7 +220,7 @@ function QuickDelivery({ order: o, close }) {
     const tab = reserveTab();
     const date = todayVN();
     const r = await run('deliver', { order_id: o.id, date, shipping_fee: Math.max(0, o.shipping_fee - o.ship_billed), note: null, deposit_used: 0, lines: todo },
-      (x) => `${total >= o.remaining_qty ? 'Đã giao đủ' : 'Đã giao một phần'} đơn ${o.code} – phiếu ${x.code}`);
+      (x) => `${total >= o.remaining_qty ? 'Đã giao đủ' : 'Đã giao một phần'} đơn ${o.code} – phiếu ${x.code}${x.receipts?.length ? ' · tự lập phiếu nhập ' + x.receipts.join(', ') + ' (NCC giao thẳng)' : ''}`);
     if (!r) { tab.cancel(); return; }
     let pay = null;
     if (collect && fund) {
@@ -684,7 +684,7 @@ export function DeliverDialog({ order, onClose }) {
   useEffect(() => { if (!fund && funds.data?.length) setFund(funds.data[0].id); }, [funds.data]);
   const submit = async () => {
     const r = await run('deliver', { order_id: order.id, date, shipping_fee: ship, note, lines: Object.entries(qtys).map(([k, v]) => ({ order_line_id: k, qty: Number(v) || 0 })) },
-      (x) => `Đã giao – phiếu ${x.code}`);
+      (x) => `Đã giao – phiếu ${x.code}${x.receipts?.length ? ' · tự lập phiếu nhập ' + x.receipts.join(', ') + ' (NCC giao thẳng)' : ''}`);
     if (!r) return;
     let pay = null;
     if (collect) {

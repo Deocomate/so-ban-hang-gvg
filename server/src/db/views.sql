@@ -456,7 +456,7 @@ left join v_po_line_sent s on s.po_line_id = l.id;
 create view v_receipts as
 select g.id, g.book_id, g.code, g.po_id, po.code as po_code, po.mode as po_mode, po.status as po_status, po.invoice_no,
   po.supplier_id, s.code as supplier_code, s.name as supplier_name, g.receipt_date, g.note, g.created_at, g.created_by, u.name as created_by_name,
-  g.cancelled_at, g.cancel_reason, case when g.cancelled_at is null then 'Đã nhập hàng' else 'Đã hủy' end as status_label,
+  g.cancelled_at, g.cancel_reason, case when g.cancelled_at is null then 'Đã nhập hàng' else 'Đã hủy' end as status_label, g.delivery_id,
   x.value, x.qty, x.returned_qty, x.lines
 from goods_receipts g join purchase_orders po on po.id = g.po_id left join suppliers s on s.id = po.supplier_id
 left join users u on u.id = g.created_by

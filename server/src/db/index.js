@@ -136,6 +136,7 @@ const ADDED_COLUMNS = [
   ['purchase_orders', 'invoice_no', 'text'],
   ['goods_receipts', 'cancelled_at', 'text'],
   ['goods_receipts', 'cancel_reason', 'text'],
+  ['goods_receipts', 'delivery_id', 'text'],   // phiếu nhập tự lập khi NCC / xưởng giao thẳng cho khách (hóa đơn bán tương ứng)
   ['users', 'phone', 'text'],
   ['users', 'status', "text not null default 'active' check (status in ('invited','active','disabled'))"],
   ['users', 'is_admin', 'integer not null default 0'],

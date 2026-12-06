@@ -199,7 +199,7 @@ export function confirm_purchase_order(p) {
 const hasSupplierReturn = (poId) => !!one(`select 1 from supplier_return_lines l join supplier_returns r on r.id = l.return_id
   join goods_receipt_lines x on x.id = l.receipt_line_id join goods_receipts g on g.id = x.receipt_id where g.po_id = ? and r.cancelled_at is null`, poId);
 
-function doCancelReceipt(g, reason, redo = false) {
+export function doCancelReceipt(g, reason, redo = false) {
   checkDate(g.book_id, g.receipt_date);
   if (one(`select 1 from supplier_return_lines l join supplier_returns r on r.id = l.return_id join goods_receipt_lines x on x.id = l.receipt_line_id
       where x.receipt_id = ? and r.cancelled_at is null`, g.id)) fail(`Phiếu ${g.code} đã có phiếu trả hàng nhập — hãy hủy phiếu trả trước`);

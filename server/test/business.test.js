@@ -366,7 +366,16 @@ const poDirect = await api.call('save_purchase_order', { book_id: TH, request_id
   sales_order_id: sDirect.id, status: 'xac_nhan', lines: [{ product_id: P4, qty: 100, unit_cost: 70000, sales_order_line_id: solDirect }] });
 await api.call('deliver', { order_id: sDirect.id, request_id: rid(), date: D(0), lines: [{ order_line_id: solDirect, qty: 40 }] });
 const lDirect = (await api.q('purchase_order_lines', TH, [['po_id', 'eq', poDirect.id]]))[0];
-C('Giao thẳng 40 cho khách: đơn đặt xưởng còn phải giao 60', [lDirect.received_qty, lDirect.so_delivered_qty, lDirect.open_qty], [0, 40, 60]);
+C('Giao thẳng 40 cho khách: tự nhập 40 từ đơn đặt xưởng, còn phải giao 60', [lDirect.received_qty, lDirect.so_delivered_qty, lDirect.open_qty], [40, 40, 60]);
+const grDirect = (await api.q('receipts', TH, [['po_id', 'eq', poDirect.id]]));
+C('Phiếu nhập tự lập gắn với hóa đơn giao thẳng', [grDirect.length, !!grDirect[0]?.delivery_id], [1, true]);
+// Hủy hóa đơn giao thẳng thì phiếu nhập kèm theo tự hủy, giao lại thì tự nhập lại
+const dvDirect = (await api.q('deliveries', TH, [['order_id', 'eq', sDirect.id]]))[0];
+await api.call('cancel_delivery', { id: dvDirect.id });
+C('Hủy hóa đơn → phiếu nhập kèm tự hủy, đơn đặt xưởng quay về chưa nhận', [(await api.q('receipts', TH, [['id', 'eq', grDirect[0].id]]))[0].cancelled_at != null,
+  (await api.q('purchase_order_lines', TH, [['po_id', 'eq', poDirect.id]]))[0].received_qty], [true, 0]);
+await api.call('deliver', { order_id: sDirect.id, request_id: rid(), date: D(0), lines: [{ order_line_id: solDirect, qty: 40 }] });
+C('Giao lại 40 → tự nhập lại 40', (await api.q('purchase_order_lines', TH, [['po_id', 'eq', poDirect.id]]))[0].received_qty, 40);
 
 // Đơn bán có thêm dòng cùng mặt hàng (như đơn gộp nhiều hóa đơn): đã giao của dòng đặt xưởng cộng mọi dòng cùng mặt hàng;
 // đổi ngày hẹn giao của đơn bán thì ngày trả dự kiến của đơn đặt xưởng đổi theo
