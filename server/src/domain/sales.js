@@ -708,3 +708,56 @@ export function delete_sales_return(p) {
     return { ok: true, code: r.code, refunds: refunds.length };
   });
 }
+
+// Lập bù phiếu nhập cho hàng NCC / xưởng đã giao thẳng cho khách trước khi có tính năng tự nhập (chủ sổ chạy một lần).
+// Đi lại các hóa đơn của từng đơn bán theo thứ tự ngày; phần giao đi vượt số đã nhận về kho (phiếu nhập thường) của dòng đặt NCC
+// thì lập phiếu nhập cùng ngày hóa đơn, gắn với hóa đơn đó — y như lúc giao mà đã có tính năng. dry_run: chỉ liệt kê, không ghi.
+export function backfill_direct_receipts(p) {
+  const b = p.book_id;
+  if (!isOwner(b)) fail('Chỉ chủ sổ được lập bù phiếu nhập');
+  const dry = p.dry_run !== false;
+  const orders = all(`select distinct coalesce(x.order_id, po.sales_order_id) as id from purchase_order_lines pl
+    join purchase_orders po on po.id = pl.po_id and po.status = 'xac_nhan' and po.mode = 'dat' and po.book_id = ?
+    left join sales_order_lines x on x.id = pl.sales_order_line_id where coalesce(x.order_id, po.sales_order_id) is not null`, b).map((r) => r.id);
+  const plan = []; const skipped = [];
+  for (const oid of orders) {
+    const o = one(`select * from sales_orders where id = ? and status <> 'huy'`, oid);
+    if (!o) continue;
+    const pls = all(`select pl.id, pl.po_id, po.code as po_code, pl.product_id, pl.qty - pl.cancelled_qty as eff,
+        coalesce((select sum(gl.qty) from goods_receipt_lines gl join goods_receipts g on g.id = gl.receipt_id where gl.po_line_id = pl.id and g.cancelled_at is null and g.delivery_id is null), 0) as rec
+      from purchase_order_lines pl join purchase_orders po on po.id = pl.po_id and po.status = 'xac_nhan' and po.mode = 'dat'
+      left join sales_order_lines x on x.id = pl.sales_order_line_id where coalesce(x.order_id, po.sales_order_id) = ?
+      order by po.order_date, po.created_at, pl.line_no, pl.id`, o.id).map((l) => ({ ...l, sd: 0, auto: 0 }));
+    for (const d of all(`select * from deliveries where order_id = ? order by delivery_date, created_at, id`, o.id)) {
+      const hasAuto = !!one(`select 1 from goods_receipts where delivery_id = ? and cancelled_at is null`, d.id);
+      const byPo = new Map();
+      for (const dl of all(`select product_id, sum(qty) as q from delivery_lines where delivery_id = ? group by product_id`, d.id)) {
+        let left = dl.q;
+        for (const c of pls.filter((l) => l.product_id === dl.product_id)) {
+          if (left <= 1e-9) break;
+          const inc = Math.min(left, Math.max(c.eff - c.sd, 0));
+          if (inc <= 1e-9) continue;
+          const auto = Math.min(c.eff, c.sd + inc) - Math.max(c.rec + c.auto, c.sd);
+          c.sd += inc; left -= inc;
+          if (auto <= 1e-9) continue;
+          c.auto += auto;
+          if (hasAuto) continue;   // hóa đơn lập sau khi có tính năng đã có phiếu nhập kèm
+          const m = byPo.get(c.po_id) || { code: c.po_code, lines: new Map() }; m.lines.set(c.id, (m.lines.get(c.id) || 0) + auto); byPo.set(c.po_id, m);
+        }
+      }
+      for (const [poId, m] of byPo) {
+        const lines = [...m.lines].map(([po_line_id, qty]) => ({ po_line_id, qty: rnd(qty, 4) }));
+        const item = { order: o.code, invoice: d.code, date: d.delivery_date, po: m.code, qty: rnd(lines.reduce((s, l) => s + l.qty, 0), 4) };
+        if (dry) { plan.push(item); continue; }
+        try {
+          // mỗi phiếu một điểm lưu: phiếu nào lỗi (vd. kỳ đã khóa sổ) thì bỏ riêng phiếu đó, các phiếu khác vẫn lập
+          const g = ctx.db.transaction(() => { const r = doReceive(poId, d.delivery_date, lines, `Lập bù: NCC / xưởng giao thẳng cho khách theo hóa đơn ${d.code} (đơn ${o.code})`, null, true);
+            run(`update goods_receipts set delivery_id = ? where id = ?`, d.id, r.id); return r; })();
+          logOrder(o.id, 'sua', `Lập bù phiếu nhập ${g.code} cho hóa đơn ${d.code}`, [`Đơn đặt NCC ${m.code}: ${item.qty} (NCC / xưởng giao thẳng cho khách)`]);
+          plan.push({ ...item, receipt: g.code });
+        } catch (e) { skipped.push({ ...item, reason: e.message }); }
+      }
+    }
+  }
+  return { dry_run: dry, count: plan.length, items: plan, skipped, backup_file: p.backup_file ?? null };
+}

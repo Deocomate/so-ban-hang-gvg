@@ -376,6 +376,20 @@ C('Hủy hóa đơn → phiếu nhập kèm tự hủy, đơn đặt xưởng qu
   (await api.q('purchase_order_lines', TH, [['po_id', 'eq', poDirect.id]]))[0].received_qty], [true, 0]);
 await api.call('deliver', { order_id: sDirect.id, request_id: rid(), date: D(0), lines: [{ order_line_id: solDirect, qty: 40 }] });
 C('Giao lại 40 → tự nhập lại 40', (await api.q('purchase_order_lines', TH, [['po_id', 'eq', poDirect.id]]))[0].received_qty, 40);
+// Lập bù cho hóa đơn giao thẳng cũ: hóa đơn giao trước, đơn đặt xưởng gắn sau (như dữ liệu trước khi có tính năng tự nhập)
+await api.call('update_book_settings', { book_id: TH, settings: { allow_oversell: true } });
+const sOld = await api.call('save_sales_order', { book_id: TH, request_id: rid(), customer_id: B, kind: 'dat_hang', order_date: D(1), status: 'xac_nhan', lines: [{ product_id: P4, qty: 30 }] });
+const solOld = (await lines(sOld.id))[0].id;
+await api.call('deliver', { order_id: sOld.id, request_id: rid(), date: D(1), lines: [{ order_line_id: solOld, qty: 25 }] });
+const poOld = await api.call('save_purchase_order', { book_id: TH, request_id: rid(), kind: 'dat_sx', supplier_id: Y, order_date: D(1), sales_order_id: sOld.id, status: 'xac_nhan',
+  lines: [{ product_id: P4, qty: 30, unit_cost: 70000, sales_order_line_id: solOld }] });
+const bfDry = await api.call('backfill_direct_receipts', { book_id: TH });
+const poOldLine = async () => (await api.q('purchase_order_lines', TH, [['po_id', 'eq', poOld.id]]))[0].received_qty;
+C('Lập bù chạy thử: liệt kê 1 phiếu 25, chưa ghi gì', [bfDry.count, bfDry.items[0]?.qty, await poOldLine()], [1, 25, 0]);
+const bfRun = await api.call('backfill_direct_receipts', { book_id: TH, dry_run: false, confirm: true });
+C('Lập bù chạy thật: phiếu nhập 25 gắn hóa đơn', [bfRun.count, bfRun.skipped.length, await poOldLine()], [1, 0, 25]);
+C('Chạy lại lập bù không lập trùng', (await api.call('backfill_direct_receipts', { book_id: TH })).count, 0);
+await api.call('update_book_settings', { book_id: TH, settings: { allow_oversell: false } });
 
 // Đơn bán có thêm dòng cùng mặt hàng (như đơn gộp nhiều hóa đơn): đã giao của dòng đặt xưởng cộng mọi dòng cùng mặt hàng;
 // đổi ngày hẹn giao của đơn bán thì ngày trả dự kiến của đơn đặt xưởng đổi theo
