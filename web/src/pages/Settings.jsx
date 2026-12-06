@@ -147,14 +147,49 @@ function PurchasePanel({ go }) {
       <Card id="nhap">
         <Row id="po" value="Đang bật" onClick={() => go('dat-hang-nhap')} />
         <Row id="prod_steps" value={count((settings.prod_steps || []).length, 'bước')} onClick={() => setDlg(true)} />
+        <Row id="backfill-direct" value="Xem trước" onClick={() => setDlg('backfill')} />
         <Row id="po-cost" toggle={poCost}>{poCost.checked && <div className="row gap"><span className="muted small grow">Khi nhận hàng, thêm các khoản phí (vận chuyển, bốc xếp…): chia vào giá vốn từng dòng theo giá trị; phần NCC thu hộ cộng vào công nợ NCC.</span>
           <Btn small onClick={() => setDlg('costnames')}>Loại chi phí ({(settings.po_cost_names || []).length})</Btn></div>}</Row>
       </Card>
       <Card id="dich-vu"><Row id="services" value="Đang bật" onClick={() => go('mua-dich-vu')} /></Card>
+      {dlg === 'backfill' && <BackfillDirectModal onClose={() => setDlg(false)} />}
       {dlg === 'costnames' && <ListModal title="Loại chi phí nhập hàng" keyName="po_cost_names" placeholder="vd. Phí vận chuyển, Bốc xếp, Lưu kho" onClose={() => setDlg(false)} />}
       {dlg === true && <ListModal title="Các bước sản xuất (đơn đặt xưởng)" keyName="prod_steps" ordered placeholder="Thêm bước"
         hint="Theo thứ tự. Trạng thái “Đã nhận một phần / Đã nhận đủ” do phần mềm tự cập nhật khi nhận hàng, không cần thêm ở đây." onClose={() => setDlg(false)} />}
     </>
+  );
+}
+
+// Lập bù phiếu nhập cho hàng NCC / xưởng đã giao thẳng cho khách trước khi có tính năng tự nhập: xem trước rồi mới lập (sao lưu dữ liệu trước)
+function BackfillDirectModal({ onClose }) {
+  const { rpc, toast } = useApp();
+  const [pv, setPv] = useState(null); const [done, setDone] = useState(null); const [busy, setBusy] = useState(false); const [err, setErr] = useState('');
+  useEffect(() => { rpc('backfill_direct_receipts', { dry_run: true }).then(setPv, (e) => setErr(e.message)); }, []);
+  const runIt = async () => {
+    setBusy(true); setErr('');
+    try { const r = await rpc('backfill_direct_receipts', { dry_run: false, confirm: true }); setDone(r); toast(`Đã lập bù ${r.count} phiếu nhập hàng`); }
+    catch (e) { setErr(e.message); } finally { setBusy(false); }
+  };
+  const res = done || pv;
+  return (
+    <Modal title="Lập bù phiếu nhập hàng giao thẳng" size="lg" onClose={onClose}
+      footer={<><Btn onClick={onClose}>Đóng</Btn>{!done && pv?.count > 0 && <ConfirmBtn kind="primary" busy={busy} onConfirm={runIt}>Lập {pv.count} phiếu nhập</ConfirmBtn>}</>}>
+      <ErrorBox error={err} />
+      {!res ? !err && <Loading /> : <div className="stack-s">
+        {done ? <Note tone="good">Đã lập {done.count} phiếu nhập{done.skipped.length ? `, bỏ qua ${done.skipped.length} phiếu` : ''}. Dữ liệu đã được sao lưu trước khi lập.</Note>
+          : res.count ? <Note>Sẽ lập {res.count} phiếu nhập hàng từ đơn đặt NCC / xưởng, mỗi phiếu cùng ngày và đúng số lượng của hóa đơn giao thẳng. Phần mềm sao lưu dữ liệu trước khi lập.</Note>
+          : <Note tone="good">Không có hóa đơn giao thẳng nào thiếu phiếu nhập.</Note>}
+        {res.items.length > 0 && <Table dense rows={res.items.map((x, i) => ({ ...x, k: i }))} rowKey="k" columns={[
+          { key: 'd', label: 'Ngày', render: (x) => dmy(x.date) },
+          { key: 'i', label: 'Hóa đơn', render: (x) => <><b>{x.invoice}</b><div className="cell-sub">đơn {x.order}</div></> },
+          { key: 'p', label: 'Đơn đặt NCC', render: (x) => x.po },
+          { key: 'q', label: 'Số lượng nhập', align: 'right', render: (x) => x.qty },
+          ...(done ? [{ key: 'r', label: 'Phiếu nhập', render: (x) => x.receipt }] : []),
+        ]} />}
+        {res.skipped?.length > 0 && <><b>Không lập được</b><Table dense rows={res.skipped.map((x, i) => ({ ...x, k: i }))} rowKey="k" columns={[
+          { key: 'i', label: 'Hóa đơn', render: (x) => x.invoice }, { key: 'p', label: 'Đơn đặt NCC', render: (x) => x.po }, { key: 'w', label: 'Lý do', render: (x) => x.reason }]} /></>}
+      </div>}
+    </Modal>
   );
 }
 

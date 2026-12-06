@@ -42,6 +42,7 @@ export const SETTING_GROUPS = [
         { id: 'po', title: 'Đặt hàng nhập', desc: 'Tạo và quản lý đơn đặt hàng nhập, đơn đặt xưởng sản xuất.' },
         { id: 'prod_steps', title: 'Các bước sản xuất (đơn đặt xưởng)', desc: 'Các bước theo dõi tiến độ đơn đặt xưởng, theo thứ tự.' },
         row('po-cost', 'Quản lý chi phí nhập hàng', 'Theo dõi các chi phí nhập hàng phát sinh như phí dịch vụ, phí lưu kho.'),
+        { id: 'backfill-direct', title: 'Lập bù phiếu nhập hàng giao thẳng', desc: 'Hóa đơn cũ có hàng NCC / xưởng giao thẳng cho khách mà chưa có phiếu nhập: lập bù phiếu nhập đúng số lượng giao đi, cùng ngày hóa đơn.' },
       ] },
       { id: 'dich-vu', title: 'Mua dịch vụ', rows: [
         { id: 'services', title: 'Mua dịch vụ', desc: 'Ghi nhận chi phí dịch vụ có hóa đơn, công nợ phải trả và hóa đơn đầu vào.' },
