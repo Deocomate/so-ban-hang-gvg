@@ -326,7 +326,8 @@ select x.id, x.book_id, x.delivery_id, d.code as delivery_code, d.delivery_date,
   x.unit_price_net, x.revenue,
   -- Đơn giá trên hóa đơn bán (sau chiết khấu dòng, chưa chia giảm giá cả đơn): giá tính tiền khi khách trả hàng
   round(sl.unit_price * (1 - sl.discount_pct / 100.0), 4) as invoice_price,
-  case when can_cost(x.book_id) then x.cogs end as cogs
+  case when can_cost(x.book_id) then x.cogs end as cogs,
+  sl.unit_price, sl.discount_pct, sl.unit_conv, sl.unit_name, sl.note as line_note
 from delivery_lines x join deliveries d on d.id = x.delivery_id join products p on p.id = x.product_id
 join sales_order_lines sl on sl.id = x.order_line_id;
 

@@ -388,4 +388,11 @@ const edited2 = await api.call('save_sales_order', { book_id: TH, request_id: ri
 C('Tăng số lượng đơn bán → báo đơn đặt xưởng đang đặt 100, khách cần 120', edited2.checks.some((x) => x.includes('đang đặt 100') && x.includes('cần 120')), true);
 C('Sửa đơn không làm đổi số lượng đơn đặt xưởng', (await api.q('purchase_order_lines', TH, [['po_id', 'eq', poDirect.id]]))[0].qty, 100);
 
+// Hóa đơn HD lập từ đơn đặt hàng dùng như hóa đơn thường: dòng hàng có đơn giá / giảm giá gốc, sửa ghi chú riêng của hóa đơn
+const invD = (await api.q('order_invoices', TH, [['order_id', 'eq', sDirect.id]]))[0];
+const invL = (await api.q('delivery_lines', TH, [['delivery_id', 'eq', invD.id]]))[0];
+C('Dòng hóa đơn có đơn giá, giảm giá, quy đổi đơn vị của dòng đơn', [invL.unit_price > 0, invL.discount_pct, invL.unit_conv], [true, 0, 1]);
+await api.call('update_delivery_info', { id: invD.id, note: 'Giao tận chân công trình' });
+C('Sửa ghi chú riêng của hóa đơn HD', (await api.q('order_invoices', TH, [['id', 'eq', invD.id]]))[0].note, 'Giao tận chân công trình');
+
 finish('Nghiệp vụ bán hàng');

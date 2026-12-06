@@ -385,6 +385,19 @@ export function update_order_info(p) {
   return { ok: true, changed: ch.length };
 }
 
+// Nút "Lưu" trong chi tiết hóa đơn HD lập từ đơn đặt hàng: ghi chú riêng của hóa đơn (người bán, kênh bán theo đơn — sửa qua update_order_info)
+export function update_delivery_info(p) {
+  const d = one(`select d.*, o.book_id as ob, o.status as ost from deliveries d join sales_orders o on o.id = d.order_id where d.id = ?`, p.id);
+  if (!d) fail('Không tìm thấy hóa đơn');
+  requirePerm(d.ob, 'ban_hang');
+  if (d.ost === 'huy') fail('Đơn đã hủy, không thể sửa');
+  const note = trimNz(p.note);
+  if ((d.note ?? null) === note) return { ok: true, changed: 0 };
+  run(`update deliveries set note = ? where id = ?`, note, d.id);
+  logOrder(d.order_id, 'sua', `Sửa ghi chú hóa đơn ${d.code}`, [`${d.note || '—'} → ${note || '—'}`]);
+  return { ok: true, changed: 1 };
+}
+
 // Đổi ngày chứng từ đã ghi: không vào kỳ đã khóa (cả ngày cũ lẫn ngày mới), không sang ngày tương lai, tôn trọng thiết lập khóa thời gian giao dịch
 function checkDateChange(b, oldDate, date) {
   if (date > today()) fail('Ngày không được ở tương lai');

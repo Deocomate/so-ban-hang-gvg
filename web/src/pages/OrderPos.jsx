@@ -87,7 +87,7 @@ export function ProductSearch({ products, tier, book, onPick, inputRef }) {
   );
 }
 
-export function OrderPos({ id, copy_id, kind: kind0, customer_id: cust0, quote_id, then_contract, onClose }) {
+export function OrderPos({ id, copy_id, copy_delivery_id, kind: kind0, customer_id: cust0, quote_id, then_contract, onClose }) {
   const { settings, open, can, rpc, toast, book, session } = useApp();
   const products = useProducts();
   const priceBooks = usePriceBooks();
@@ -114,11 +114,23 @@ export function OrderPos({ id, copy_id, kind: kind0, customer_id: cust0, quote_i
   const set = (k, v) => setF((s) => ({ ...s, [k]: v }));
   const setPay = (k, v) => setF((s) => ({ ...s, pay: { ...s.pay, [k]: v } }));
 
-  // Sao chép hóa đơn: lấy khách, hàng, giá, ghi chú của đơn cũ thành một đơn mới ngày hôm nay
+  // Sao chép hóa đơn: lấy khách, hàng, giá, ghi chú của đơn cũ thành một đơn mới ngày hôm nay.
+  // Sao chép hóa đơn HD lập từ đơn đặt hàng (copy_delivery_id): hóa đơn bán mới với đúng hàng, số lượng, giá của hóa đơn đó
   useEffect(() => {
     if (!copy_id) return;
     (async () => {
       const [o] = await rpc('q', { view: 'sales_orders', filters: [['id', 'eq', copy_id]] });
+      if (copy_delivery_id) {
+        const [inv] = await rpc('q', { view: 'order_invoices', filters: [['id', 'eq', copy_delivery_id]] });
+        const dl = await rpc('q', { view: 'delivery_lines', filters: [['delivery_id', 'eq', copy_delivery_id]], order: 'id', limit: 500 });
+        setF((s) => ({ ...s, kind: 'ban_san', customer_id: o.customer_id, channel: o.channel || '', staff: o.staff || s.staff, note: inv?.note || '',
+          shipping_fee: inv?.shipping_fee || 0, vat_rate: o.vat_rate || 0, price_book_id: o.price_book_id || '', price_level: o.price_level || '', level_cust: o.customer_id,
+          lines: dl.map((l) => { const c = l.unit_conv || 1; return { key: ++seq, product_id: l.product_id, qty: l.qty / c, unit_price: l.unit_price * c, unit: l.unit_name || l.unit,
+            conv: c, discount_pct: l.discount_pct, note: l.line_note || '', manual: true, deal: false }; }) }));
+        setLoaded(true);
+        toast(`Đã sao chép từ hóa đơn ${inv?.code || ''} — kiểm tra lại rồi lưu thành hóa đơn mới`);
+        return;
+      }
       const ls = await rpc('q', { view: 'sales_order_lines', filters: [['order_id', 'eq', copy_id]], order: 'line_no' });
       setF((s) => ({ ...s, kind: o.kind, customer_id: o.customer_id, channel: o.channel || '', staff: o.staff || s.staff, note: o.note || '',
         shipping_fee: o.shipping_fee, vat_rate: o.vat_rate || 0, price_book_id: o.price_book_id || '', price_level: o.price_level || '', level_cust: o.customer_id,
