@@ -18,17 +18,18 @@ function extraCostsOf(b, list) {
   return items;
 }
 
-export function doReceive(poId, date, lines, note, extraCosts, redo = false) {
+// keep: sửa phiếu nhập — lập lại đúng mã, người tạo, giờ tạo, hóa đơn giao thẳng gắn kèm của phiếu cũ
+export function doReceive(poId, date, lines, note, extraCosts, redo = false, keep = null) {
   const po = one(`select * from purchase_orders where id = ?`, poId);
   if (!po) fail('Không tìm thấy đơn nhập');
   if (po.status === 'nhap') fail(`Đơn ${po.code} đang là nháp — hãy xác nhận trước khi nhận hàng`);
   if (po.status === 'huy') fail(`Đơn ${po.code} đã hủy`);
   checkDate(po.book_id, date);
   checkTxnDate(po.book_id, 'nhap_hang', date, redo ? date : null);
-  const gc = nextCode(po.book_id, 'NK'); const gid = uuid();
+  const gc = keep?.code ?? nextCode(po.book_id, 'NK'); const gid = keep?.id ?? uuid();
   const extras = extraCostsOf(po.book_id, extraCosts);
-  insert('goods_receipts', { id: gid, book_id: po.book_id, code: gc, po_id: po.id, receipt_date: date, note: note ?? null, created_by: ctx.uid, created_at: nowIso(),
-    extra_costs: JSON.stringify(extras) });
+  insert('goods_receipts', { id: gid, book_id: po.book_id, code: gc, po_id: po.id, receipt_date: date, note: note ?? null, created_by: keep ? keep.created_by : ctx.uid,
+    created_at: keep?.created_at ?? nowIso(), extra_costs: JSON.stringify(extras), delivery_id: keep?.delivery_id ?? null });
   // Chia chi phí theo giá trị từng dòng; dòng cuối nhận phần lẻ
   const rows = (lines || []).map((ln) => ({ ln, q: num(ln.qty) ?? 0 })).filter((r) => r.q > 0);
   const pls = rows.map((r) => one(`select * from purchase_order_lines where id = ? and po_id = ?`, r.ln.po_line_id, po.id));
@@ -237,6 +238,32 @@ export function cancel_purchase_order(p) {
 }
 
 // Hủy một phiếu nhập: phiếu nhập thẳng thì hủy cả phiếu, phiếu nhận theo đơn đặt thì đơn quay lại chờ hàng
+// Sửa một lần nhận hàng (ngày nhập, số lượng, giá nhập, ghi chú): bỏ phiếu cũ khỏi kho rồi nhập lại đúng mã phiếu.
+// Phiếu đã có phiếu trả hàng nhập thì không sửa được (như khi hủy).
+export function update_receipt(p) {
+  const g = one(`select * from goods_receipts where id = ?`, p.id);
+  if (!g) fail('Không tìm thấy phiếu nhập');
+  requirePerm(g.book_id, 'nhap_hang');
+  if (g.cancelled_at) fail(`Phiếu ${g.code} đã hủy`);
+  const date = asDate(p.date) || g.receipt_date;
+  const old = new Map(all(`select * from goods_receipt_lines where receipt_id = ?`, g.id).map((l) => [l.id, l]));
+  const lines = (p.lines || []).map((ln) => {
+    const o = old.get(ln.id);
+    if (!o) fail('Dòng hàng không thuộc phiếu');
+    const q = num(ln.qty) ?? 0; const uc = num(ln.unit_cost) ?? o.unit_cost;
+    if (q < 0 || uc < 0) fail('Số lượng, giá nhập không được âm');
+    return { po_line_id: o.po_line_id, qty: q, unit_cost: uc };
+  }).filter((l) => l.qty > 0);
+  if (!lines.length) fail('Phiếu không còn dòng nào — muốn bỏ cả phiếu thì bấm Hủy');
+  checkDate(g.book_id, date);
+  doCancelReceipt(g, 'Sửa phiếu', true);
+  run(`delete from goods_receipt_lines where receipt_id = ?`, g.id);
+  run(`delete from goods_receipts where id = ?`, g.id);
+  const ex = typeof g.extra_costs === 'string' ? JSON.parse(g.extra_costs || '[]') : g.extra_costs || [];
+  doReceive(g.po_id, date, lines, p.note === undefined ? g.note : trimNz(p.note), ex, true, g);
+  return { ok: true, code: g.code };
+}
+
 export function cancel_receipt(p) {
   const g = one(`select * from goods_receipts where id = ?`, p.id);
   if (!g) fail('Không tìm thấy phiếu nhập');
@@ -244,7 +271,8 @@ export function cancel_receipt(p) {
   if (po.mode === 'nhap') return cancel_purchase_order({ id: po.id, reason: p.reason });
   requirePerm(g.book_id, 'nhap_hang');
   if (g.cancelled_at) fail(`Phiếu ${g.code} đã hủy`);
-  doCancelReceipt(g, p.reason);
+  // Phiếu tự lập khi NCC giao thẳng cho khách: hàng đã giao đi nên không kiểm tồn khi hủy
+  doCancelReceipt(g, p.reason, !!g.delivery_id);
   return { ok: true };
 }
 

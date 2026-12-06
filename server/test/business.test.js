@@ -389,7 +389,14 @@ C('Lập bù chạy thử: liệt kê 1 phiếu 25, chưa ghi gì', [bfDry.count
 const bfRun = await api.call('backfill_direct_receipts', { book_id: TH, dry_run: false, confirm: true });
 C('Lập bù chạy thật: phiếu nhập 25 gắn hóa đơn', [bfRun.count, bfRun.skipped.length, await poOldLine()], [1, 0, 25]);
 C('Chạy lại lập bù không lập trùng', (await api.call('backfill_direct_receipts', { book_id: TH })).count, 0);
-await api.call('update_book_settings', { book_id: TH, settings: { allow_oversell: false } });
+// Sửa phiếu nhập tự lập: giữ mã phiếu, đổi số lượng / giá; hủy phiếu tự lập được, lập bù không lập lại
+const grOld = (await api.q('receipts', TH, [['po_id', 'eq', poOld.id]])).find((g) => !g.cancelled_at);
+const grOldLine = (typeof grOld.lines === 'string' ? JSON.parse(grOld.lines) : grOld.lines)[0];
+await api.call('update_receipt', { id: grOld.id, lines: [{ id: grOldLine.id, qty: 20, unit_cost: 65000 }] });
+const grOld2 = (await api.q('receipts', TH, [['id', 'eq', grOld.id]]))[0];
+C('Sửa phiếu nhập: cùng mã, số lượng 20, giá trị 1.300.000, đơn đặt đã nhận 20', [grOld2.code, grOld2.qty, grOld2.value, !!grOld2.delivery_id, await poOldLine()], [grOld.code, 20, 1300000, true, 20]);
+await api.call('cancel_receipt', { id: grOld.id });
+C('Hủy phiếu nhập tự lập: đơn đặt về 0, lập bù không lập lại', [await poOldLine(), (await api.call('backfill_direct_receipts', { book_id: TH })).count], [0, 0]);
 
 // Đơn bán có thêm dòng cùng mặt hàng (như đơn gộp nhiều hóa đơn): đã giao của dòng đặt xưởng cộng mọi dòng cùng mặt hàng;
 // đổi ngày hẹn giao của đơn bán thì ngày trả dự kiến của đơn đặt xưởng đổi theo

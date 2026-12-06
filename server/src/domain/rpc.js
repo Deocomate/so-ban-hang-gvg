@@ -57,7 +57,7 @@ export const RPC = {
   ...pick(sales, ['save_sales_order', 'confirm_sales_order', 'update_order_info', 'set_delivery_date', 'update_delivery_info', 'cancel_sales_order', 'cancel_remaining', 'deliver', 'cancel_delivery', 'sales_return', 'delete_sales_return', 'backfill_direct_receipts']),
   ...pick(invoiceToOrder, ['invoice_merge_candidates', 'make_order_from_invoices']),
   ...pick(orderProgress, ['add_order_payment', 'allocate_receipt', 'add_order_adjustment', 'delete_order_adjustment']),
-  ...pick(purchases, ['save_purchase_order', 'confirm_purchase_order', 'update_po_info', 'cancel_purchase_order', 'cancel_po_remaining', 'set_prod_step', 'receive', 'supplier_return', 'cancel_receipt', 'cancel_supplier_return']),
+  ...pick(purchases, ['save_purchase_order', 'confirm_purchase_order', 'update_po_info', 'cancel_purchase_order', 'cancel_po_remaining', 'set_prod_step', 'receive', 'supplier_return', 'cancel_receipt', 'update_receipt', 'cancel_supplier_return']),
   ...pick(reports, ['rpt_end_of_day', 'rpt_overview', 'rpt_drill', 'rpt_monthly', 'rpt_products', 'rpt_groups', 'rpt_stock', 'rpt_expenses', 'rpt_dashboard', 'rpt_factory', 'rpt_break_even', 'rpt_brands']),
   ...pick(query, ['q']),
   ...pick(notify, ['my_notifications', 'mark_notifications_read', 'save_notify_prefs', 'save_push_sub', 'delete_push_sub', 'demo_run_scheduled']),

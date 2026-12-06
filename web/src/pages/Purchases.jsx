@@ -176,11 +176,12 @@ const exportLines = (po, lines) => { const open = openLines(po, lines); exportXl
 
 // ===================== CHI TIẾT MỘT LẦN NHẬN HÀNG (NK) THEO ĐƠN ĐẶT =====================
 // Chỉ đúng hàng, số lượng, giá trị của lần nhập này (không liệt kê cả đơn đặt). Phiếu tự lập khi NCC / xưởng giao thẳng cho khách
-// gắn với hóa đơn bán: hủy / sửa hóa đơn đó thì phiếu tự hủy theo, nên không cho hủy riêng ở đây.
+// gắn với hóa đơn bán (hủy / sửa hóa đơn thì phiếu tự hủy theo). Nút như KiotViet: Hủy · Xuất file … Chỉnh sửa · Mở đơn · Trả hàng nhập · In.
 export function ReceiptDetail({ id, onClose }) {
   const { open, can } = useApp();
   const inline = useInline();
   const { run, busy } = useAction();
+  const [editing, setEditing] = useState(false);
   const q = useQ('receipts', [['id', 'eq', id]]);
   const r = q.data?.[0];
   if (!r) return <Modal title="Phiếu nhập hàng" onClose={onClose} size="lg">{q.error ? <ErrorBox error={q.error} /> : <Loading />}</Modal>;
@@ -197,10 +198,11 @@ export function ReceiptDetail({ id, onClose }) {
         onClick={() => open('goods-receipt', { id })}><Icon name="link" size={15} /></button>}
         {r.code} · Nhập hàng theo đơn {r.po_code} <StatusTag label={r.status_label} /></span>}
       footer={<>
-        {canBuy && live && !r.delivery_id && <ConfirmBtn icon="trash" busy={busy} confirmText={`Hủy ${r.code}?`}
+        {canBuy && live && <ConfirmBtn icon="trash" busy={busy} confirmText={`Hủy ${r.code}?`}
           onConfirm={async () => { if (await run('cancel_receipt', { id, reason: 'Hủy lần nhập ' + r.code }, `Đã hủy phiếu nhập ${r.code} — hàng đã xuất lại khỏi kho`)) onClose(); }}>Hủy</ConfirmBtn>}
         <Btn icon="dl" onClick={exportIt}>Xuất file</Btn>
         <span className="grow" />
+        {canBuy && live && <Btn kind="primary" icon="edit" onClick={() => setEditing(true)}>Chỉnh sửa</Btn>}
         <Btn icon="order" onClick={openPo}>Mở đơn {r.po_code}</Btn>
         {canBuy && live && r.qty > (r.returned_qty || 0) && <Btn icon="return" onClick={() => open('po-return', { po_id: r.po_id })}>Trả hàng nhập</Btn>}
         <Btn icon="print" onClick={() => open('po-print', { kind: 'receipt', id })}>In</Btn>
@@ -230,7 +232,38 @@ export function ReceiptDetail({ id, onClose }) {
           <span>Cần trả NCC (lần nhập này)</span><span className="r strong">{money(live ? r.value || 0 : 0)}</span>
         </div>
       </div>
-      {r.delivery_id && live && <Note>Phiếu tự lập khi nhà cung cấp / xưởng giao thẳng cho khách theo hóa đơn {r.delivery_code}. Muốn bỏ thì hủy hoặc sửa hóa đơn đó — phiếu nhập tự hủy theo.</Note>}
+      {editing && <ReceiptEdit r={r} lines={ls} onClose={() => setEditing(false)} />}
+    </Modal>
+  );
+}
+
+// Sửa một lần nhận hàng: ngày nhập, số lượng, giá nhập từng dòng, ghi chú (giữ nguyên mã phiếu)
+function ReceiptEdit({ r, lines, onClose }) {
+  const { run, busy } = useAction();
+  const [date, setDate] = useState(r.receipt_date);
+  const [note, setNote] = useState(r.note || '');
+  const [rows, setRows] = useState(() => lines.map((l) => ({ id: l.id, sku: l.sku, name: l.name, unit: l.unit, qty: l.qty, unit_cost: l.unit_cost })));
+  const setRow = (id, k, v) => setRows((xs) => xs.map((x) => (x.id === id ? { ...x, [k]: v } : x)));
+  const total = rows.reduce((s, x) => s + Math.round((Number(x.qty) || 0) * (Number(x.unit_cost) || 0)), 0);
+  const save = async () => {
+    if (await run('update_receipt', { id: r.id, date, note, lines: rows.map((x) => ({ id: x.id, qty: Number(x.qty) || 0, unit_cost: Number(x.unit_cost) || 0 })) },
+      `Đã sửa phiếu nhập ${r.code}`)) onClose();
+  };
+  return (
+    <Modal title={`Chỉnh sửa phiếu nhập ${r.code}`} subtitle={`${r.supplier_name} · theo đơn ${r.po_code}`} size="lg" onClose={onClose}
+      footer={<><Btn onClick={onClose}>Bỏ qua</Btn><Btn kind="primary" icon="check" busy={busy} onClick={save}>Lưu</Btn></>}>
+      <div className="grid">
+        <Field label="Ngày nhập"><DateInput value={date} max={todayVN()} onChange={(v) => v && setDate(v)} /></Field>
+        <Field label="Ghi chú"><Input value={note} onChange={setNote} /></Field>
+      </div>
+      <Table dense rows={rows} columns={[
+        { key: 'n', label: 'Hàng', render: (x) => <><div className="cell-main">{x.sku}</div><div className="cell-sub">{x.name}{x.unit ? ` (${x.unit})` : ''}</div></> },
+        { key: 'q', label: 'Số lượng', align: 'right', render: (x) => <NumInput money={false} min={0} value={x.qty} onChange={(v) => setRow(x.id, 'qty', v)} style={{ maxWidth: 130, marginLeft: 'auto' }} aria-label={`Số lượng ${x.sku}`} /> },
+        { key: 'p', label: 'Giá nhập', align: 'right', render: (x) => <NumInput min={0} value={x.unit_cost} onChange={(v) => setRow(x.id, 'unit_cost', v)} style={{ maxWidth: 150, marginLeft: 'auto' }} aria-label={`Giá nhập ${x.sku}`} /> },
+        { key: 't', label: 'Thành tiền', align: 'right', render: (x) => <b>{money(Math.round((Number(x.qty) || 0) * (Number(x.unit_cost) || 0)))}</b> },
+      ]} />
+      <div className="row" style={{ justifyContent: 'flex-end', marginTop: 8 }}>Tổng tiền hàng:&nbsp;<b>{money(total)}</b></div>
+      <Note>Để số lượng 0 thì bỏ dòng đó khỏi phiếu. Phần mềm tự cập nhật tồn kho, giá vốn, công nợ nhà cung cấp và số đã nhận của đơn {r.po_code}.</Note>
     </Modal>
   );
 }

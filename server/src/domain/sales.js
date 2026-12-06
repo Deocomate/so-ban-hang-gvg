@@ -729,7 +729,7 @@ export function backfill_direct_receipts(p) {
       left join sales_order_lines x on x.id = pl.sales_order_line_id where coalesce(x.order_id, po.sales_order_id) = ?
       order by po.order_date, po.created_at, pl.line_no, pl.id`, o.id).map((l) => ({ ...l, sd: 0, auto: 0 }));
     for (const d of all(`select * from deliveries where order_id = ? order by delivery_date, created_at, id`, o.id)) {
-      const hasAuto = !!one(`select 1 from goods_receipts where delivery_id = ? and cancelled_at is null`, d.id);
+      const hasAuto = !!one(`select 1 from goods_receipts where delivery_id = ?`, d.id);
       const byPo = new Map();
       for (const dl of all(`select product_id, sum(qty) as q from delivery_lines where delivery_id = ? group by product_id`, d.id)) {
         let left = dl.q;
