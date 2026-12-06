@@ -399,6 +399,7 @@ with l as (
 select po.id, po.book_id, po.code, po.kind, po.mode, po.status, po.supplier_id, s.code as supplier_code, s.name as supplier_name,
   s.phone as supplier_phone, po.discount, po.invoice_no, po.created_by, u.name as created_by_name, po.return_count,
   case when po.status = 'huy' then 0 else round(po.goods_total) end as goods_total, po.order_date, coalesce(po.expected_date, so.due_date) as expected_date, po.prod_step, po.prod_step_at, po.sales_order_id,
+  po.src_order_id, po.src_delivery_id,
   so.code as sales_order_code, sc.name as sales_customer_name, po.note, po.cancel_reason, po.created_at,
   case when po.status = 'huy' then 0 else round(po.l_total) end as order_total,
   po.eff_qty, po.received_qty, po.returned_qty, po.remaining_qty, po.line_count, po.sent_qty, po.open_qty,

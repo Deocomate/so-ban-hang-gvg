@@ -93,6 +93,10 @@ export function save_purchase_order(p) {
     if (!['mua_san', 'dat_sx'].includes(kind)) fail('Loại đơn nhập không hợp lệ');
     if (receiveNow && kind === 'dat_sx') fail('Đơn đặt xưởng nhận hàng khi xưởng giao, không nhập kho ngay được');
     const soid = nz(p.sales_order_id);
+    // Phiếu nhập lập từ hóa đơn bán: ghi lại hóa đơn nguồn để hóa đơn biết đã có phiếu nhập
+    const srcOrder = nz(p.src_order_id); const srcDelivery = nz(p.src_delivery_id);
+    if (srcOrder && !one(`select 1 from sales_orders where id = ? and book_id = ?`, srcOrder, b)) fail('Hóa đơn bán nguồn không hợp lệ');
+    if (srcDelivery && !one(`select 1 from deliveries where id = ? and book_id = ?`, srcDelivery, b)) fail('Hóa đơn bán nguồn không hợp lệ');
     if (soid && !one(`select 1 from sales_orders where id = ? and book_id = ? and status <> 'huy'`, soid, b)) fail('Đơn bán liên kết không hợp lệ');
     if (!(p.lines || []).length) fail(mode === 'nhap' ? 'Phiếu nhập chưa có hàng hóa' : 'Đơn nhập chưa có sản phẩm');
     const priced = priceLines(p.lines, p.discount);
@@ -104,7 +108,7 @@ export function save_purchase_order(p) {
       const id = uuid();
       insert('purchase_orders', { id, book_id: b, code: nextCode(b, mode === 'nhap' ? 'PN' : 'DN'), kind, mode, status: st, supplier_id: p.supplier_id, order_date: d,
         expected_date: asDate(p.expected_date), prod_step: kind === 'dat_sx' ? (nz(p.prod_step) || steps[0] || null) : null,
-        prod_step_at: kind === 'dat_sx' ? nowIso() : null, sales_order_id: soid, discount: priced.discount, invoice_no: invoiceNo,
+        prod_step_at: kind === 'dat_sx' ? nowIso() : null, sales_order_id: soid, discount: priced.discount, invoice_no: invoiceNo, src_order_id: srcOrder, src_delivery_id: srcDelivery,
         note: p.note ?? null, created_by: ctx.uid, created_at: nowIso(), confirmed_at: st === 'xac_nhan' ? nowIso() : null });
       po = one(`select * from purchase_orders where id = ?`, id);
     } else {

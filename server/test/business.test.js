@@ -425,4 +425,10 @@ C('Dòng hóa đơn có đơn giá, giảm giá, quy đổi đơn vị của dò
 await api.call('update_delivery_info', { id: invD.id, note: 'Giao tận chân công trình' });
 C('Sửa ghi chú riêng của hóa đơn HD', (await api.q('order_invoices', TH, [['id', 'eq', invD.id]]))[0].note, 'Giao tận chân công trình');
 
+// Lập phiếu nhập hàng từ hóa đơn bán (hàng không có đơn đặt NCC): phiếu nhập nhớ hóa đơn nguồn
+const pnInv = await api.call('save_purchase_order', { book_id: TH, request_id: rid(), mode: 'nhap', supplier_id: Y, order_date: D(0), status: 'xac_nhan', receive_now: true,
+  src_delivery_id: invD.id, note: 'Nhập hàng cho hóa đơn ' + invD.code, lines: [{ product_id: P4, qty: 5, unit_price: 70000 }] });
+const pnRow = (await api.q('purchase_orders', TH, [['src_delivery_id', 'eq', invD.id]]))[0];
+C('Phiếu nhập lập từ hóa đơn: tìm được theo hóa đơn nguồn, đã nhập kho', [pnRow?.code, pnRow?.mode, pnRow?.received_qty], [pnInv.code, 'nhap', 5]);
+
 finish('Nghiệp vụ bán hàng');

@@ -22,7 +22,7 @@ import {
 import { VatReminder } from '../components/VatReminder.jsx';
 import { OrderDocsPanel } from './OrderDocs.jsx';
 import { OrderDocMenu, OrderDocLauncher } from '../components/DocMenu.jsx';
-import { SaleDetail } from './OrderInvoice.jsx';
+import { SaleDetail, PurchaseFromInvoice } from './OrderInvoice.jsx';
 import { PAY_TERMS, payTermLabel } from '../lib/pay-term.js';
 import { OrderLedger } from './OrderLedger.jsx';
 
@@ -470,6 +470,7 @@ export function OrderDetail({ id, onClose }) {
         {canSell && d.status !== 'huy' && <Btn icon="order" onClick={() => { onClose(); open('invoice-to-order', isDat ? { order_id: id } : { invoice_id: id }); }}
           title={isDat ? 'Gắn các hóa đơn đã lập trước của khách vào đơn này: hàng đã giao trừ vào phần còn phải giao'
             : 'Hóa đơn chưa có đơn đặt hàng: gắn vào đơn đặt hàng có sẵn của khách, hoặc gộp với các hóa đơn liên quan thành đơn mới'}>{isDat ? 'Gắn hóa đơn' : 'Liên kết đơn đặt hàng'}</Btn>}
+        {!isDat && d.delivery_count > 0 && <PurchaseFromInvoice orderId={id} code={d.code} date={invoiceDate(d)} live={d.status !== 'huy'} />}
         {canSell && d.delivered_value > 0 && <Btn icon="return" onClick={() => open('return', { order: d })}>Trả hàng</Btn>}
         <OrderDocMenu order={d} onTrack={d.status !== 'huy' && d.status !== 'nhap' ? () => setTab('docs') : null} />
       </>}>

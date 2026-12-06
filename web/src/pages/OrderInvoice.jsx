@@ -5,7 +5,8 @@
 import React, { useState } from 'react';
 import { useApp, useQ, useAction } from '../lib/store.jsx';
 import { money, qty as fq, dmy, todayVN } from '../lib/format.js';
-import { Btn, Pill, ErrorBox, Loading, Table, Modal, DateInput, ConfirmBtn, Tabs, Input, TextArea, Icon, useInline } from '../components/ui.jsx';
+import { Btn, Pill, ErrorBox, Loading, Table, Modal, DateInput, ConfirmBtn, Tabs, Input, TextArea, Icon, Select, Field, Note, useInline } from '../components/ui.jsx';
+import { useSuppliers } from '../lib/lookups.js';
 import { ChannelSelect } from '../components/ChannelSelect.jsx';
 import { exportXlsx } from '../lib/excel.js';
 import { OrderDetail } from './Sales.jsx';
@@ -81,6 +82,7 @@ export function OrderInvoiceDetail({ id, onClose }) {
         {canSell && <Btn kind="primary" icon="edit" onClick={() => { onClose(); open('order-form', { id: inv.order_id }); }}
           title={`Sửa hàng, số lượng, giá trên đơn đặt hàng ${inv.order_code} — hóa đơn ${inv.code} tự cập nhật theo`}>Chỉnh sửa</Btn>}
         {canSell && <Btn icon="check" busy={busy} disabled={!orderDirty && !noteDirty} onClick={saveInfo} title="Lưu người bán, kênh bán, ghi chú vừa sửa">Lưu</Btn>}
+        <PurchaseFromInvoice orderId={inv.order_id} deliveryId={id} code={inv.code} date={inv.delivery_date} live={live} />
         {canSell && o && lines.some((l) => l.returnable_qty > 0) && <Btn icon="return" onClick={() => open('return', { order: o, deliveryId: id, invoiceCode: inv.code })}>Trả hàng</Btn>}
         <Btn icon="print" onClick={() => open('doc', { kind: 'delivery', id, type: 'hoa_don' })}>In</Btn>
       </>}>
@@ -151,6 +153,55 @@ export function OrderInvoiceDetail({ id, onClose }) {
       ]} />}
     </Modal>
   );
+}
+
+// Nút "Lập phiếu nhập hàng" ở chi tiết hóa đơn bán (hàng 100% nhập từ NCC): chọn nhà cung cấp → mở màn nhập hàng có sẵn đúng hàng, số lượng
+// của hóa đơn (trừ phần đã tự nhập từ đơn đặt NCC giao thẳng), giá nhập theo lần nhập gần nhất từ NCC đó (chưa có thì giá nhập gần nhất / giá vốn).
+// Hóa đơn đã có phiếu nhập thì nút thành "Phiếu nhập PN…" để mở phiếu đó, không lập trùng.
+export function PurchaseFromInvoice({ orderId, deliveryId, code, date, live }) {
+  const { open, can, rpc, toast } = useApp();
+  const [pick, setPick] = useState(false);
+  const [sup, setSup] = useState('');
+  const [busy, setBusy] = useState(false);
+  const ok = can('nhap_hang');
+  const pq = useQ('purchase_orders', deliveryId ? [['src_delivery_id', 'eq', deliveryId]] : [['src_order_id', 'eq', orderId]], 'created_at desc', 20, ok);
+  const suppliers = useSuppliers();
+  if (!ok) return null;
+  const made = (pq.data || []).find((x) => x.status !== 'huy');
+  if (made) return <Btn icon="import" onClick={() => open('po', { id: made.id })} title={`Phiếu nhập đã lập cho hóa đơn ${code}`}>Phiếu nhập {made.code}</Btn>;
+  if (!live || !pq.data) return null;
+  const go = async () => {
+    if (!sup) { toast('Chưa chọn nhà cung cấp', 'err'); return; }
+    setBusy(true);
+    try {
+      // Hàng của hóa đơn (đơn vị cơ bản); bỏ phần đã tự nhập từ đơn đặt NCC khi NCC giao thẳng
+      const dls = deliveryId ? await rpc('q', { view: 'delivery_lines', filters: [['delivery_id', 'eq', deliveryId]], limit: 500 })
+        : await rpc('q', { view: 'delivery_lines', filters: [['order_id', 'eq', orderId]], limit: 2000 });
+      const dIds = [...new Set(dls.map((l) => l.delivery_id))];
+      const auto = dIds.length ? await rpc('q', { view: 'receipts', filters: [['delivery_id', 'in', dIds]], limit: 500 }) : [];
+      const need = new Map();
+      for (const l of dls) need.set(l.product_id, (need.get(l.product_id) || 0) + Number(l.qty || 0));
+      for (const g of auto.filter((x) => !x.cancelled_at)) for (const l of (typeof g.lines === 'string' ? JSON.parse(g.lines) : g.lines || [])) need.set(l.product_id, (need.get(l.product_id) || 0) - Number(l.qty || 0));
+      // Giá nhập gần nhất từ nhà cung cấp đã chọn
+      const recs = await rpc('q', { view: 'receipts', filters: [['supplier_id', 'eq', sup]], order: 'receipt_date desc', limit: 300 });
+      const price = new Map();
+      for (const g of recs.filter((x) => !x.cancelled_at)) for (const l of (typeof g.lines === 'string' ? JSON.parse(g.lines) : g.lines || [])) if (!price.has(l.product_id)) price.set(l.product_id, l.unit_cost);
+      const lines = [...need].filter(([, q]) => q > 1e-9).map(([product_id, qty]) => ({ product_id, qty, unit_cost: price.get(product_id) ?? null }));
+      if (!lines.length) { toast(`Hàng của hóa đơn ${code} đã có phiếu nhập từ đơn đặt NCC`, 'err'); return; }
+      setPick(false);
+      open('po-form', { mode: 'nhap', supplier_id: sup, lines, order_date: date, note: `Nhập hàng cho hóa đơn ${code}`,
+        src_order_id: deliveryId ? null : orderId, src_delivery_id: deliveryId || null });
+    } catch (e) { toast(e.message, 'err'); } finally { setBusy(false); }
+  };
+  return <>
+    <Btn icon="import" onClick={() => setPick(true)} title="Lập phiếu nhập hàng từ nhà cung cấp với đúng hàng, số lượng của hóa đơn này">Lập phiếu nhập hàng</Btn>
+    {pick && <Modal title={`Lập phiếu nhập hàng cho hóa đơn ${code}`} size="sm" onClose={() => setPick(false)}
+      footer={<><Btn onClick={() => setPick(false)}>Bỏ qua</Btn><Btn kind="primary" busy={busy} onClick={go}>Tiếp tục</Btn></>}>
+      <Field label="Nhà cung cấp"><Select value={sup} onChange={setSup} placeholder="Chọn nhà cung cấp" aria-label="Nhà cung cấp"
+        options={(suppliers.data || []).map((x) => ({ value: x.id, label: `${x.name}${x.code ? ` (${x.code})` : ''}` }))} /></Field>
+      <Note>Màn nhập hàng mở ra với sẵn hàng và số lượng của hóa đơn {code}, giá nhập theo lần nhập gần nhất từ nhà cung cấp này. Kiểm tra lại rồi bấm Hoàn thành để nhập kho.</Note>
+    </Modal>}
+  </>;
 }
 
 // Mở đúng chi tiết: hóa đơn HD của đơn đặt hàng (deliveryId) thì chi tiết hóa đơn đó; còn lại chi tiết đơn

@@ -179,7 +179,7 @@ function PayBox({ label, amount, onAmount, full, fundId, onFund, method, onMetho
 }
 
 // ===================== PHIẾU NHẬP HÀNG / ĐẶT HÀNG NHẬP =====================
-export function PurchasePos({ id, copy_id, mode: mode0, kind: kind0, sales_order_id, supplier_id: sup0, lines: lines0, product_id, onClose }) {
+export function PurchasePos({ id, copy_id, mode: mode0, kind: kind0, sales_order_id, supplier_id: sup0, lines: lines0, product_id, src_order_id, src_delivery_id, note: note0, order_date: date0, onClose }) {
   const { settings, open, can, rpc, toast } = useApp();
   const products = useProducts();
   const suppliers = useSuppliers();
@@ -190,8 +190,8 @@ export function PurchasePos({ id, copy_id, mode: mode0, kind: kind0, sales_order
   const src = id || copy_id;
   const [loaded, setLoaded] = useState(!src);
   const [f, setF] = useState({
-    mode: mode0 || (kind0 === 'dat_sx' || sales_order_id ? 'dat' : 'nhap'), kind: kind0 || 'mua_san', supplier_id: sup0 || '', order_date: todayVN(), expected_date: '',
-    sales_order_id: sales_order_id || '', prod_step: '', invoice_no: '', discount: 0, note: '', status: 'xac_nhan', code: '', status0: null,
+    mode: mode0 || (kind0 === 'dat_sx' || sales_order_id ? 'dat' : 'nhap'), kind: kind0 || 'mua_san', supplier_id: sup0 || '', order_date: date0 || todayVN(), expected_date: '',
+    sales_order_id: sales_order_id || '', prod_step: '', invoice_no: '', discount: 0, note: note0 || '', status: 'xac_nhan', code: '', status0: null,
     lines: (lines0 || []).map((l) => ({ key: ++seq, product_id: l.product_id, qty: l.qty, unit_price: l.unit_cost ?? null, discount: 0, conv: 1, note: '', sales_order_line_id: l.sales_order_line_id || null })),
     pay: { amount: null, fund_id: '', method: 'Chuyển khoản' },
   });
@@ -265,6 +265,7 @@ export function PurchasePos({ id, copy_id, mode: mode0, kind: kind0, sales_order
     const r = await run('save_purchase_order', {
       id: id || null, mode: f.mode, kind: f.kind, supplier_id: f.supplier_id, order_date: f.order_date, expected_date: f.expected_date || null,
       sales_order_id: f.sales_order_id || null, prod_step: f.prod_step || null, invoice_no: f.invoice_no, discount: num(f.discount), note: f.note,
+      src_order_id: src_order_id || null, src_delivery_id: src_delivery_id || null,
       status: action === 'draft' ? 'nhap' : 'xac_nhan', receive_now: action === 'receive' && !completedEdit, extra_costs: action === 'receive' && !completedEdit ? f.extra_costs || [] : undefined,
       lines: lines.map((l) => ({ id: l.id || null, product_id: l.product_id, qty: baseQty(l), unit_price: num(l.unit_price) / (l.conv || 1), discount: num(l.discount) / (l.conv || 1),
         unit_name: (l.conv || 1) !== 1 ? l.unit : null, sales_order_line_id: l.sales_order_line_id || null, note: (l.note || '').trim() || null })),
