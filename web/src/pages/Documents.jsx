@@ -644,13 +644,13 @@ export function DocDialog({ kind, id, keys, type: type0, pay, page, onClose }) {
                       : f.kind === 'money' ? <NumInput value={v === '' || v === undefined ? null : Number(v)} onChange={(x) => set(x === null ? (f.blank ? '' : '0') : String(x))} />
                       : f.kind === 'select' ? <Select value={v || ''} onChange={(x) => set(x || '')} options={f.options} aria-label={f.label} />
                       : f.kind === 'num' ? <Input value={v} onChange={(x) => set(x.replace(/[^\d]/g, ''))} inputMode="numeric" placeholder={f.placeholder} />
-                      : <Input value={v} onChange={set} maxLength={500} />}
+                      : <Input value={v} onChange={set} maxLength={500} placeholder={f.placeholder} />}
                   </Field>
                 );
               })}
               {!canSave && <div className="muted small">Bạn không có quyền lưu thay đổi; nội dung sửa ở đây chỉ dùng cho lần tải này.</div>}
               {type === 'yeu_cau_vat' && <div className="muted small">Thông tin bên mua lấy từ thẻ "Thông tin xuất hóa đơn" của khách. Đơn giá là giá trước thuế; cước vận chuyển và chiết khấu của đơn được thêm thành dòng riêng.</div>}
-              {type === 'hoa_don' && <div className="muted small">Nợ cũ tự tính = công nợ hiện tại của khách trừ phần của đơn này. Tổng số hộp tự tính từ quy cách đóng gói của sản phẩm (hộp lẻ tính 1 hộp).</div>}
+              {type === 'hoa_don' && <div className="muted small">Nợ cũ tự tính = công nợ hiện tại của khách trừ phần của đơn này. Tổng số hộp tự tính từ quy cách đóng gói của sản phẩm (hộp lẻ tính 1 hộp). Ô Quy cách từng dòng để trống thì in quy cách tự tính (chữ mờ); gõ vào để in đúng cách đóng thực tế.</div>}
             </SideGroup>}
             {ready && type === 'doi_chieu_tt' && data.payBase && data.o && <ReceiptAlloc order={data.o} cutoff={String(info.date_doi_chieu_tt || '').slice(0, 10)}
               canPay={can('thu_chi')} onDone={() => setReload((x) => x + 1)} />}

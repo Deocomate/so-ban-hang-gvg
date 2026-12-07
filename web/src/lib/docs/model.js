@@ -394,7 +394,14 @@ export function progressRound(data, info = {}) {
   const cur = st.offsets.filter((x) => x.date >= day).reduce((t, x) => t + x.amount, 0);
   return { st, ratio, cutoff, cur, prev: st.offset - cur, left: st.deposit - st.offset };
 }
-export function editableFields(type, data, info) {
+// Ô sửa quy cách đóng gói từng dòng hàng (in dưới tên hàng / ở cột quy cách); trống = tự tính theo quy cách sản phẩm
+const PACK_DOCS = ['hoa_don', 'don_dat_hang', 'bien_ban', 'phieu_xuat_kho', 'phieu_dong_hang', 'hd_van_chuyen'];
+function packFields(type, data) {
+  if (!PACK_DOCS.includes(type) || !data.o) return [];
+  return goodsLines(type, data).map((l) => ({ key: l.key, label: `Quy cách: ${l.name}`, wide: true, placeholder: l.autoPack || 'Trống = không ghi quy cách' }));
+}
+export function editableFields(type, data, info) { return [...baseFields(type, data, info), ...packFields(type, data)]; }
+function baseFields(type, data, info) {
   const dateKey = type === 'phieu_thu' ? 'doc_date' : `date_${type}`;
   const D = { key: dateKey, label: 'Ngày trên chứng từ', kind: 'date' };
   if (type === 'hoa_don') return [D, { key: 'recv_phone', label: 'SĐT nhận hàng' }, { key: 'recv_address', label: 'Địa chỉ nhận hàng', wide: true },
@@ -491,18 +498,22 @@ export const invoiceTotal = (data) => (data.d?.inv ? Number(data.d.inv.total) ||
 export const invoiceVat = (data, goods) => (data.d?.inv ? invoiceTotal(data) - goods - Number(data.d.shipping_fee || 0) + invoiceReturned(data) : Number(data.d?.vat || 0));
 
 // Dòng hàng của chứng từ
-export function goodsLines(type, data) {
+// Quy cách đóng gói sửa tay trên hộp in (pack_<mã dòng đơn>): thực tế đóng hộp có khi khác quy cách khai ở sản phẩm; trống = tự tính
+export const packKey = (ol, i) => `pack_${ol?.id ?? i}`;
+export function goodsLines(type, data, info) {
   const useDel = PER_DELIVERY.includes(type) && data.d;
   const byId = Object.fromEntries((data.lines || []).map((l) => [l.id, l]));
   // Dòng bán theo đơn vị quy đổi (hộp, thùng…): in số lượng và đơn giá theo đơn vị đó; quy cách, trọng lượng tính theo đơn vị cơ bản
   const src = useDel ? data.dlines.map((l) => ({ product_id: l.product_id, sku: l.sku, name: l.product_name, unit: l.unit, bq: Number(l.qty), bprice: Number(l.unit_price_net), total: Number(l.revenue), ol: byId[l.order_line_id] }))
     : data.lines.filter((l) => Number(l.eff_qty) > 0).map((l) => ({ product_id: l.product_id, sku: l.sku, name: l.product_name, unit: l.unit, bq: Number(l.eff_qty),
       bprice: Number(l.unit_price) * (1 - Number(l.discount_pct || 0) / 100), total: Number(l.line_total), ol: l }));
-  return src.map(({ ol, bq, bprice, ...l }) => {
+  return src.map(({ ol, bq, bprice, ...l }, i) => {
     const p = data.prods[l.product_id] || {}; const conv = Number(ol?.unit_conv) || 1;
-    const pk = conv === 1 ? packing(bq, p.units_per_pack, p.pack_unit, l.unit) : { text: `= ${bq.toLocaleString('vi-VN')} ${String(l.unit || '').toLowerCase()}`, boxes: bq / conv };
+    const auto = conv === 1 ? packing(bq, p.units_per_pack, p.pack_unit, l.unit) : { text: `= ${bq.toLocaleString('vi-VN')} ${String(l.unit || '').toLowerCase()}`, boxes: bq / conv };
+    const own = String(info?.[packKey(ol, i)] ?? '').trim();
+    const pk = own ? { ...auto, text: own } : auto;
     const note = ol?.note || '';
-    return { ...l, unit: conv === 1 ? l.unit : ol.unit_name, qty: bq / conv, price: bprice * conv, note, pack: pk.text, boxes: pk.boxes,
+    return { ...l, key: packKey(ol, i), autoPack: auto.text, unit: conv === 1 ? l.unit : ol.unit_name, qty: bq / conv, price: bprice * conv, note, pack: pk.text, boxes: pk.boxes,
       packUnit: conv !== 1 ? String(ol.unit_name).toLowerCase() : p.units_per_pack ? (p.pack_unit || 'hộp') : null, kg: weightOf(bq, p), sub: [pk.text, note].filter(Boolean).join('\n') };
   });
 }
@@ -541,7 +552,7 @@ export function buildDoc(type, data, ds, info) {
 
   if (type === 'hoa_don' || type === 'don_dat_hang') {
     const o = data.o; const isInv = type === 'hoa_don';
-    const g = goodsLines(type, data);
+    const g = goodsLines(type, data, info);
     blocks.push({ t: 'letterhead', logo: prof.logo, lines: headerLines(prof, { nameSize: 12 }), size: isInv ? 10.5 : 9, gap: isInv ? 2.5 : 2 });
     blocks.push({ t: 'title', text: isInv ? 'HÓA ĐƠN BÁN HÀNG' : 'ĐƠN ĐẶT HÀNG', size: 18, mt: 8 });
     blocks.push(P(dateLine(info[`date_${type}`]), { align: 'center', size: 9.5, mb: 10 }));
@@ -624,7 +635,7 @@ export function buildDoc(type, data, ds, info) {
   }
 
   if (type === 'bien_ban') {
-    const o = data.o; const g = goodsLines(type, data);
+    const o = data.o; const g = goodsLines(type, data, info);
     blocks.push({ t: 'letterhead', logo: prof.logo, lines: headerLines(prof, { nameSize: 10.5, compactContact: true, bank: false }), size: 10, gap: 4, rule: true, centerTitle: true });
     blocks.push({ t: 'title', text: 'BIÊN BẢN BÀN GIAO HÀNG HÓA', size: 14, mt: 20, mb: 12 });
     blocks.push(P([{ text: `Hôm nay, ${dateLine(info.date_bien_ban, false)}`, i: true }, { text: `, tại ${info.place || ''}, chúng tôi gồm có:` }], { size: 11, lh: 1.35, mb: 3 }));
@@ -649,7 +660,7 @@ export function buildDoc(type, data, ds, info) {
   }
 
   if (type === 'phieu_xuat_kho') {
-    const o = data.o; const g = goodsLines(type, data); const showPrice = cfg.show_price;
+    const o = data.o; const g = goodsLines(type, data, info); const showPrice = cfg.show_price;
     blocks.push({ t: 'cols', cols: [{ width: '*', lines: [{ text: `Đơn vị: ${prof.legal_name || prof.name}`, b: true }, prof.address && { text: `Địa chỉ: ${prof.address}` }].filter(Boolean) },
       cfg.show_form ? { width: 220, align: 'center', lines: text('form_xuat').split('\n').map((t, i) => ({ text: t, b: i === 0, i: i > 0, size: i ? 8 : 9.5 })) } : null].filter(Boolean), size: 10 });
     blocks.push({ t: 'title', text: 'PHIẾU XUẤT KHO', size: 16, mt: 16 });

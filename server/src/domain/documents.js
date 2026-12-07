@@ -21,6 +21,8 @@ const FIELDS = ['recv_name', 'recv_phone', 'recv_address', 'driver_name', 'drive
 
 // Chữ ký đặt trên chứng từ: signs_<loại chứng từ> = JSON [{ s: mã mẫu chữ ký, p: trang, x, y, w (pt) }]
 const SIGNS_KEY = /^signs_[a-z_]{2,30}$/;
+// Quy cách đóng gói sửa tay từng dòng hàng trên hộp in: pack_<mã dòng đơn>
+const PACK_KEY = /^pack_[A-Za-z0-9-]{1,64}$/;
 const HEADER_KEY = /^hdr_[a-z_]{2,30}_(name|legal_name|address|phone|email|website|tax_code|bank_line|representative|logo)$/;
 
 function cleanSigns(v) {
@@ -55,6 +57,7 @@ export function save_doc_info(p) {
   for (const k of FIELDS) if (p.data && k in p.data) d[k] = p.data[k] == null ? null : String(p.data[k]).slice(0, 500);
   // Đầu trang sửa riêng cho chứng từ: hdr_<loại chứng từ>_<trường>
   for (const k of Object.keys(p.data || {})) if (HEADER_KEY.test(k)) d[k] = p.data[k] == null ? null : String(p.data[k]).slice(0, 500);
+  for (const k of Object.keys(p.data || {})) if (PACK_KEY.test(k)) d[k] = p.data[k] == null ? null : String(p.data[k]).slice(0, 200);
   for (const k of Object.keys(p.data || {})) if (SIGNS_KEY.test(k)) d[k] = cleanSigns(p.data[k]);
   const cur = json(one(`select data from doc_info where ref_type = ? and ref_id = ?`, t, p.ref_id)?.data);
   run(`insert into doc_info (book_id, ref_type, ref_id, data, updated_by, updated_at) values (?, ?, ?, ?, ?, ?)

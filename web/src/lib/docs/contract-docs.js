@@ -100,7 +100,7 @@ function payReconcile(data, ds, info, prof, N, code) {
 
 // Hợp đồng vận chuyển theo đợt giao hoặc cả đơn
 function transportDoc(data, ds, info, prof, N) {
-  const blocks = []; const type = 'hd_van_chuyen'; const g = goodsLines(type, data); const legal = prof.legal_name || prof.name;
+  const blocks = []; const type = 'hd_van_chuyen'; const g = goodsLines(type, data, info); const legal = prof.legal_name || prof.name;
   blocks.push({ t: 'cols', size: 10.5, cols: [{ width: '*', lines: [{ text: String(legal).toUpperCase(), b: true }] }, { width: '*', align: 'center', lines: [{ text: NATION, b: true }, { text: MOTTO, b: true }] }] });
   blocks.push({ t: 'title', text: 'HỢP ĐỒNG VẬN CHUYỂN', size: 15, mt: 10, mb: 2 });
   blocks.push(P([{ text: `Hà Nội, ${dateLine(info.date_hd_van_chuyen, false)}`, i: true }], { align: 'center', size: 10.5, mb: 4 }));

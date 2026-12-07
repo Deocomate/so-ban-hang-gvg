@@ -224,7 +224,7 @@ export function tokenValues(type, data, ds, info, sep = ',') {
   }
 
   // Đơn hàng / phiếu giao: hóa đơn, đơn đặt hàng, biên bản, phiếu xuất kho, hợp đồng vận chuyển
-  const g = goodsLines(type, data);
+  const g = goodsLines(type, data, info);
   g.forEach((l, i) => {
     const p = data.prods[l.product_id] || {}; const per = weightPerUnit(p) * (Number(p.units_per_pack) || 0);
     items.push({ STT: String(i + 1), Ma_Hang: l.sku || '', Ten_Hang: l.name || '', Ghi_Chu_Hang: l.note || '', Quy_Cach: l.pack || '', Quy_Cach_Ghi_Chu: l.sub || '',
