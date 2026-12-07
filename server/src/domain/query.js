@@ -25,6 +25,8 @@ function value(col, v) {
 // Giới hạn theo thiết lập: nhân viên chỉ thấy hàng thuộc nhóm hàng được giao, khách mình phụ trách
 export function scope(v, b, where, args) {
   if (isOwner(b) || !ctx.uid) return;
+  // Sổ quỹ: người không có quyền xem chi phí vận hành (vd. nhân viên bán hàng được thu tiền) không thấy các phiếu trả chi phí
+  if (v === 'payments' && !can(b, 'xem_chi_phi')) where.push(`kind <> 'chi_phi'`);
   const s = bookSettings(b);
   if (v === 'products' && s.category_perm) {
     const cats = json(one(`select categories from book_members where book_id = ? and user_id = ?`, b, ctx.uid)?.categories, []);

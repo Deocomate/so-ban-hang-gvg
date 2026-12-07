@@ -43,6 +43,18 @@ await E('Không có quyền xem đơn nhập', () => api.q('purchase_orders', TH
 await E('Nhân viên không cấp quyền cho người khác', () => api.call('admin_save_user', { id: xem, books: { [TH]: { access: 'owner' } } }), 'Tổng quản trị');
 await E('Nhân viên không gọi được upsert_member', () => api.call('upsert_member', { book_id: TH, email: 'xem@gomsu.vn', role: 'owner' }), 'Tổng quản trị');
 
+G('Nhân viên bán hàng được thu tiền nhưng không thấy chi phí vận hành');
+api.as(admin);
+const tm = (await api.q('funds', TH)).find((f) => f.name === 'Tiền mặt').id;
+await api.call('save_expense', { book_id: TH, request_id: rid(), date: TODAY(), category: 'Thuê mặt bằng', amount: 500000, pay_now: { fund_id: tm } });
+C('Chủ sổ thấy phiếu trả chi phí', (await api.q('payments', TH)).some((x) => x.kind === 'chi_phi'), true);
+const thu = await api.user('thu@gomsu.vn');
+await api.call('admin_save_user', { id: thu, books: { [TH]: { access: 'staff', role_id: role('Nhân viên bán hàng') } } });
+api.as(thu);
+const seen = await api.q('payments', TH);
+C('Mở được sổ quỹ nhưng không thấy phiếu trả chi phí', seen.some((x) => x.kind === 'chi_phi'), false);
+await E('Không xem được chi phí vận hành', () => api.q('expenses', TH), 'Xem chi phí');
+api.as(admin);
 G('Sửa vai trò áp dụng cho mọi người dùng vai trò đó');
 api.as(admin);
 await api.call('admin_save_role', { id: role('Chỉ xem'), name: 'Chỉ xem', perms: ['xem_ban_hang'] });
@@ -65,6 +77,6 @@ await api.call('admin_save_user', { id: ban, is_admin: false, books: { [TH]: { a
 C('Bỏ Tổng quản trị → theo quyền được chọn lại', (await api.sql(`select is_admin from users where id = ?`, [ban]))[0].is_admin, 0);
 C('… còn đúng 1 sổ với vai trò Thủ kho', Object.keys(await permsOf(ban)).sort(), ['kho', 'nhap_hang', 'xem_ban_hang', 'xem_nhap_hang']);
 const log = await api.call('admin_security_log', {});
-C('Mọi lần cấp quyền ghi vào nhật ký bảo mật', log.filter((x) => x.event === 'user_updated').length, 5);
+C('Mọi lần cấp quyền ghi vào nhật ký bảo mật', log.filter((x) => x.event === 'user_updated').length, 6);
 
 finish('Phân quyền');
