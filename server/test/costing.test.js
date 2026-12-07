@@ -74,6 +74,18 @@ await api.call('save_product', { book_id: TH, id: p.id, sku: p.sku, name: p.name
 pr = (await api.sql(`select * from products where id = ?`, [p.id]))[0];
 C('Tồn kho đánh giá lại theo giá cố định mới', pr.stock_value, Math.round(pr.on_hand * 20000));
 
+G('Sửa giá vốn trung bình ở phiếu hàng hóa');
+await api.call('change_cost_method', { book_id: TH, method: 'avg', mode: 'new', confirm: true });
+await api.call('save_product', { book_id: TH, id: p.id, sku: p.sku, name: p.name, unit: p.unit, product_type: p.product_type, new_avg_cost: 30000 });
+pr = (await api.sql(`select * from products where id = ?`, [p.id]))[0];
+C('Tồn kho tính theo giá vốn mới', [pr.stock_value, pr.last_cost], [Math.round(pr.on_hand * 30000), 30000]);
+C('Thẻ kho có dòng Sửa giá vốn', (await api.sql(`select count(*) as n from stock_moves where product_id = ? and doc_type = 'sua_gia_von'`, [p.id]))[0].n, 1);
+const so2 = await api.call('save_sales_order', { book_id: TH, request_id: rid(), customer_id: KL, order_date: TODAY(), lines: [{ product_id: p.id, qty: 2 }], deliver_now: true });
+C('Đơn bán sau đó tính giá vốn mới', (await api.one('sales_orders', TH, [['id', 'eq', so2.id]])).cogs, 60000);
+await api.call('change_cost_method', { book_id: TH, method: 'avg', mode: 'from', from: TODAY(), confirm: true });
+C('Tính lại sổ kho vẫn giữ giá vốn đã sửa', (await api.one('sales_orders', TH, [['id', 'eq', so2.id]])).cogs, 60000);
+await api.call('save_product', { book_id: TH, id: p.id, sku: p.sku, name: p.name, unit: p.unit, product_type: p.product_type, new_avg_cost: 30000 });
+C('Lưu lại cùng giá thì không ghi thêm', (await api.sql(`select count(*) as n from stock_moves where product_id = ? and doc_type = 'sua_gia_von'`, [p.id]))[0].n, 1);
 G('Ràng buộc');
 await api.call('update_book_settings', { book_id: TH, settings: { lock_date: first } });
 await E('Không áp dụng từ ngày đã khóa sổ', () => api.call('cost_method_preview', { book_id: TH, method: 'avg', mode: 'from', from: first }), 'khóa');

@@ -385,7 +385,8 @@ export function ProductForm({ id, copy_of, type: type0, onClose, onSaved }) {
               && <Field label="Giá vốn" hint={svc ? 'Tính vào giá vốn mỗi lần bán dịch vụ' : 'Giá vốn của tồn kho ban đầu'}><NumInput min={0} value={f.cost} onChange={(v) => set('cost', v)} /></Field>}
             {can('xem_gia_von') && !isNew && stocked && (settings.cost_method === 'fixed'
               ? <Field label="Giá vốn cố định" hint="Sửa thì tồn kho được đánh giá lại theo giá mới từ hôm nay; đơn đã giao giữ nguyên"><NumInput min={0} value={f.fixed_cost} onChange={(v) => set('fixed_cost', v)} /></Field>
-              : <Field label="Giá vốn trung bình" hint="Tự tính theo nhập xuất kho"><Input value={money(f.avg_cost)} onChange={() => {}} disabled /></Field>)}
+              : <Field label="Giá vốn trung bình" hint={f.new_avg_cost != null && f.new_avg_cost !== '' ? 'Lưu thì tồn kho hiện có tính theo giá mới từ hôm nay; đơn đã giao giữ nguyên' : 'Tự tính theo nhập xuất kho; sửa được khi cần'}>
+                <NumInput min={0} value={f.new_avg_cost ?? Math.round(f.avg_cost || 0)} onChange={(v) => set('new_avg_cost', v)} /></Field>)}
             {pn.map((label, i) => <Field key={label} label={label}><NumInput min={0} value={f[`price${i + 1}`]} onChange={(v) => set(`price${i + 1}`, v)} /></Field>)}
           </div>
         </Section>

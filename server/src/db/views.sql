@@ -492,7 +492,7 @@ select m.id, m.book_id, m.product_id, p.sku, p.name as product_name, p.unit, m.m
   case m.doc_type when 'dau_ky' then 'Tồn đầu kỳ' when 'nhap' then 'Nhập hàng' when 'tra_ncc' then 'Trả nhà cung cấp'
     when 'giao' then 'Giao hàng (bán)' when 'tra_hang' then 'Khách trả hàng' when 'dieu_chinh' then 'Điều chỉnh kho'
     when 'san_xuat' then case when m.qty > 0 then 'Sản xuất (thành phẩm)' else 'Sản xuất (xuất nguyên liệu)' end
-    when 'chenh_lech' then 'Chênh lệch giá vốn' when 'danh_gia_lai' then 'Đánh giá lại tồn kho' else m.doc_type end as doc_label,
+    when 'chenh_lech' then 'Chênh lệch giá vốn' when 'danh_gia_lai' then 'Đánh giá lại tồn kho' when 'sua_gia_von' then 'Sửa giá vốn' else m.doc_type end as doc_label,
   m.doc_id, m.doc_code, m.line_id, m.note, m.created_at,
   coalesce(so.code, po.code) as order_code, so.id as order_id, po.id as po_id, coalesce(c.name, s.name) as party_name, sa.reason as adj_reason
 from stock_moves m join products p on p.id = m.product_id

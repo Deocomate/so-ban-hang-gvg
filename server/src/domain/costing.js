@@ -41,6 +41,23 @@ export function setFixedCost(b, pid, cost) {
   } else run(`update products set fixed_cost = ?, updated_at = ? where id = ?`, c, nowIso(), pid);
 }
 
+// Sửa tay giá vốn trung bình của một hàng hóa (sổ dùng giá vốn trung bình): tồn kho hiện có tính lại theo giá mới từ hôm nay
+// (dòng "Sửa giá vốn" trên thẻ kho); đơn đã giao giữ nguyên, lần xuất sau tính theo giá mới, lần nhập sau lại bình quân như thường
+export function setAvgCost(b, pid, cost) {
+  const c = num(cost);
+  if (c == null || c < 0) fail('Giá vốn không được âm');
+  const p = one(`select * from products where id = ? and book_id = ?`, pid, b);
+  if (!p || p.is_kit || p.product_type === 'dich_vu' || costMethod(b) !== 'avg') return;
+  const cur = p.on_hand > 0 ? p.stock_value / p.on_hand : p.last_cost;
+  if (rnd(cur, 2) === rnd(c, 2)) return;
+  if (!can(b, 'xem_gia_von')) fail('Bạn không có quyền xem / sửa giá vốn');
+  checkDate(b, today());
+  const nv = p.on_hand > 0 ? rnd(p.on_hand * c) : p.stock_value;
+  insert('stock_moves', { book_id: b, product_id: pid, move_date: today(), qty: 0, value: rnd(nv - p.stock_value), unit_cost: c, doc_type: 'sua_gia_von', doc_id: pid,
+    doc_code: null, line_id: null, balance_qty: p.on_hand, balance_value: nv, note: `Sửa giá vốn ${Math.round(cur)} → ${c}`, created_by: ctx.uid, created_at: nowIso() });
+  run(`update products set stock_value = ?, last_cost = ?, updated_at = ? where id = ?`, nv, c, nowIso(), pid);
+}
+
 // Chạy lại sổ kho của sổ theo đúng thứ tự đã ghi, tính lại giá trị mọi biến động có ngày từ `from` trở đi theo phương pháp `method`,
 // rồi cập nhật giá vốn trên phiếu giao, khách trả, điều chỉnh, sản xuất, trả NCC và tồn kho từng mã.
 export function recost(b, method, from) {
@@ -62,6 +79,7 @@ export function recost(b, method, from) {
       // Trước ngày áp dụng: giữ nguyên giá trị đã ghi
       s.q = qty6(s.q + m.qty); s.v += m.value;
       if (m.qty) s.last = s.q > 0 ? s.v / s.q : m.qty > 0 ? m.value / m.qty : s.last;
+      if (m.doc_type === 'sua_gia_von') s.last = s.q > 0 ? s.v / s.q : m.unit_cost;
       track(m, m.value);
       continue;
     }
@@ -77,6 +95,14 @@ export function recost(b, method, from) {
     }
     s.touched = true;
     const q = m.qty; const t = m.doc_type;
+    // Giá vốn sửa tay: giá vốn trung bình đưa về đúng giá đã sửa tại thời điểm đó (giá vốn cố định thì không tác dụng)
+    if (t === 'sua_gia_von') {
+      if (method === 'fixed') { upd(0, m.unit_cost, s.q, s.v, m.id); continue; }
+      const target = s.q > 0 ? rnd(s.q * m.unit_cost) : s.v;
+      const dv = rnd(target - s.v); s.v = target; s.last = s.q > 0 ? s.v / s.q : m.unit_cost;
+      upd(dv, m.unit_cost, s.q, s.v, m.id);
+      continue;
+    }
     let v; let adj = 0;
     if (method === 'fixed') {
       const f = F(m.product_id);

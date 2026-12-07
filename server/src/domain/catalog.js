@@ -3,7 +3,7 @@ import { ctx, fail, one, run, insert, uuid, nowIso, num, int, bool, nz, trimNz, 
 import { requirePerm, newMasterCode, nextCode, once, bookSettings, can } from './access.js';
 import { json } from '../lib/context.js';
 import { doAdjust, saveUnits } from './stock.js';
-import { setFixedCost } from './costing.js';
+import { setFixedCost, setAvgCost } from './costing.js';
 
 // Trường thông tin khách hàng có thể đặt bắt buộc (Thiết lập → Khách hàng)
 export const CUSTOMER_FIELDS = { phone: 'Điện thoại', address: 'Địa chỉ', contact: 'Người liên hệ', kind: 'Nhóm khách', email: 'Email', birthday: 'Ngày sinh',
@@ -82,6 +82,8 @@ export function save_product(p) {
   }
   // Giá vốn cố định (dùng khi sổ chọn phương pháp giá vốn cố định); sổ đang dùng thì tồn kho đánh giá lại theo giá mới
   if (p.fixed_cost !== undefined && p.fixed_cost !== null && p.fixed_cost !== '' && !kit && !svc) setFixedCost(b, pid, p.fixed_cost);
+  // Giá vốn trung bình sửa tay (chỉ gửi khi người dùng sửa ô giá vốn)
+  if (p.new_avg_cost !== undefined && p.new_avg_cost !== null && p.new_avg_cost !== '' && !kit && !svc && p.id) setAvgCost(b, pid, p.new_avg_cost);
   if (kit) {
     run(`delete from kit_items where kit_id = ?`, pid);
     let n = 0;
