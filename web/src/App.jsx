@@ -20,6 +20,7 @@ import { GEAR_MENU, ALL_SECTIONS, canSee } from './lib/settings-nav.js';
 import { setExportGuard } from './lib/excel.js';
 import { setPriceDecimals } from './lib/format.js';
 import { ModalHost } from './pages/modals.jsx';
+import { reopenPos } from './pages/OrderPos.jsx';
 import { ShippingPage } from './pages/Shipping.jsx';
 import { BankPage } from './pages/BankTxns.jsx';
 import { Bell, NotifyPanel, useNotifications, openLink } from './components/Notify.jsx';
@@ -289,6 +290,8 @@ function Shell() {
   const [route, setRoute] = useState(() => readHash() || { id: 'tong-quan', sub: '' });
   const { id: page, sub } = route;
   const [moreOpen, setMoreOpen] = useState(false);
+  // Tải lại trang khi đang ở màn hình Bán hàng: mở lại đúng đơn đang làm
+  useEffect(() => { if (book) reopenPos(book, open); }, [book?.id]);
   const [quickOpen, setQuickOpen] = useState(false);
   const [notifyOpen, setNotifyOpen] = useState(false);
   const notif = useNotifications();

@@ -28,6 +28,19 @@ const lsDel = (k) => { try { localStorage.removeItem(k); } catch (e) { /* bỏ q
 // Đơn mới đang làm dở (chưa lưu) giữ trên máy này theo từng sổ: đóng màn hình / chuyển trang / tải lại rồi mở Bán hàng vẫn còn nguyên.
 // Chỉ xóa khi đã lưu đơn hoặc bấm "Bỏ đơn".
 const draftKey = (book) => `gomsu.pos_draft.${book?.id || ''}`;
+// Sửa đơn đã có: thay đổi chưa lưu giữ theo từng đơn, chỉ khôi phục khi đơn trên máy chủ chưa đổi từ lúc mở (stamp)
+const editKey = (id) => `gomsu.pos_edit.${id}`;
+// Màn hình Bán hàng đang mở trong tab này: tải lại trang (F5) thì tự mở lại đúng đơn đang làm
+const POS_OPEN_KEY = 'gomsu.pos_open';
+let posRestored = false;
+export function reopenPos(book, open) {
+  if (posRestored || !book) return;
+  posRestored = true;
+  try {
+    const m = JSON.parse(sessionStorage.getItem(POS_OPEN_KEY) || 'null');
+    if (m?.book === book.id) open('order-form', m.props || {});
+  } catch (e) { /* bỏ qua */ }
+}
 function readDraft(book, kind0, cust0) {
   try {
     const d = JSON.parse(localStorage.getItem(draftKey(book)) || 'null');
@@ -107,6 +120,7 @@ export function OrderPos({ id, copy_id, copy_delivery_id, kind: kind0, customer_
   const [loaded, setLoaded] = useState(fresh);
   const [upd, setUpd] = useState(null); // hộp "Cập nhật hóa đơn": báo trước những gì phần mềm sẽ tự làm khi lưu
   const [armClose, setArmClose] = useState(false);
+  const editBase = useRef(null); // {stamp, f}: bản đơn vừa tải từ máy chủ (sửa đơn)
   const [showCharges, setShowCharges] = useState(false);
   const [promos, setPromos] = useState([]); const [showPromo, setShowPromo] = useState(false); const [ask, setAsk] = useState(null);
   // Đơn đặt: chọn luôn nơi sản xuất / mua, tạo đơn nhập ngay khi xác nhận đơn
@@ -156,12 +170,19 @@ export function OrderPos({ id, copy_id, copy_delivery_id, kind: kind0, customer_
       const op = await rpc('order_promos', { order_id: id });
       setPromos(op.map((x) => (x.kind === 'promo' ? { kind: 'promo', id: x.ref_id } : x.kind === 'points' ? { kind: 'points', points: x.points } : { kind: x.kind, code: x.code })));
       const promoSum = op.reduce((t, x) => t + x.amount, 0);
-      setF((s) => ({ ...s, kind: o.kind, customer_id: o.customer_id, channel: o.channel || '', order_date: o.order_date, due_date: o.due_date || '', staff: o.staff || '',
+      const stamp = JSON.stringify([o.status, o.order_total, o.delivery_count, ls.map((l) => [l.id, l.qty, l.cancelled_qty, l.unit_price, l.discount_pct, l.delivered_qty, l.note || '', l.pack_note || ''])]);
+      let saved = null; try { saved = JSON.parse(localStorage.getItem(editKey(id)) || 'null'); } catch (e) { /* bỏ qua */ }
+      if (saved && saved.stamp !== stamp) { lsDel(editKey(id)); saved = null; }
+      if (saved?.f?.lines) seq = Math.max(seq, ...saved.f.lines.map((l) => Number(l.key) || 0));
+      setF((s) => { const server = { ...s, kind: o.kind, customer_id: o.customer_id, channel: o.channel || '', order_date: o.order_date, due_date: o.due_date || '', staff: o.staff || '',
         note: o.note || '', discount: Math.max(0, (o.discount || 0) - promoSum), shipping_fee: o.shipping_fee, vat_rate: o.vat_rate || 0, price_book_id: o.price_book_id || '', price_level: o.price_level || '', pay_term: o.pay_term || 'mac_dinh', pay_ratio: o.pay_ratio || 70, transport: trip ? { driver_id: trip.driver_id, amount: trip.amount, payer: trip.payer, collect: trip.collect, note: trip.note || '' } : null, status0: o.status, code: o.code, delivery_count: o.delivery_count || 0, paid_net: o.paid_net || 0, customer0: o.customer_id,
         delivered0: ls.filter((l) => l.delivered_qty > 0).map((l) => ({ id: l.id, sku: l.sku, product_id: l.product_id, delivered: l.delivered_qty })),
         lines: ls.filter((l) => l.qty - (l.cancelled_qty || 0) > 0 || l.delivered_qty > 0).map((l) => { const c = l.unit_conv || 1; return { key: ++seq, id: l.id, product_id: l.product_id,
           qty: (l.qty - (l.cancelled_qty || 0)) / c, unit_price: l.unit_price * c, unit: l.unit_name || l.unit, conv: c, delivered: l.delivered_qty || 0,
-          discount_pct: l.discount_pct, po_line_id: l.po_line_id, note: l.note || '', pack_note: l.pack_note || '', manual: true, deal: !!l.custom_price }; }) }));
+          discount_pct: l.discount_pct, po_line_id: l.po_line_id, note: l.note || '', pack_note: l.pack_note || '', manual: true, deal: !!l.custom_price }; }) };
+        editBase.current = { stamp, f: JSON.stringify(server) };
+        return saved?.f ? { ...server, ...saved.f } : server; });
+      if (saved?.f) toast(`Đã khôi phục các thay đổi chưa lưu của đơn ${o.code}`);
       setLoaded(true);
     })().catch((e) => toast(e.message, 'err'));
   }, [id]);
@@ -298,15 +319,27 @@ export function OrderPos({ id, copy_id, copy_delivery_id, kind: kind0, customer_
   // Đơn mới: đóng là giữ lại đơn đang làm; bỏ đơn bằng nút "Bỏ đơn". Sửa đơn đã có: đóng là bỏ các thay đổi (bấm hai lần)
   const tryClose = () => {
     if (fresh) { if (f.lines.length) toast('Đã giữ lại đơn đang làm — bấm Bán hàng để làm tiếp'); onClose(); return; }
-    if (f.lines.length && !armClose) { setArmClose(true); return; } onClose();
+    if (f.lines.length && !armClose) { setArmClose(true); return; } if (id) lsDel(editKey(id)); onClose();
   };
   const discard = () => { if (!armClose) { setArmClose(true); return; } lsDel(draftKey(book)); onClose(); };
   const firstSave = useRef(true);
   useEffect(() => {
-    if (!fresh) return;
+    if (id || !loaded) return;
     if (firstSave.current) { firstSave.current = false; if (!f.lines.length) return; }
     if (f.lines.length) lsSet(draftKey(book), JSON.stringify({ f, source })); else lsDel(draftKey(book));
-  }, [f, source]);
+  }, [f, source, loaded]);
+  // Sửa đơn: giữ thay đổi chưa lưu (khác bản trên máy chủ) để F5 / mất mạng không mất
+  useEffect(() => {
+    if (!id || !loaded || !editBase.current) return;
+    const cur = JSON.stringify(f);
+    if (cur === editBase.current.f) lsDel(editKey(id)); else lsSet(editKey(id), JSON.stringify({ stamp: editBase.current.stamp, f }));
+  }, [f, loaded]);
+  // Đánh dấu màn hình đang mở (theo tab): F5 mở lại đúng đơn; đóng màn hình thì bỏ dấu
+  useEffect(() => {
+    const props = id ? { id, then_contract } : loaded ? { then_contract } : { copy_id, copy_delivery_id, kind: kind0, customer_id: cust0, quote_id, then_contract };
+    try { sessionStorage.setItem(POS_OPEN_KEY, JSON.stringify({ book: book?.id, props: JSON.parse(JSON.stringify(props)) })); } catch (e) { /* bỏ qua */ }
+  }, [id, loaded]);
+  useEffect(() => () => { try { sessionStorage.removeItem(POS_OPEN_KEY); } catch (e) { /* bỏ qua */ } }, []);
 
   const submit = async (mode, print, confirmed, agreed) => {
     const lines = f.lines.filter((l) => l.product_id && Number(l.qty) > 0);
@@ -348,7 +381,7 @@ export function OrderPos({ id, copy_id, copy_delivery_id, kind: kind0, customer_
       } catch (e) { toast('Đã lưu đơn nhưng chưa đặt được xưởng / nhà cung cấp: ' + e.message, 'err'); }
     }
     if (r) {
-      if (fresh) lsDel(draftKey(book));
+      if (id) lsDel(editKey(id)); else lsDel(draftKey(book));
       onClose();
       if (r.notices?.length) toast(`Đã tự động xử lý đơn ${r.code}: ${r.notices.join('; ')}`);
       if (r.checks?.length) toast(`Giấy tờ liên quan cần kiểm tra (đã ghi vào lịch sử đơn ${r.code}): ${r.checks.join('; ')}`, 'err');
