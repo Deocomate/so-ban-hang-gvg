@@ -25,7 +25,7 @@ const Cc = await api.call('save_employee', { book_id: TH, name: 'Phạm C', emai
 const D = await api.call('save_employee', { book_id: TH, name: 'Nguyễn D', email: 'd@nv.vn', title: 'Bán hàng', pay: { rate: 2600000, revenue_pct: 2, lunch: false } });
 C('Mã nhân viên là email', [A.code, D.code], ['a@nv.vn', 'd@nv.vn']);
 C('Lương luôn chia theo công; hồ sơ lưu % doanh thu chung', (await api.one('employees', TH, [['id', 'eq', B.id]])).pay,
-  { type: 'ngay_cong', rate: 5200000, std_days: null, revenue_pct: 5, lunch: false, lunch_rate: null });
+  { type: 'ngay_cong', rate: 5200000, std_days: null, revenue_pct: 5, sales_pct: 0, lunch: false, lunch_rate: null });
 await E('% doanh thu quá 100 bị chặn', () => api.call('save_employee', { book_id: TH, name: 'X', email: 'x@nv.vn', pay: { rate: 1, revenue_pct: 120 } }), '% doanh thu');
 await E('Thiếu email bị chặn', () => api.call('save_employee', { book_id: TH, name: 'Không email', pay: { rate: 1 } }), 'Nhập email');
 
@@ -115,4 +115,11 @@ await E('Nhân viên không lập bảng lương', () => api.call('create_payshe
 await E('Nhân viên không xem bảng lương', () => api.q('paysheets', TH), 'Quản lý lương');
 await E('Nhân viên không nhập doanh thu', () => api.call('save_team_revenue', { book_id: TH, rev_date: today, amount: 1 }), 'Quản lý lương');
 
+G('Hoa hồng theo doanh số bán của chính nhân viên');
+api.as(owner);
+await api.call('save_employee', { book_id: TH, id: D.id, name: 'Nguyễn D', email: 'd@nv.vn', title: 'Bán hàng', pay: { rate: 2600000, revenue_pct: 3, sales_pct: 10, lunch: false } });
+const mD = (await api.call('att_month', { book_id: TH, month: today.slice(0, 7) })).employees.find((e) => e.id === D.id);
+C('Doanh số đơn có người bán là D (1.700.000) × 10% = hoa hồng', [mD.summary.sales, mD.summary.sales_pct, mD.pay.sales_share], [1700000, 10, 170000]);
+C('Lương tạm tính cộng cả hoa hồng', mD.pay.total, mD.pay.base + mD.pay.revenue_share + 170000 + mD.pay.lunch);
+await E('% hoa hồng quá 100 bị chặn', () => api.call('save_employee', { book_id: TH, id: D.id, name: 'Nguyễn D', email: 'd@nv.vn', pay: { rate: 1, sales_pct: 150 } }), '% hoa hồng');
 finish('Nhân viên · chấm công · bảng lương');

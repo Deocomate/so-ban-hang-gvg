@@ -47,8 +47,9 @@ export function att_month(p) {
     return {
       id: e.id, code: e.code, name: e.name, title: e.title, active: !!e.active, linked: !!e.user_id, is_me: e.id === me?.id,
       summary: { ...c.detail, rate: undefined, revenue: showPay ? c.detail.revenue : null, revenue_pct: showPay ? c.detail.revenue_pct : null,
+        sales: showPay ? c.detail.sales : null, sales_pct: showPay ? c.detail.sales_pct : null, team_share: undefined, sales_share: undefined,
         self_count: mine.filter((t) => t.self_marked).length, marked_days: new Set(mine.map((t) => t.work_date)).size },
-      pay: showPay ? { type: c.detail.type, rate: c.detail.rate, base: c.base, revenue_share: c.commission, lunch: c.allowance, total: c.total } : null,
+      pay: showPay ? { type: c.detail.type, rate: c.detail.rate, base: c.base, revenue_share: c.detail.team_share, sales_share: c.detail.sales_share, lunch: c.allowance, total: c.total } : null,
     };
   });
   const payslips = me ? all(`select l.id, s.code, s.name, s.period_from, s.period_to, s.status, l.base, l.ot, l.bonus, l.commission, l.allowance, l.deduction, l.adjust,

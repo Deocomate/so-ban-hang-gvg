@@ -8,7 +8,7 @@ import {
   Btn, Pill, Field, Input, TextArea, Select, DateInput, NumInput, Check, Tabs, Search, ErrorBox, Note, Table, Modal, ConfirmBtn, Section, ListPage, FilterBox, RadioList, MonthInput,
 } from '../components/ui.jsx';
 
-const payText = (p) => (p?.rate != null ? `${money(p.rate)} đ / tháng${p.revenue_pct ? ` + ${fq(p.revenue_pct)}% doanh thu chung` : ''}` : '—');
+const payText = (p) => (p?.rate != null ? `${money(p.rate)} đ / tháng${p.revenue_pct ? ` + ${fq(p.revenue_pct)}% doanh thu chung` : ''}${p.sales_pct ? ` + ${fq(p.sales_pct)}% hoa hồng doanh số` : ''}` : '—');
 const useEmployees = (all) => useQ('employees', all ? [] : [['active', 'eq', 'true']], 'code', 2000);
 
 // ---------- DANH SÁCH NHÂN VIÊN ----------
@@ -47,7 +47,7 @@ export function EmployeeForm({ id, onClose }) {
   const members = useQ('members', [], 'display_name', 200);
   const [tab, setTab] = useState('info');
   const [f, setF] = useState({ code: '', name: '', phone: '', id_no: '', title: '', dept: '', address: '', start_date: todayVN(), user_id: '', email: '', note: '', active: true,
-    pay: { type: 'ngay_cong', rate: null, std_days: null, revenue_pct: null, lunch: true, lunch_rate: null } });
+    pay: { type: 'ngay_cong', rate: null, std_days: null, revenue_pct: null, sales_pct: null, lunch: true, lunch_rate: null } });
   const [loaded, setLoaded] = useState(!id);
   React.useEffect(() => {
     if (id) rpc('q', { view: 'employees', filters: [['id', 'eq', id]] }).then(([e]) => {
@@ -114,11 +114,13 @@ function PayForm({ pay, setPay, lunchDefault, stdDays }) {
         <Field label="Ngày công chuẩn" hint={`Để trống: theo thiết lập chung (${stdDays})`}><NumInput money={false} min={1} max={31} value={pay.std_days} onChange={(v) => setPay('std_days', v)} /></Field>
         <Field label="% doanh thu chung được chia" hint="Tính trên doanh thu chung nhập ở Bảng chấm công › Doanh thu chung. 0 = không chia">
           <NumInput money={false} suffix="%" min={0} max={100} value={pay.revenue_pct} onChange={(v) => setPay('revenue_pct', v)} /></Field>
+        <Field label="% hoa hồng trên doanh số bán của mình" hint="Tính trên các hóa đơn có Người bán là nhân viên này (hàng đã giao trong kỳ, trừ hàng trả). 0 = không tính">
+          <NumInput money={false} suffix="%" min={0} max={100} value={pay.sales_pct} onChange={(v) => setPay('sales_pct', v)} /></Field>
       </div>
       <div className="row gap"><Check checked={pay.lunch !== false} onChange={(v) => setPay('lunch', v)}>Hưởng hỗ trợ ăn trưa</Check>
         {pay.lunch !== false && <Field label="Mức ăn trưa mỗi ngày" hint={`Để trống: theo mức chung ${money(lunchDefault)} đ`}>
           <NumInput value={pay.lunch_rate} onChange={(v) => setPay('lunch_rate', v)} style={{ maxWidth: 160 }} /></Field>}</div>
-      <Note>Lương = {money(pay.rate)} ÷ {days} công = <b>{money(pay.rate ? pay.rate / days : 0)} đ mỗi công</b> × số công{pay.revenue_pct ? ` + ${fq(pay.revenue_pct)}% doanh thu chung` : ''}{lunch ? ` + ${money(lunch)} đ ăn trưa mỗi ngày đi làm` : ''}. Nửa ngày = ½ công; nghỉ có phép có lương vẫn tính công.</Note>
+      <Note>Lương = {money(pay.rate)} ÷ {days} công = <b>{money(pay.rate ? pay.rate / days : 0)} đ mỗi công</b> × số công{pay.revenue_pct ? ` + ${fq(pay.revenue_pct)}% doanh thu chung` : ''}{pay.sales_pct ? ` + ${fq(pay.sales_pct)}% doanh số bán của mình` : ''}{lunch ? ` + ${money(lunch)} đ ăn trưa mỗi ngày đi làm` : ''}. Nửa ngày = ½ công; nghỉ có phép có lương vẫn tính công.</Note>
     </div>
   );
 }
@@ -176,7 +178,7 @@ export function PaysheetNewForm({ onClose }) {
 const breakdownText = (b) => [
   `${fq(b.days ?? 0)} ngày công${b.half_days ? ` (${b.half_days} nửa ngày)` : ''} / ${b.std_days}`,
   b.leave_days ? `${b.leave_days} ngày nghỉ có lương` : '', b.absent_days ? `${b.absent_days} ngày nghỉ không lương` : '',
-  b.revenue_pct ? `${fq(b.revenue_pct)}% × doanh thu chung ${money(b.revenue)}` : '', b.adjust_note ? `ghi chú: ${b.adjust_note}` : '',
+  b.revenue_pct ? `${fq(b.revenue_pct)}% × doanh thu chung ${money(b.revenue)}` : '', b.sales_pct ? `${fq(b.sales_pct)}% hoa hồng × doanh số bán ${money(b.sales)}` : '', b.adjust_note ? `ghi chú: ${b.adjust_note}` : '',
 ].filter(Boolean).join(' · ');
 
 export function PaysheetDetail({ id, onClose }) {

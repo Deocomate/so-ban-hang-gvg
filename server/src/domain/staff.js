@@ -21,8 +21,12 @@ function cleanPay(p = {}) {
   const type = 'ngay_cong';
   const pct = num(p.revenue_pct) ?? 0;
   if (pct < 0 || pct > 100) fail('% doanh thu phải từ 0 đến 100');
+  const spct = num(p.sales_pct) ?? 0;
+  if (spct < 0 || spct > 100) fail('% hoa hồng phải từ 0 đến 100');
   const out = {
     type, rate: money0(p.rate, 'Mức lương'), std_days: num(p.std_days) || null, revenue_pct: rnd(pct, 2),
+    // Hoa hồng: % trên doanh số các đơn mà nhân viên là người bán (giao trong kỳ, trừ hàng trả)
+    sales_pct: rnd(spct, 2),
     // Ăn trưa: mặc định hưởng theo mức chung; lunch_rate riêng (để trống = theo mức chung)
     lunch: p.lunch !== false, lunch_rate: num(p.lunch_rate) == null || p.lunch_rate === '' ? null : money0(p.lunch_rate, 'Mức ăn trưa'),
   };
@@ -250,10 +254,14 @@ export function calcPay(b, emp, from, to) {
   const lunchDays = new Set(work.filter((t) => !t.no_lunch).map((t) => t.work_date)).size;
   const lunch = lunchRate * lunchDays;
   const revenue = teamRevenue(b, from, to);
-  const r = { base: rnd(base), ot: 0, bonus: 0, commission: rnd(revenue * pay.revenue_pct / 100), allowance: rnd(lunch), deduction: 0 };
+  const teamShare = rnd(revenue * pay.revenue_pct / 100);
+  // Doanh số bán của chính nhân viên (đơn có người bán là nhân viên này) → hoa hồng theo % riêng
+  const sales = rnd(salesLines(b, emp, from, to).reduce((s, l) => s + (Number(l.revenue) || 0), 0));
+  const salesShare = rnd(sales * pay.sales_pct / 100);
+  const r = { base: rnd(base), ot: 0, bonus: 0, commission: teamShare + salesShare, allowance: rnd(lunch), deduction: 0 };
   return { ...r, total: r.base + r.commission + r.allowance,
     detail: { type: pay.type, rate: pay.rate, std_days: stdDays, days, paid_days: paidDays, half_days: halfDays, leave_days: leaveDays, absent_days: absentDays,
-      revenue, revenue_pct: pay.revenue_pct, lunch_days: lunchDays, lunch_rate: lunchRate, lunch_amount: rnd(lunch) } };
+      revenue, revenue_pct: pay.revenue_pct, team_share: teamShare, sales, sales_pct: pay.sales_pct, sales_share: salesShare, lunch_days: lunchDays, lunch_rate: lunchRate, lunch_amount: rnd(lunch) } };
 }
 
 // ---------- BẢNG LƯƠNG ----------

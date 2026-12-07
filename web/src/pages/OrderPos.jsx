@@ -17,6 +17,9 @@ import { PromoDialog, usePromoQuote, loyaltyOn } from './PosPromos.jsx';
 import { PosMenu } from '../components/PosMenu.jsx';
 import { useLineFile } from './PurchasePos.jsx';
 
+// Người bán là chủ cửa hàng (không tính hoa hồng nhân viên)
+const OWNER_SELLER = 'Chủ shop';
+
 let seq = 0;
 const METHODS = ['Tiền mặt', 'Chuyển khoản', 'Thẻ / POS', 'TikTok Shop', 'COD'];
 const lsGet = (k) => { try { return localStorage.getItem(k) || ''; } catch (e) { return ''; } };
@@ -93,6 +96,9 @@ export function OrderPos({ id, copy_id, copy_delivery_id, kind: kind0, customer_
   const priceBooks = usePriceBooks();
   const customers = useCustomers();
   const employees = useQ('employees', [['active', 'eq', 'true']], 'name', 500);
+  // Nhân viên đang đăng nhập (tài khoản gắn hồ sơ nhân viên, không phải chủ sổ): đơn mới tự ghi người bán là chính mình
+  const myEmp = book?.role !== 'owner' && book?.employee_id ? (employees.data || []).find((e) => e.id === book.employee_id) : null;
+  const selfSeller = !!myEmp;
   const funds = useFunds(can('thu_chi'));
   const { run, busy } = useAction();
   const searchRef = useRef(null); const rootRef = useRef(null); const lastAdded = useRef(null);
@@ -107,7 +113,7 @@ export function OrderPos({ id, copy_id, copy_delivery_id, kind: kind0, customer_
   const [source, setSource] = useState(draft?.source || { kind: '', supplier_id: '', expected_date: '' });
   const [f, setF] = useState({
     kind: kind0 || 'ban_san', customer_id: cust0 || '', channel: (settings.channels || [])[0] || '', order_date: todayVN(), due_date: '',
-    staff: lsGet('gomsu.staff'), note: '', discount: 0, shipping_fee: 0, vat_rate: 0, transport: null, lines: [], price_book_id: '', price_level: '', pay_term: 'mac_dinh', pay_ratio: 70,
+    staff: lsGet('gomsu.staff') || OWNER_SELLER, note: '', discount: 0, shipping_fee: 0, vat_rate: 0, transport: null, lines: [], price_book_id: '', price_level: '', pay_term: 'mac_dinh', pay_ratio: 70,
     pay: { amount: null, fund_id: '', method: 'Tiền mặt', fee: null },
     ...(draft?.f || {}),
   });
@@ -259,6 +265,9 @@ export function OrderPos({ id, copy_id, copy_delivery_id, kind: kind0, customer_
   const baseQty = (l) => (Number(l.qty) || 0) * (l.conv || 1);
   const qtySum = f.lines.reduce((s, l) => s + (Number(l.qty) || 0), 0);
   const wLines = f.lines.map((l) => weightOf(baseQty(l), pmap[l.product_id]));
+  const sellerOpts = [...new Set([OWNER_SELLER, ...(employees.data || []).map((e) => e.name), ...(settings.staff_names || []), f.staff].filter(Boolean))];
+  // Đơn mới: nhân viên lên đơn → người bán là chính mình; chủ shop chưa chọn → "Chủ shop"
+  useEffect(() => { if (id) return; if (myEmp ? f.staff !== myEmp.name : !f.staff) set('staff', myEmp ? myEmp.name : OWNER_SELLER); }, [myEmp?.name, id, f.staff]);
   const weightSum = wLines.reduce((s, w) => s + (w || 0), 0);
   const noWeight = f.lines.filter((l, i) => wLines[i] === null && Number(l.qty) > 0).length;
   const promoLines = f.lines.filter((l) => l.product_id && Number(l.qty) > 0).map((l) => ({ product_id: l.product_id, qty: baseQty(l), unit_price: (Number(l.unit_price) || 0) / (l.conv || 1), discount_pct: Number(l.discount_pct) || 0 }));
@@ -462,8 +471,11 @@ export function OrderPos({ id, copy_id, copy_delivery_id, kind: kind0, customer_
 
         <div className="pos-right">
           <div className="pos-meta">
-            <input className="pos-staff" value={f.staff} onChange={(e) => set('staff', e.target.value)} placeholder="Người bán" list="pos-staff-list" />
-            <datalist id="pos-staff-list">{[...new Set([...(employees.data || []).map((e) => e.name), book?.my_name, ...(settings.staff_names || [])].filter(Boolean))].map((x) => <option key={x} value={x} />)}</datalist>
+            {/* Người bán: chủ shop hoặc nhân viên — doanh số đơn tính cho người này để tính hoa hồng. Nhân viên (có hồ sơ) tự lên đơn thì cố định là chính mình */}
+            <select className="pos-staff" value={f.staff || ''} onChange={(e) => set('staff', e.target.value)} disabled={selfSeller && !id} aria-label="Người bán" title="Người bán (doanh số tính hoa hồng cho người này)">
+              <option value="">Người bán…</option>
+              {sellerOpts.map((x) => <option key={x} value={x}>{x}</option>)}
+            </select>
             <DateInput value={f.order_date} onChange={(v) => set('order_date', v)} max={todayVN()} />
           </div>
           <div className="pos-cust">

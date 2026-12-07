@@ -188,6 +188,7 @@ function PayCard({ emp, title = 'Lương tạm tính tháng này' }) {
   const lines = [
     ['Lương theo công', p.base, `${money(p.rate)} ÷ ${s.std_days} công × ${fq(s.paid_days)} công${leave}`, true],
     ['Chia % doanh thu chung', p.revenue_share, `${pctText(s.revenue_pct)} × ${money(s.revenue)} đ doanh thu chung đến hôm nay`, s.revenue_pct > 0],
+    ['Hoa hồng doanh số bán', p.sales_share, `${pctText(s.sales_pct)} × ${money(s.sales)} đ doanh số các hóa đơn mình bán đến hôm nay`, s.sales_pct > 0],
     ['Hỗ trợ ăn trưa', p.lunch, `${s.lunch_days} ngày × ${money(s.lunch_rate)} đ`, s.lunch_rate > 0],
   ].filter((l) => l[3]);
   return (
