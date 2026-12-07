@@ -270,7 +270,7 @@ select l.id, l.book_id, l.order_id, o.code as order_code, o.status as order_stat
   max(l.qty - l.cancelled_qty - l.delivered_qty, 0) as remaining_qty,
   round((l.qty - l.cancelled_qty) * l.unit_price * (1 - l.discount_pct / 100.0)) as line_total,
   l.po_line_id, po.code as po_code, po.id as po_id, po.prod_step as po_step,
-  pl.received_qty - pl.returned_qty as po_received, l.note, l.unit_name, l.unit_conv, l.custom_price, p.product_type
+  pl.received_qty - pl.returned_qty as po_received, l.note, l.unit_name, l.unit_conv, l.custom_price, p.product_type, l.pack_note
 from sales_order_lines l
 join sales_orders o on o.id = l.order_id
 join products p on p.id = l.product_id
@@ -329,7 +329,7 @@ select x.id, x.book_id, x.delivery_id, d.code as delivery_code, d.delivery_date,
   -- Đơn giá trên hóa đơn bán (sau chiết khấu dòng, chưa chia giảm giá cả đơn): giá tính tiền khi khách trả hàng
   round(sl.unit_price * (1 - sl.discount_pct / 100.0), 4) as invoice_price,
   case when can_cost(x.book_id) then x.cogs end as cogs,
-  sl.unit_price, sl.discount_pct, sl.unit_conv, sl.unit_name, sl.note as line_note
+  sl.unit_price, sl.discount_pct, sl.unit_conv, sl.unit_name, sl.note as line_note, sl.pack_note
 from delivery_lines x join deliveries d on d.id = x.delivery_id join products p on p.id = x.product_id
 join sales_order_lines sl on sl.id = x.order_line_id;
 

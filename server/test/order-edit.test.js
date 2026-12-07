@@ -151,4 +151,8 @@ await edit(oD, [{ id: lD[0].id, product_id: P, qty: 2, unit_price: 1000, custom_
 lD = await lines(oD);
 C('Sửa đơn: bỏ giá riêng dòng 1, đặt giá riêng dòng 2', lD.map((l) => [l.unit_price, l.custom_price]), [[1000, 0], [380, 1]]);
 
+G('Quy cách đóng gói sửa tay theo từng dòng');
+await edit(oD, [{ id: lD[0].id, product_id: P, qty: 2, unit_price: 1000, pack_note: ' 1 thùng x 2 cái ' }, { id: lD[1].id, product_id: Q, qty: 1, unit_price: 380, pack_note: '' }]);
+lD = await lines(oD);
+C('Lưu quy cách sửa tay, trống thì để tự tính', lD.map((l) => l.pack_note), ['1 thùng x 2 cái', null]);
 finish('Sửa đơn đã giao · hủy đợt giao · lịch sử đơn');

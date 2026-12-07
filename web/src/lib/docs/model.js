@@ -510,10 +510,11 @@ export function goodsLines(type, data, info) {
   return src.map(({ ol, bq, bprice, ...l }, i) => {
     const p = data.prods[l.product_id] || {}; const conv = Number(ol?.unit_conv) || 1;
     const auto = conv === 1 ? packing(bq, p.units_per_pack, p.pack_unit, l.unit) : { text: `= ${bq.toLocaleString('vi-VN')} ${String(l.unit || '').toLowerCase()}`, boxes: bq / conv };
-    const own = String(info?.[packKey(ol, i)] ?? '').trim();
+    // Thứ tự: sửa trên hộp in → quy cách sửa tay khi lập đơn → tự tính
+    const own = String(info?.[packKey(ol, i)] ?? '').trim() || String(ol?.pack_note ?? '').trim();
     const pk = own ? { ...auto, text: own } : auto;
     const note = ol?.note || '';
-    return { ...l, key: packKey(ol, i), autoPack: auto.text, unit: conv === 1 ? l.unit : ol.unit_name, qty: bq / conv, price: bprice * conv, note, pack: pk.text, boxes: pk.boxes,
+    return { ...l, key: packKey(ol, i), autoPack: String(ol?.pack_note ?? '').trim() || auto.text, unit: conv === 1 ? l.unit : ol.unit_name, qty: bq / conv, price: bprice * conv, note, pack: pk.text, boxes: pk.boxes,
       packUnit: conv !== 1 ? String(ol.unit_name).toLowerCase() : p.units_per_pack ? (p.pack_unit || 'hộp') : null, kg: weightOf(bq, p), sub: [pk.text, note].filter(Boolean).join('\n') };
   });
 }

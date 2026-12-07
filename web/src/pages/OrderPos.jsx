@@ -126,7 +126,7 @@ export function OrderPos({ id, copy_id, copy_delivery_id, kind: kind0, customer_
         setF((s) => ({ ...s, kind: 'ban_san', customer_id: o.customer_id, channel: o.channel || '', staff: o.staff || s.staff, note: inv?.note || '',
           shipping_fee: inv?.shipping_fee || 0, vat_rate: o.vat_rate || 0, price_book_id: o.price_book_id || '', price_level: o.price_level || '', level_cust: o.customer_id,
           lines: dl.map((l) => { const c = l.unit_conv || 1; return { key: ++seq, product_id: l.product_id, qty: l.qty / c, unit_price: l.unit_price * c, unit: l.unit_name || l.unit,
-            conv: c, discount_pct: l.discount_pct, note: l.line_note || '', manual: true, deal: false }; }) }));
+            conv: c, discount_pct: l.discount_pct, note: l.line_note || '', pack_note: l.pack_note || '', manual: true, deal: false }; }) }));
         setLoaded(true);
         toast(`Đã sao chép từ hóa đơn ${inv?.code || ''} — kiểm tra lại rồi lưu thành hóa đơn mới`);
         return;
@@ -135,7 +135,7 @@ export function OrderPos({ id, copy_id, copy_delivery_id, kind: kind0, customer_
       setF((s) => ({ ...s, kind: o.kind, customer_id: o.customer_id, channel: o.channel || '', staff: o.staff || s.staff, note: o.note || '',
         shipping_fee: o.shipping_fee, vat_rate: o.vat_rate || 0, price_book_id: o.price_book_id || '', price_level: o.price_level || '', level_cust: o.customer_id,
         lines: ls.filter((l) => l.qty - (l.cancelled_qty || 0) > 0).map((l) => { const c = l.unit_conv || 1; return { key: ++seq, product_id: l.product_id,
-          qty: (l.qty - (l.cancelled_qty || 0)) / c, unit_price: l.unit_price * c, unit: l.unit_name || l.unit, conv: c, discount_pct: l.discount_pct, note: l.note || '', manual: true, deal: !!l.custom_price }; }) }));
+          qty: (l.qty - (l.cancelled_qty || 0)) / c, unit_price: l.unit_price * c, unit: l.unit_name || l.unit, conv: c, discount_pct: l.discount_pct, note: l.note || '', pack_note: l.pack_note || '', manual: true, deal: !!l.custom_price }; }) }));
       setLoaded(true);
       toast(`Đã sao chép từ đơn ${o.code} — kiểm tra lại rồi lưu thành đơn mới`);
     })().catch((e) => toast(e.message, 'err'));
@@ -155,7 +155,7 @@ export function OrderPos({ id, copy_id, copy_delivery_id, kind: kind0, customer_
         delivered0: ls.filter((l) => l.delivered_qty > 0).map((l) => ({ id: l.id, sku: l.sku, product_id: l.product_id, delivered: l.delivered_qty })),
         lines: ls.filter((l) => l.qty - (l.cancelled_qty || 0) > 0 || l.delivered_qty > 0).map((l) => { const c = l.unit_conv || 1; return { key: ++seq, id: l.id, product_id: l.product_id,
           qty: (l.qty - (l.cancelled_qty || 0)) / c, unit_price: l.unit_price * c, unit: l.unit_name || l.unit, conv: c, delivered: l.delivered_qty || 0,
-          discount_pct: l.discount_pct, po_line_id: l.po_line_id, note: l.note || '', manual: true, deal: !!l.custom_price }; }) }));
+          discount_pct: l.discount_pct, po_line_id: l.po_line_id, note: l.note || '', pack_note: l.pack_note || '', manual: true, deal: !!l.custom_price }; }) }));
       setLoaded(true);
     })().catch((e) => toast(e.message, 'err'));
   }, [id]);
@@ -327,7 +327,7 @@ export function OrderPos({ id, copy_id, copy_delivery_id, kind: kind0, customer_
       status: mode === 'draft' ? 'nhap' : 'xac_nhan', deliver_now: mode === 'deliver',
       lines: lines.map((l) => ({ id: l.id || null, product_id: l.product_id, qty: baseQty(l), unit_price: (Number(l.unit_price) || 0) / (l.conv || 1),
         unit_name: (l.conv || 1) !== 1 ? l.unit : null, discount_pct: Number(l.discount_pct) || 0,
-        po_line_id: l.po_line_id || null, note: (l.note || '').trim() || null, custom_price: !!l.deal })),
+        po_line_id: l.po_line_id || null, note: (l.note || '').trim() || null, pack_note: (l.pack_note || '').trim() || null, custom_price: !!l.deal })),
       deposit: payAmt > 0 && mode !== 'draft' ? { amount: Math.min(payAmt, mode === 'deliver' ? total : payAmt), fund_id: f.pay.fund_id, method: f.pay.method, fee: f.pay.fee || 0 } : null,
     };
     const r = await run('save_sales_order', p, (r2) => `Đã lưu đơn ${r2.code}${r2.delivery_code ? ' · đã giao (' + r2.delivery_code + ')' : ''}${r2.payment_code ? ' · phiếu thu ' + r2.payment_code : ''}`);
@@ -428,8 +428,9 @@ export function OrderPos({ id, copy_id, copy_delivery_id, kind: kind0, customer_
                       {productSub(p)}{(l.conv || 1) !== 1 ? `${productSub(p) ? ' · ' : ''}= ${fq(baseQty(l))} ${p.unit}` : ''}
                     </div>}
                     <div className="pos-split">
-                      {pk.text ? <span className="pos-pack"><Icon name="box" size={14} /> {pk.text}</span>
+                      {pk.text || l.pack_note ? <PackChip auto={pk.text} value={l.pack_note || ''} onChange={(v) => setLine(l.key, { pack_note: v })} />
                         : settings.packaging !== false && p.id && !p.is_kit && !p.is_service && !p.units?.length ? <button className="link-btn small" onClick={() => open('product', { id: p.id })}>+ Khai số {String(p.unit || 'cái').toLowerCase()}/thùng để tự chia thùng</button> : null}
+                      {!pk.text && !l.pack_note && p.id && !p.is_service && <PackChip auto="" value="" onChange={(v) => setLine(l.key, { pack_note: v })} />}
                       {kg !== null && <span className="pos-kg">{fmtKg(kg)}</span>}
                     </div>
                     <input className="pos-note" value={l.note || ''} maxLength={300} onChange={(e) => setLine(l.key, { note: e.target.value })}
@@ -558,5 +559,20 @@ export function OrderPos({ id, copy_id, copy_delivery_id, kind: kind0, customer_
         </div>
       </div>
     </div>
+  );
+}
+
+// Quy cách đóng gói của dòng hàng: bấm để sửa tay khi thực tế đóng hộp khác quy cách sản phẩm (in ra hóa đơn, biên bản…); xóa trắng = quay về tự tính
+function PackChip({ auto, value, onChange }) {
+  const [edit, setEdit] = useState(null);
+  const done = () => { const v = String(edit ?? '').trim(); onChange(v && v !== auto ? v : ''); setEdit(null); };
+  if (edit !== null) return <input className="pos-pack-input" autoFocus value={edit} maxLength={200} placeholder={auto || 'VD: 6 hộp x 56 viên + 24 viên'} onChange={(e) => setEdit(e.target.value)}
+    onBlur={done} onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); if (e.key === 'Escape') setEdit(null); }} aria-label="Quy cách đóng gói" />;
+  if (!value && !auto) return <button className="link-btn small" onClick={() => setEdit('')}>+ Ghi quy cách đóng gói</button>;
+  return (
+    <span className="pos-pack" role="button" tabIndex={0} title={value ? `Đã sửa tay · tự tính: ${auto || '—'} · bấm để sửa` : 'Bấm để sửa quy cách đóng gói'}
+      onClick={() => setEdit(value || auto)} onKeyDown={(e) => { if (e.key === 'Enter') setEdit(value || auto); }} style={{ cursor: 'pointer' }}>
+      <Icon name="box" size={14} /> {value || auto}{value ? <i className="small"> (sửa tay)</i> : null} <Icon name="edit" size={12} />
+    </span>
   );
 }
