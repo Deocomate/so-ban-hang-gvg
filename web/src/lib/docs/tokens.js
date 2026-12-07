@@ -4,7 +4,7 @@
 // { h, block: true } là khối lớn (bảng) — đặt riêng một dòng trong mẫu thì thay luôn cả dòng đó.
 import { addDays } from '../format.js';
 import { invoiceMoney } from '../pay-term.js';
-import { fmtNum, phoneFmt, dateLine, moneyWords, profileFor, goodsLines, packLabel, totalKg, fmtKg, weightPerUnit, DEFAULT_TEXTS, runsOf, PER_DELIVERY, RECONCILE, qtyFigures, invoiceReturned, invoiceVat, progressRound } from './model.js';
+import { fmtNum, phoneFmt, dateLine, moneyWords, profileFor, goodsLines, packLabel, boxText, totalKg, fmtKg, weightPerUnit, DEFAULT_TEXTS, runsOf, PER_DELIVERY, RECONCILE, qtyFigures, invoiceReturned, invoiceVat, progressRound } from './model.js';
 import { quoteGrid } from './quote-table.js';
 
 const T = (k, label, desc) => ({ k, label, desc: desc || label });
@@ -245,7 +245,7 @@ export function tokenValues(type, data, ds, info, sep = ',') {
     ...transportValues(info, dt),
     Don_Vi_Mua_Hang: info.cert_buyer || '', Dia_Chi_Don_Vi_Mua: info.cert_address || '', Du_An: info.cert_project || '', Dia_Diem_Du_An: info.cert_site || '', Ket_Luan_Xuat_Xuong: info.cert_result || '',
     Ly_Do_Xuat: `Xuất bán theo đơn hàng ${o.code}${data.d ? `, phiếu giao ${data.d.code}` : ''}`,
-    Tong_So_Luong: N(g.reduce((s, l) => s + l.qty, 0)), Tong_So_Hop: info.box_total || '0',
+    Tong_So_Luong: N(g.reduce((s, l) => s + l.qty, 0)), Tong_So_Hop: boxText(info),
     Don_Vi_Dong_Goi: type === 'hd_van_chuyen' ? (g.find((l) => l.packUnit)?.packUnit || 'hộp') : packLabel(g),
     Tong_Trong_Luong: tk.kg > 0 ? fmtKg(tk.kg, sep) : '', Tong_Trong_Luong_So: N(Math.round(tk.kg * 10) / 10),
     Ghi_Chu_Trong_Luong: tk.kg > 0 && tk.missing ? ` (chưa gồm ${tk.missing} mặt hàng chưa khai trọng lượng)` : '',

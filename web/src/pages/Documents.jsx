@@ -650,7 +650,7 @@ export function DocDialog({ kind, id, keys, type: type0, pay, page, onClose }) {
               })}
               {!canSave && <div className="muted small">Bạn không có quyền lưu thay đổi; nội dung sửa ở đây chỉ dùng cho lần tải này.</div>}
               {type === 'yeu_cau_vat' && <div className="muted small">Thông tin bên mua lấy từ thẻ "Thông tin xuất hóa đơn" của khách. Đơn giá là giá trước thuế; cước vận chuyển và chiết khấu của đơn được thêm thành dòng riêng.</div>}
-              {type === 'hoa_don' && <div className="muted small">Nợ cũ tự tính = công nợ hiện tại của khách trừ phần của đơn này. Tổng số hộp tự tính từ quy cách đóng gói của sản phẩm (hộp lẻ tính 1 hộp). Ô Quy cách từng dòng để trống thì in quy cách tự tính (chữ mờ); gõ vào để in đúng cách đóng thực tế.</div>}
+              {type === 'hoa_don' && <div className="muted small">Nợ cũ tự tính = công nợ hiện tại của khách trừ phần của đơn này. Tổng số hộp không tự cộng: điền số hộp thực tế (để trống thì in chỗ chấm để viết tay). Ô Quy cách từng dòng để trống thì in quy cách tự tính (chữ mờ); gõ vào để in đúng cách đóng thực tế.</div>}
             </SideGroup>}
             {ready && type === 'doi_chieu_tt' && data.payBase && data.o && <ReceiptAlloc order={data.o} cutoff={String(info.date_doi_chieu_tt || '').slice(0, 10)}
               canPay={can('thu_chi')} onDone={() => setReload((x) => x + 1)} />}

@@ -475,7 +475,7 @@ export function defaults(type, data, ds) {
     cert_project: '', cert_site: data.orderInfo?.recv_address || o.customer_address || '', cert_result: 'Sản phẩm đủ tiêu chuẩn xuất xưởng.' } : {};
   return { ...vat, ...cert,
     [`date_${type}`]: docDate, recv_phone: o.customer_phone || '', recv_address: o.customer_address || '', recv_name: o.customer_name || '', recv_party: o.customer_name || '',
-    box_total: String(g.reduce((s, l) => s + l.boxes, 0) || ''), old_debt: String(Math.round(oldDebt)), note: o.note || '',
+    box_total: '', old_debt: String(Math.round(oldDebt)), note: o.note || '',
     place: type === 'phieu_xuat_kho' ? 'Kho hàng' : `kho hàng thuộc ${prof.legal_name || prof.name}`, handover_rep: prof.representative || '',
     driver_name: data.driver?.name || '', driver_phone: data.driver?.phone || '', vehicle: data.driver?.plate || '', id_no: data.driver?.id_no || '', goods_condition: DEFAULT_TEXTS.goods_condition, attach: '',
     // Hợp đồng vận chuyển: SĐT đại diện bên giao, thời gian vận chuyển (từ ngày chứng từ, tối đa 04 ngày), dòng thu cước dưới bảng hàng
@@ -519,6 +519,8 @@ export function goodsLines(type, data, info) {
   });
 }
 // "hộp" / "thùng" theo quy cách các dòng hàng; trộn nhiều loại thì gọi chung "kiện"
+// Tổng số hộp: không tự cộng (thực tế đóng hộp hay khác quy cách) — người dùng điền tay khi in; trống thì để chỗ chấm để viết tay
+export const boxText = (info) => String(info?.box_total ?? '').trim() || '........';
 export function packLabel(g) { const u = [...new Set(g.map((l) => l.packUnit).filter(Boolean))]; return u.length === 1 ? u[0] : u.length ? 'kiện' : 'hộp'; }
 export function totalKg(g) { const w = g.reduce((s, l) => s + (l.kg || 0), 0); return { kg: w, missing: g.filter((l) => l.kg === null).length };
 }
@@ -591,7 +593,7 @@ export function buildDoc(type, data, ds, info) {
     const rows = [...body];
     let due;
     if (isInv) {
-      rows.push([{ text: `Tổng cộng: ${info.box_total || 0} ${packLabel(g)}`, colSpan: 6, b: true }, {}, {}, {}, {}, {}]);
+      rows.push([{ text: `Tổng cộng: ${boxText(info)} ${packLabel(g)}`, colSpan: 6, b: true }, {}, {}, {}, {}, {}]);
       const old = Number(info.old_debt || 0);
       const total = goods - disc + old + ship + vat - ret;
       due = total - paid;
@@ -649,7 +651,7 @@ export function buildDoc(type, data, ds, info) {
     blocks.push(P(`Địa chỉ: ${data.cust?.address || o.customer_address || ''}`, { size: 11, mt: 3 }));
     blocks.push(P('Bên giao bàn giao cho bên nhận lô hàng chi tiết như sau:', { size: 11, mt: 3, mb: 6 }));
     const rows = g.map((l, i) => [{ text: String(i + 1), align: 'center' }, l.note ? { text: l.name, sub: l.note } : { text: l.name }, { text: N(l.qty), align: 'center' }, { text: String(l.unit || '').toLowerCase(), align: 'center' }, { text: l.pack, align: 'center' }]);
-    { const tk = totalKg(g); rows.push([{ text: `Tổng cộng: ${info.box_total || 0} ${packLabel(g)}${tk.kg > 0 ? ` · Tổng trọng lượng: ${fmtKg(tk.kg, sep)}${tk.missing ? ' (chưa gồm ' + tk.missing + ' mặt hàng chưa khai)' : ''}` : ''}`, colSpan: 5, align: 'right', b: true }, {}, {}, {}, {}]); }
+    { const tk = totalKg(g); rows.push([{ text: `Tổng cộng: ${boxText(info)} ${packLabel(g)}${tk.kg > 0 ? ` · Tổng trọng lượng: ${fmtKg(tk.kg, sep)}${tk.missing ? ' (chưa gồm ' + tk.missing + ' mặt hàng chưa khai)' : ''}` : ''}`, colSpan: 5, align: 'right', b: true }, {}, {}, {}, {}]); }
     blocks.push({ t: 'table', widths: [30, '*', 58, 50, 150], head: ['STT', 'Tên hàng hoá', 'Số lượng', 'ĐVT', 'Quy cách đóng gói'].map((h) => ({ text: h, b: true, align: 'center' })), body: rows, size: 10.5, pad: 4 });
     blocks.push(P([{ text: `Địa chỉ giao hàng: ${info.recv_address || o.customer_address || ''}`, b: true }], { size: 11, mt: 6 }));
     blocks.push(P([{ text: `SĐT nhận hàng: ${[info.recv_phone && phoneFmt(info.recv_phone), info.recv_name].filter(Boolean).join(' - ')}`, b: true }], { size: 11, mt: 4 }));

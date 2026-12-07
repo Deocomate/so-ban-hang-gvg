@@ -1,6 +1,6 @@
 // Chứng từ theo hợp đồng và báo giá: đề nghị tạm ứng / thanh toán, đối chiếu số lượng, đối chiếu kèm thanh toán, hợp đồng vận chuyển, báo giá.
 // Dựng cùng dạng danh sách khối như model.js để bản xem trước và tệp PDF giống hệt nhau.
-import { P, fmtNum, phoneFmt, dateLine, moneyWords, profileFor, goodsLines, weightPerUnit, DEFAULT_TEXTS, runsOf, qtyFigures } from './model.js';
+import { P, fmtNum, phoneFmt, dateLine, moneyWords, profileFor, goodsLines, weightPerUnit, boxText, DEFAULT_TEXTS, runsOf, qtyFigures } from './model.js';
 
 const dmy = (iso) => { const [y, m, d] = String(iso || '').slice(0, 10).split('-'); return y ? `${d}/${m}/${y}` : ''; };
 const NATION = 'CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM'; const MOTTO = 'Độc lập – Tự do – Hạnh phúc';
@@ -120,7 +120,7 @@ function transportDoc(data, ds, info, prof, N) {
     return [{ text: String(i + 1), align: 'center' }, { text: l.name }, { text: l.pack, align: 'center' }, { text: N(l.qty), align: 'right' }, { text: per ? N(Math.round(per * 10) / 10) : '', align: 'right' }, { text: l.kg ? N(Math.round(l.kg * 10) / 10) : '', align: 'right' }];
   });
   const kg = g.reduce((s2, l) => s2 + (l.kg || 0), 0);
-  rows.push([{ text: `Tổng cộng: ${info.box_total || 0} ${g.find((l) => l.packUnit)?.packUnit || 'hộp'}`, colSpan: 5, align: 'right', b: true }, {}, {}, {}, {}, { text: N(Math.round(kg * 10) / 10), align: 'right', b: true }]);
+  rows.push([{ text: `Tổng cộng: ${boxText(info)} ${g.find((l) => l.packUnit)?.packUnit || 'hộp'}`, colSpan: 5, align: 'right', b: true }, {}, {}, {}, {}, { text: N(Math.round(kg * 10) / 10), align: 'right', b: true }]);
   blocks.push({ t: 'table', widths: [24, '*', 104, 50, 40, 52], head: ['STT', 'Tên hàng', 'Số hộp', 'Tổng viên', 'kg/hộp', 'Tổng kg'].map((h) => ({ text: h, b: true, align: 'center' })), body: rows, size: 9.5, pad: 3 });
   const o = data.o;
   blocks.push(P([{ text: `Địa chỉ giao hàng: ${info.recv_address || o.customer_address || ''}`, b: true }], { size: s, mt: 6 }));

@@ -261,9 +261,6 @@ export function OrderPos({ id, copy_id, copy_delivery_id, kind: kind0, customer_
   const wLines = f.lines.map((l) => weightOf(baseQty(l), pmap[l.product_id]));
   const weightSum = wLines.reduce((s, w) => s + (w || 0), 0);
   const noWeight = f.lines.filter((l, i) => wLines[i] === null && Number(l.qty) > 0).length;
-  const boxSum = f.lines.reduce((s, l) => { const p = pmap[l.product_id]; return s + (p ? packing(baseQty(l), p.units_per_pack, p.pack_unit, p.unit).boxes : 0); }, 0);
-  const packUnits = [...new Set(f.lines.map((l) => pmap[l.product_id]).filter((p) => p && p.units_per_pack).map((p) => p.pack_unit || 'hộp'))];
-  const boxLabel = packUnits.length === 1 ? packUnits[0] : 'kiện';
   const promoLines = f.lines.filter((l) => l.product_id && Number(l.qty) > 0).map((l) => ({ product_id: l.product_id, qty: baseQty(l), unit_price: (Number(l.unit_price) || 0) / (l.conv || 1), discount_pct: Number(l.discount_pct) || 0 }));
   const promoOn = loyaltyOn(settings) || promos.length > 0;
   const quote = usePromoQuote({ promos: promoOn ? promos : [], lines: promoLines, customerId: f.customer_id, date: f.order_date, orderId: id });
@@ -510,7 +507,8 @@ export function OrderPos({ id, copy_id, copy_delivery_id, kind: kind0, customer_
           )}
 
           <div className="pos-sum">
-            {(weightSum > 0 || boxSum > 0) && <><span>Tổng trọng lượng{boxSum > 0 ? <span className="pos-count">{fq(boxSum)} {boxLabel}</span> : null}</span>
+            {/* Không tự cộng tổng số hộp: thực tế đóng hộp hay khác quy cách, số hộp điền tay khi in chứng từ */}
+            {weightSum > 0 && <><span>Tổng trọng lượng</span>
               <b className="r">{fmtKg(weightSum)}{noWeight > 0 && <div className="small muted" style={{ fontWeight: 400 }}>thiếu {noWeight} mặt hàng chưa khai</div>}</b></>}
             <span>Tổng tiền hàng <span className="pos-count">{fq(qtySum)}</span></span><b className="r">{money(gross)}</b>
             <span>Giảm giá</span><NumInput suffix={false} min={0} value={f.discount} onChange={(v) => set('discount', v)} className="pos-uline" aria-label="Giảm giá" />
