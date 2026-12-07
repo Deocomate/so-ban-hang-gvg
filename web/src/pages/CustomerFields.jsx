@@ -8,6 +8,8 @@ import { Field, Input, TextArea, Select, DateInput, NumInput, Check, Tabs, Secti
 
 export function CustomerFields({ f, set, id }) {
   const { settings, can } = useApp();
+  // Nhân viên bán hàng (không có quyền danh mục): sửa được thông tin liên hệ, không đổi mức giá / công nợ
+  const full = can('danh_muc');
   // Thông tin bắt buộc theo Thiết lập → Khách hàng
   const req = (k) => !!settings.customer_required_on && (settings.customer_required || []).includes(k);
   const staff = useRpcData('book_staff', {}, !!settings.customer_owner && can('owner'));
@@ -49,15 +51,15 @@ export function CustomerFields({ f, set, id }) {
           <Section title="Thông tin bổ sung"><div className="grid">
             <Field label="Nhóm khách" required={req('kind')} hint={isCompanyGroup(settings, f.kind) ? 'Nhóm công ty: xuất hóa đơn VAT, theo dõi giấy tờ đơn hàng' : f.kind && !groups.includes(f.kind) ? 'Nhóm mới, sẽ được thêm vào danh sách nhóm khi lưu' : 'Chọn nhóm có sẵn hoặc gõ tên nhóm mới'}>
               <Input value={f.kind} onChange={(v) => set('kind', v)} list="cust-groups" placeholder="vd. Khách lẻ, Công ty" /><datalist id="cust-groups">{groups.map((g) => <option key={g} value={g} />)}</datalist></Field>
-            <Field label="Mức giá áp dụng"><Select value={String(f.price_tier)} onChange={(v) => set('price_tier', Number(v))} options={pn.map((n, i) => ({ value: String(i + 1), label: n }))} /></Field>
+            <Field label="Mức giá áp dụng" hint={full ? '' : 'Chủ sổ đặt'}><Select disabled={!full} value={String(f.price_tier)} onChange={(v) => set('price_tier', Number(v))} options={pn.map((n, i) => ({ value: String(i + 1), label: n }))} /></Field>
             <Field label="Giai đoạn"><Select value={f.stage || 'moi'} onChange={(v) => set('stage', v)} options={[{ value: 'moi', label: 'Khách mới' }, { value: 'tu_van', label: 'Đã tư vấn' }]} /></Field>
             <Field label="Ngày sinh" required={req('birthday')}><DateInput value={x.birthday || ''} onChange={(v) => setX('birthday', v)} /></Field>
             <Field label="Giới tính" required={req('gender')}><Select value={x.gender || ''} onChange={(v) => setX('gender', v)} options={['Nam', 'Nữ']} placeholder="Chọn" /></Field>
             <Field label="Email" required={req('email')}><Input value={x.email} onChange={(v) => setX('email', v)} /></Field>
             <Field label="Facebook"><Input value={x.facebook} onChange={(v) => setX('facebook', v)} /></Field>
-            <Field label="Số ngày được nợ" hint="Hạn trả = ngày giao + số ngày này"><NumInput money={false} min={0} suffix="ngày" value={f.credit_days} onChange={(v) => set('credit_days', v || 0)} /></Field>
-            <Field label="Hạn mức nợ" hint="0 = không giới hạn"><NumInput value={f.credit_limit} onChange={(v) => set('credit_limit', v || 0)} /></Field>
-            {settings.customer_supplier && <Field label="Đồng thời là nhà cung cấp" wide hint="Công nợ phải thu và phải trả hiện cùng nhau để bù trừ">
+            <Field label="Số ngày được nợ" hint="Hạn trả = ngày giao + số ngày này"><NumInput money={false} min={0} suffix="ngày" value={f.credit_days} onChange={(v) => set('credit_days', v || 0)} disabled={!full} /></Field>
+            <Field label="Hạn mức nợ" hint="0 = không giới hạn"><NumInput value={f.credit_limit} onChange={(v) => set('credit_limit', v || 0)} disabled={!full} /></Field>
+            {settings.customer_supplier && full && <Field label="Đồng thời là nhà cung cấp" wide hint="Công nợ phải thu và phải trả hiện cùng nhau để bù trừ">
               <Picker items={sups.data} value={f.supplier_id || null} onChange={(v) => set('supplier_id', v)} getLabel={(s) => s.name} getSub={(s) => s.code} placeholder="Không" /></Field>}
             {settings.customer_owner && can('owner') && <Field label="Người phụ trách" wide>
               <div className="taglist">{(staff.data || []).map((m) => <Check key={m.user_id} checked={owners.includes(m.user_id)} onChange={(v) => set('owner_ids', v ? [...owners, m.user_id] : owners.filter((u) => u !== m.user_id))}>{m.name}</Check>)}</div></Field>}

@@ -119,7 +119,7 @@ export function PartiesPage({ type }) {
           { key: 'overdue_since', label: 'Quá hạn từ ngày', get: (c) => (overdueSince(c) ? dmy(overdueSince(c)) : '') },
           { key: soldKey, label: isKh ? 'Tổng bán' : 'Tổng nhận' }, { key: 'last_order_date', label: isKh ? 'Lần mua gần nhất' : 'Lần nhập gần nhất', get: (c) => (c.last_order_date ? dmy(c.last_order_date) : '') }] }])}>Xuất Excel</Btn>
         {can('owner') && <Btn icon="up" onClick={() => open('import', { kind: type })}>Nhập từ Excel</Btn>}
-        {can('danh_muc') && <Btn kind="primary" icon="plus" onClick={() => open('party', { type })}>{isKh ? 'Thêm khách hàng' : 'Thêm nhà cung cấp'}</Btn>}
+        {(can('danh_muc') || (isKh && can('ban_hang'))) && <Btn kind="primary" icon="plus" onClick={() => open('party', { type })}>{isKh ? 'Thêm khách hàng' : 'Thêm nhà cung cấp'}</Btn>}
       </>}>
       <ErrorBox error={q.error} />
       <Table rows={q.data ? rows : null} expand={(c, close) => <PartyDetail type={type} id={c.id} onClose={close} />} rowClass={(c) => (c.overdue > 0 ? 'row-late' : '')}
@@ -166,7 +166,7 @@ export function PartyForm({ type, id, name, onClose, onSaved }) {
         <Field label="Số ngày được nợ" hint="Hạn trả = ngày giao/nhận + số ngày này"><NumInput money={false} min={0} suffix="ngày" value={f.credit_days} onChange={(v) => set('credit_days', v || 0)} /></Field>
         <Field label="Ghi chú" wide><TextArea value={f.note} onChange={(v) => set('note', v)} /></Field>
       </div>}
-      {id && <Check checked={f.active} onChange={(v) => set('active', v)}>Đang giao dịch</Check>}
+      {id && can('danh_muc') && <Check checked={f.active} onChange={(v) => set('active', v)}>Đang giao dịch</Check>}
     </Modal>
   );
 }
@@ -194,7 +194,7 @@ function SupplierDetail({ type, id, tab: tab0, onClose }) {
   return (
     <Modal title={c.name} subtitle={`${c.code}${c.phone ? ' · ' + c.phone : ''}${c.address ? ' · ' + c.address : ''}`} onClose={onClose} size="xl"
       footer={<>
-        {can('danh_muc') && <Btn icon="edit" onClick={() => open('party', { type, id })}>Sửa thông tin</Btn>}
+        {(can('danh_muc') || (isKh && can('ban_hang'))) && <Btn icon="edit" onClick={() => open('party', { type, id })}>Sửa thông tin</Btn>}
         {!isKh && can('danh_muc') && <Btn kind="danger" icon="trash" onClick={() => setDel(true)}>Xóa NCC</Btn>}
         <span className="grow" />
         {isKh && can('ban_hang') && <Btn icon="cart" onClick={() => open('order-form', { customer_id: id })}>Tạo đơn</Btn>}

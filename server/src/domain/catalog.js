@@ -1,6 +1,6 @@
 // Danh mục: sản phẩm (kể cả bộ), khách hàng, nhà cung cấp, quỹ tiền, nợ đầu kỳ, nhập danh sách từ Excel.
 import { ctx, fail, one, run, insert, uuid, nowIso, num, int, bool, nz, trimNz, rnd, asDate, today, coalesce, PRICE_KEYS } from '../lib/context.js';
-import { requirePerm, newMasterCode, nextCode, once, bookSettings } from './access.js';
+import { requirePerm, newMasterCode, nextCode, once, bookSettings, can } from './access.js';
 import { json } from '../lib/context.js';
 import { doAdjust, saveUnits } from './stock.js';
 import { setFixedCost } from './costing.js';
@@ -149,8 +149,19 @@ export function delete_product(p) {
 
 export function save_party(p) {
   const b = p.book_id; const k = p.type;
-  requirePerm(b, 'danh_muc');
+  // Nhân viên bán hàng (quyền tạo đơn) thêm / sửa được khách hàng; mức giá, công nợ, người phụ trách… vẫn chỉ người có quyền danh mục đổi
+  const limited = k === 'kh' && !can(b, 'danh_muc') && can(b, 'ban_hang');
+  if (!limited) requirePerm(b, 'danh_muc');
   if (!['kh', 'ncc'].includes(k)) fail('Loại đối tượng không hợp lệ');
+  if (limited) {
+    const old = nz(p.id) ? one(`select * from customers where id = ? and book_id = ?`, p.id, b) : null;
+    if (nz(p.id) && !old) fail('Không tìm thấy khách hàng');
+    p = { ...p, price_tier: old ? old.price_tier : 1, credit_days: old ? old.credit_days : 0, credit_limit: old ? old.credit_limit : 0,
+      active: old ? !!old.active : true, code: old ? old.code : null };
+    delete p.owner_ids; delete p.supplier_id;
+    const groups = bookSettings(b).customer_groups || [];
+    if (trimNz(p.kind) && trimNz(p.kind) !== (old?.kind ?? null) && !groups.includes(trimNz(p.kind))) fail('Chỉ chọn nhóm khách có sẵn (nhóm mới do chủ sổ thêm)');
+  }
   const tbl = k === 'kh' ? 'customers' : 'suppliers';
   if (!trimNz(p.name)) fail('Thiếu tên');
   let pid = nz(p.id); let c = trimNz(p.code);
