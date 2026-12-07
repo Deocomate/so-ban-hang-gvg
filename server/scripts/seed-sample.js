@@ -1,12 +1,10 @@
-// Nạp dữ liệu mẫu theo giấy tờ thật vào 3 sổ đang có — chỉ dùng trên máy, khi các sổ chưa có hàng hóa. Tự sao lưu CSDL trước khi ghi.
+// Nạp dữ liệu mẫu theo giấy tờ thật vào các sổ của bản này (Thanh Hải, Anamtile) — chỉ dùng trên máy, khi các sổ chưa có hàng hóa. Tự sao lưu CSDL trước khi ghi.
 // Chạy: npm run seed:sample
 import { openDb } from '../src/db/index.js';
 import { config } from '../src/config.js';
 import { ctx, today } from '../src/lib/context.js';
 import { callRpc, callService } from '../src/domain/rpc.js';
-import { demoFlag, bookSet, SAMPLE_BOOKS } from '../src/domain/books.js';
-
-bookSet.list = SAMPLE_BOOKS;   // dữ liệu mẫu dùng đủ ba hồ sơ sổ
+import { demoFlag } from '../src/domain/books.js';
 import { ingestBankTxn } from '../src/domain/bank.js';
 import { createUser } from '../src/lib/auth.js';
 import { seedSample } from './sample-seed-data.js';
@@ -17,7 +15,7 @@ const account = sampleAccount();
 
 openDb(config.dbPath);
 demoFlag.on = config.demoMode;
-// CSDL mới tinh chưa có sổ: tài khoản này thành chủ của cả 3 sổ
+// CSDL mới tinh chưa có sổ: tài khoản này thành chủ của các sổ
 const owner = ctx.db.prepare(`select m.user_id from books b join book_members m on m.book_id = b.id and m.role = 'owner' where b.short_name = 'TH' order by b.created_at limit 1`).get()?.user_id
   ?? ctx.db.transaction(() => createUser({ email: account.email, password: account.password, name: 'Quản trị', isAdmin: true }))().id;
 if (ctx.db.prepare('select count(*) n from products').get().n > 0) {

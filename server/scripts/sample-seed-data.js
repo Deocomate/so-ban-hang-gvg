@@ -76,11 +76,13 @@ export async function seedSample({ call, svc, ensureUser, setUser, owner, today,
   setUser(owner);
   const books = await call('bootstrap', {});
   const bookOf = (s) => books.find((b) => b.short_name === s);
-  const TH = bookOf('TH').id; const VG = bookOf('VG').id; const AN = bookOf('AN').id;
+  // Sổ Vũ Gia chỉ có khi kiểm thử đặt bookSet.list = SAMPLE_BOOKS; bản chạy thử trên máy chỉ có Thanh Hải + Anamtile
+  const TH = bookOf('TH').id; const VG = bookOf('VG')?.id; const AN = bookOf('AN').id;
+  const ALL = [TH, VG, AN].filter(Boolean);
   const q = (view, book_id, filters = [], order) => call('q', { view, book_id, filters, order });
 
   await ensureUser(SAMPLE_STAFF_EMAIL, 'Nhân viên Lan (mẫu)');
-  for (const b of [TH, VG, AN]) {
+  for (const b of ALL) {
     await call('upsert_member', { book_id: b, email: SAMPLE_STAFF_EMAIL, role: 'staff', display_name: 'Nhân viên Lan',
       perms: { ban_hang: true, thu_chi: true, nhap_hang: true, kho: false, danh_muc: false, chi_phi: false, xem_gia_von: false, xem_bao_cao: false } });
   }
@@ -89,7 +91,7 @@ export async function seedSample({ call, svc, ensureUser, setUser, owner, today,
   for (const r of roles) {
     const email = SAMPLE_ROLE_EMAIL(r.name);
     const id = await ensureUser(email, `${r.name} (mẫu)`);
-    await call('admin_save_user', { id, books: Object.fromEntries([TH, VG, AN].map((b) => [b, { access: 'staff', role_id: r.id, display_name: r.name }])) });
+    await call('admin_save_user', { id, books: Object.fromEntries(ALL.map((b) => [b, { access: 'staff', role_id: r.id, display_name: r.name }])) });
   }
 
   const setupFunds = async (b, cash, bank) => {
@@ -241,33 +243,35 @@ export async function seedSample({ call, svc, ensureUser, setUser, owner, today,
   await pay(TH, { kind: 'thu_khach', date: '2026-11-01', fund_id: F.NH, party_id: minhPhat, amount: 5000000, note: 'Trả bớt nợ đầu kỳ', auto_allocate: true });
 
   // ===================== GỐM VŨ GIA =====================
-  // Tệp mẫu của Vũ Gia chỉ có 3 dòng ví dụ nên thêm danh mục đồ thờ của bản chạy thử để thử kênh online, vận đơn, tiền về
-  onProgress('Gốm Vũ Gia: hàng hóa, đơn online, vận đơn, tiền về…');
-  const vgNames = bookOf('VG').settings.price_names;
-  await call('update_book_settings', { book_id: VG, settings: { default_vat: 8, monthly_target: 80000000, customer_groups: ['Khách online', 'Đại lý', 'Cộng tác viên'] } });
-  await call('save_bank_account', { book_id: VG, bank: { bin: BANK_VCB, bank_name: 'Vietcombank', account_no: '1106738888', account_name: 'HKD GOM SU MAI HIEU' } });
-  const VF = await setupFunds(VG, 8000000, 60000000);
-  const vgRows = [...await readExcel('mau-hang-hoa_VuGia.xlsx', 'products', vgNames), ...VG_PRODUCTS];
-  await call('import_products', { book_id: VG, request_id: rid(), opening_date: OPENING_DATE, rows: vgRows, note: 'Tồn đầu kỳ (dữ liệu mẫu, số giả định)' });
-  const VP = await skuMap(VG);
-  const hoa = await party(VG, 'kh', { name: 'Chị Hoa (TikTok)', phone: '0934222111', address: 'Q.7, TP HCM', kind: 'Khách online', price_tier: 1 });
-  const tuan = await party(VG, 'kh', { name: 'Anh Tuấn (Facebook)', phone: '0916444555', address: 'Hải Phòng', kind: 'Khách online', price_tier: 1 });
-  const phucAn = await party(VG, 'kh', { name: 'Cửa hàng đồ thờ Phúc An', phone: '0225888999', address: 'Thái Bình', kind: 'Đại lý', price_tier: 2, credit_days: 15, credit_limit: 50000000 });
-  await party(VG, 'ncc', { name: 'Lò Bát Tràng Minh Long', phone: '0966303404', address: 'Bát Tràng', credit_days: 10 });
+  if (VG) {
+    // Tệp mẫu của Vũ Gia chỉ có 3 dòng ví dụ nên thêm danh mục đồ thờ của bản chạy thử để thử kênh online, vận đơn, tiền về
+    onProgress('Gốm Vũ Gia: hàng hóa, đơn online, vận đơn, tiền về…');
+    const vgNames = bookOf('VG').settings.price_names;
+    await call('update_book_settings', { book_id: VG, settings: { default_vat: 8, monthly_target: 80000000, customer_groups: ['Khách online', 'Đại lý', 'Cộng tác viên'] } });
+    await call('save_bank_account', { book_id: VG, bank: { bin: BANK_VCB, bank_name: 'Vietcombank', account_no: '1106738888', account_name: 'HKD GOM SU MAI HIEU' } });
+    const VF = await setupFunds(VG, 8000000, 60000000);
+    const vgRows = [...await readExcel('mau-hang-hoa_VuGia.xlsx', 'products', vgNames), ...VG_PRODUCTS];
+    await call('import_products', { book_id: VG, request_id: rid(), opening_date: OPENING_DATE, rows: vgRows, note: 'Tồn đầu kỳ (dữ liệu mẫu, số giả định)' });
+    const VP = await skuMap(VG);
+    const hoa = await party(VG, 'kh', { name: 'Chị Hoa (TikTok)', phone: '0934222111', address: 'Q.7, TP HCM', kind: 'Khách online', price_tier: 1 });
+    const tuan = await party(VG, 'kh', { name: 'Anh Tuấn (Facebook)', phone: '0916444555', address: 'Hải Phòng', kind: 'Khách online', price_tier: 1 });
+    const phucAn = await party(VG, 'kh', { name: 'Cửa hàng đồ thờ Phúc An', phone: '0225888999', address: 'Thái Bình', kind: 'Đại lý', price_tier: 2, credit_days: 15, credit_limit: 50000000 });
+    await party(VG, 'ncc', { name: 'Lò Bát Tràng Minh Long', phone: '0966303404', address: 'Bát Tràng', credit_days: 10 });
 
-  const vgShip = async (customer_id, channel, sku, qty, date, carrier, tracking_no, ship_fee, statuses) => {
-    const o = await order(VG, VP, [[sku, qty]], { customer_id, channel, order_date: date, deliver_now: true });
-    const ov = (await q('sales_orders', VG, [['id', 'eq', o.id]]))[0];
-    const s = await call('create_shipment', { book_id: VG, request_id: rid(), order_id: o.id, carrier, tracking_no, cod_amount: ov.receivable, ship_fee });
-    for (const status of statuses) await call('update_shipment_status', { id: s.id, status });
-    return ov;
-  };
-  await vgShip(hoa, 'TikTok', 'BHL-LAM-30', 1, '2026-10-25', 'SPX', 'SPXVN061234567801', 32000, ['da_lay_hang', 'dang_giao', 'giao_thanh_cong']);
-  await vgShip(tuan, 'Facebook', 'BH-LAM-16', 2, '2026-10-28', 'BEST', '840123456781', 28000, ['da_lay_hang', 'dang_trung_chuyen', 'dang_giao']);
-  await vgShip(hoa, 'TikTok', 'LH-LAM-30', 2, '2026-11-01', 'SPX', 'SPXVN061234567802', 32000, ['da_lay_hang', 'giao_that_bai']);
-  const vgOrder = await order(VG, VP, [['BHL-RAN-35', 3]], { customer_id: phucAn, channel: 'Facebook', kind: 'dat_hang', order_date: '2026-10-30', due_date: '2026-11-10', deposit: { amount: 1000000, fund_id: VF.NH, method: 'Chuyển khoản' } });
-  await svc('ingest_bank_txn', { provider: 'mau', ext_id: 'mau-1', account_no: '1106738888', amount: 1700000, direction: 'in', content: `PHUC AN CK VG${vgOrder.code}`, counter_name: 'CUA HANG DO THO PHUC AN', txn_at: `${today}T02:00:00.000Z` });
-  await svc('ingest_bank_txn', { provider: 'mau', ext_id: 'mau-2', account_no: '1106738888', amount: 450000, direction: 'in', content: 'chuyen khoan', counter_name: 'TRAN THI BICH', txn_at: `${today}T03:00:00.000Z` });
+    const vgShip = async (customer_id, channel, sku, qty, date, carrier, tracking_no, ship_fee, statuses) => {
+      const o = await order(VG, VP, [[sku, qty]], { customer_id, channel, order_date: date, deliver_now: true });
+      const ov = (await q('sales_orders', VG, [['id', 'eq', o.id]]))[0];
+      const s = await call('create_shipment', { book_id: VG, request_id: rid(), order_id: o.id, carrier, tracking_no, cod_amount: ov.receivable, ship_fee });
+      for (const status of statuses) await call('update_shipment_status', { id: s.id, status });
+      return ov;
+    };
+    await vgShip(hoa, 'TikTok', 'BHL-LAM-30', 1, '2026-10-25', 'SPX', 'SPXVN061234567801', 32000, ['da_lay_hang', 'dang_giao', 'giao_thanh_cong']);
+    await vgShip(tuan, 'Facebook', 'BH-LAM-16', 2, '2026-10-28', 'BEST', '840123456781', 28000, ['da_lay_hang', 'dang_trung_chuyen', 'dang_giao']);
+    await vgShip(hoa, 'TikTok', 'LH-LAM-30', 2, '2026-11-01', 'SPX', 'SPXVN061234567802', 32000, ['da_lay_hang', 'giao_that_bai']);
+    const vgOrder = await order(VG, VP, [['BHL-RAN-35', 3]], { customer_id: phucAn, channel: 'Facebook', kind: 'dat_hang', order_date: '2026-10-30', due_date: '2026-11-10', deposit: { amount: 1000000, fund_id: VF.NH, method: 'Chuyển khoản' } });
+    await svc('ingest_bank_txn', { provider: 'mau', ext_id: 'mau-1', account_no: '1106738888', amount: 1700000, direction: 'in', content: `PHUC AN CK VG${vgOrder.code}`, counter_name: 'CUA HANG DO THO PHUC AN', txn_at: `${today}T02:00:00.000Z` });
+    await svc('ingest_bank_txn', { provider: 'mau', ext_id: 'mau-2', account_no: '1106738888', amount: 450000, direction: 'in', content: 'chuyen khoan', counter_name: 'TRAN THI BICH', txn_at: `${today}T03:00:00.000Z` });
+  }
 
   // ===================== ANAMTILE =====================
   // Mẫu BG ANAM để trống tên khách và đơn giá nên khách, họa tiết, số m² và giá là số giả định
