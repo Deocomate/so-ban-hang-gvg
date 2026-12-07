@@ -16,7 +16,7 @@ const membershipsOf = (uid) => Object.fromEntries(all(`select book_id, role, rol
 export function admin_overview() {
   requireAdmin();
   const users = all(`select id, email, name, phone, username, status, is_admin, email_verified_at, must_change_password, last_login_at, created_at, totp_enabled from users
-    order by is_admin desc, status = 'disabled', coalesce(name, email)`).map((u) => ({ ...u, is_admin: !!u.is_admin, must_change_password: !!u.must_change_password,
+    where deleted_at is null order by is_admin desc, status = 'disabled', coalesce(name, email)`).map((u) => ({ ...u, is_admin: !!u.is_admin, must_change_password: !!u.must_change_password,
     books: membershipsOf(u.id) }));
   const roles = all(`select r.*, (select count(*) from book_members m where m.role_id = r.id) as used from roles r order by r.name`)
     .map((r) => ({ ...r, perms: json(r.perms) }));
@@ -84,6 +84,29 @@ export function admin_set_status(p) {
     run(`update users set status = ?, updated_at = ? where id = ?`, u.password_hash === '!' ? 'invited' : 'active', nowIso(), u.id);
     secLog('user_enabled', u.id);
   }
+  return { ok: true };
+}
+
+// Xóa người đã nghỉ: mất quyền vào mọi sổ, đăng xuất mọi thiết bị, ẩn khỏi danh sách.
+// Chưa từng đăng nhập (mời mà chưa nhận): xóa hẳn. Đã từng dùng: giữ lại tên để chứng từ / nhật ký cũ vẫn ghi đúng người làm;
+// mời lại đúng email đó sau này thì dùng lại tài khoản cũ.
+export function admin_delete_user(p) {
+  requireAdmin();
+  const u = userRow(p.user_id);
+  if (u.deleted_at) fail('Tài khoản này đã xóa');
+  if (u.id === ctx.uid) fail('Không thể tự xóa tài khoản của chính mình');
+  if (u.is_admin && !activeAdmins(u.id)) fail('Hệ thống phải còn ít nhất 1 Tổng quản trị');
+  secLog('user_deleted', u.id, { email: u.email, name: u.name });
+  if (u.status === 'invited' && !u.last_login_at) {
+    run(`update employees set user_id = null where user_id = ?`, u.id);
+    run(`update security_log set user_id = null where user_id = ?`, u.id);
+    run(`delete from users where id = ?`, u.id);   // mã mời, quyền vào sổ… xóa theo
+  } else {
+    run(`update users set deleted_at = ?, status = 'disabled', is_admin = 0, username = null, totp_secret = null, totp_enabled = 0,
+      token_version = token_version + 1, updated_at = ? where id = ?`, nowIso(), nowIso(), u.id);
+    for (const t of ['book_members', 'push_subs', 'auth_tokens', 'user_devices']) run(`delete from ${t} where user_id = ?`, u.id);
+  }
+  loadMembers();
   return { ok: true };
 }
 

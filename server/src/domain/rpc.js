@@ -80,7 +80,7 @@ export const RPC = {
   ...pick(attendance, ['att_month', 'att_save_day', 'att_delete']),
   ...pick(groups, ['save_customer_group', 'delete_customer_group', 'set_customer_group', 'refresh_customer_groups']),
   ...pick(priceBooks, ['save_price_book', 'delete_price_book', 'save_price_book_items', 'import_price_book_items', 'apply_price_formula']),
-  ...pick(users, ['admin_reset_2fa', 'admin_overview', 'admin_save_user', 'admin_resend_invite', 'admin_send_reset', 'admin_set_status', 'admin_logout_user',
+  ...pick(users, ['admin_reset_2fa', 'admin_overview', 'admin_save_user', 'admin_resend_invite', 'admin_send_reset', 'admin_set_status', 'admin_delete_user', 'admin_logout_user',
     'admin_save_role', 'admin_delete_role', 'admin_security_log']),
   ...pick(costing, ['cost_method_info', 'cost_method_preview', 'change_cost_method']),
   ...pick(warranty, ['warranty_lookup', 'save_warranty_claim', 'set_warranty_status', 'warranty_claims']),

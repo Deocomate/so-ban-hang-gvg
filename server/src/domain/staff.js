@@ -122,7 +122,7 @@ const attNote = () => `Sau khi đặt mật khẩu, bạn vào thẳng trang "Ch
 function accountForEmployee(b, email, name, phone) {
   const e = email.toLowerCase();
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e)) fail('Email không hợp lệ');
-  const u = one(`select id, status from users where lower(email) = ?`, e);
+  const u = one(`select id, status from users where lower(email) = ? and deleted_at is null`, e);
   if (u) {
     if (u.status === 'disabled') fail('Tài khoản dùng email này đang bị khóa — nhờ Tổng quản trị mở khóa');
     if (!one(`select 1 from book_members where book_id = ? and user_id = ?`, b, u.id)) setMembership(b, u.id, { role: 'staff', perms: {}, display_name: name });

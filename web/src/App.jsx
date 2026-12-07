@@ -38,14 +38,19 @@ import { OrderDocsPage } from './pages/OrderDocs.jsx';
 import { LoyaltyPage } from './pages/Loyalty.jsx';
 import { ShiftsPage } from './pages/Shifts.jsx';
 
+// Mục danh mục / kho chỉ hiện với người có quyền liên quan (any = có ít nhất một quyền). Nhân viên chỉ bán hàng / thu chi không thấy các mục này;
+// khi lên đơn vẫn tìm hàng, chọn / thêm / sửa khách ngay trên màn hình tạo đơn.
+const GOODS = ['danh_muc', 'kho', 'nhap_hang', 'xem_nhap_hang', 'xem_bao_cao'];
+const CUSTS = ['danh_muc', 'xem_bao_cao'];
+const SUPS = ['danh_muc', 'nhap_hang', 'xem_nhap_hang', 'xem_bao_cao'];
 const PAGES = [
   { id: 'tong-quan', label: 'Tổng quan', icon: 'home', perm: 'xem_bao_cao', comp: Overview },
-  { id: 'san-pham', label: 'Danh sách hàng hóa', icon: 'vase', comp: ProductsPage },
-  { id: 'bang-gia', label: 'Bảng giá', icon: 'tag', comp: PriceBookPage },
-  { id: 'kho', label: 'Tồn kho & kiểm kho', icon: 'box', comp: InventoryPage },
-  { id: 'san-xuat', label: 'Sản xuất', icon: 'hammer', comp: ProductionPage },
-  { id: 'xuat-huy', label: 'Xuất hủy', icon: 'trash', comp: DamagePage },
-  { id: 'xuat-noi-bo', label: 'Xuất dùng nội bộ', icon: 'gift', comp: InternalUsePage },
+  { id: 'san-pham', label: 'Danh sách hàng hóa', icon: 'vase', any: GOODS, comp: ProductsPage },
+  { id: 'bang-gia', label: 'Bảng giá', icon: 'tag', any: GOODS, comp: PriceBookPage },
+  { id: 'kho', label: 'Tồn kho & kiểm kho', icon: 'box', any: GOODS, comp: InventoryPage },
+  { id: 'san-xuat', label: 'Sản xuất', icon: 'hammer', any: GOODS, comp: ProductionPage },
+  { id: 'xuat-huy', label: 'Xuất hủy', icon: 'trash', any: GOODS, comp: DamagePage },
+  { id: 'xuat-noi-bo', label: 'Xuất dùng nội bộ', icon: 'gift', any: GOODS, comp: InternalUsePage },
   { id: 'bao-gia', label: 'Báo giá', icon: 'quote', perm: 'xem_ban_hang', comp: QuotesPage },
   { id: 'hop-dong', label: 'Hợp đồng', icon: 'contract', perm: 'xem_ban_hang', comp: ContractsPage },
   { id: 'giay-to', label: 'Giấy tờ đơn hàng', icon: 'file', perm: 'xem_ban_hang', comp: OrderDocsPage },
@@ -59,9 +64,9 @@ const PAGES = [
   { id: 'hoa-don-vao', label: 'Hóa đơn đầu vào', icon: 'receipt', perm: 'xem_bao_cao', comp: InputInvoicesPage },
   { id: 'tra-nhap', label: 'Trả hàng nhập', icon: 'return', perm: 'xem_nhap_hang', comp: SupplierReturnsPage },
   { id: 'mua-dich-vu', label: 'Mua dịch vụ', icon: 'wrench', perm: 'xem_chi_phi', comp: ServicePurchasesPage },
-  { id: 'khach-hang', label: 'Khách hàng', icon: 'users', comp: (p) => <PartiesPage type="kh" {...p} /> },
-  { id: 'nha-cung-cap', label: 'Nhà cung cấp', icon: 'kiln', comp: (p) => <PartiesPage type="ncc" {...p} /> },
-  { id: 'nhom-khach', label: 'Nhóm khách hàng', icon: 'group', comp: CustomerGroupsPage },
+  { id: 'khach-hang', label: 'Khách hàng', icon: 'users', any: CUSTS, comp: (p) => <PartiesPage type="kh" {...p} /> },
+  { id: 'nha-cung-cap', label: 'Nhà cung cấp', icon: 'kiln', any: SUPS, comp: (p) => <PartiesPage type="ncc" {...p} /> },
+  { id: 'nhom-khach', label: 'Nhóm khách hàng', icon: 'group', any: CUSTS, comp: CustomerGroupsPage },
   { id: 'thu-chi', label: 'Sổ quỹ', icon: 'cash', perm: 'xem_thu_chi', comp: CashPage },
   { id: 'tien-ve', label: 'Tiền về tài khoản', icon: 'bank', perm: 'xem_thu_chi', comp: BankPage },
   { id: 'chi-phi', label: 'Chi phí vận hành', icon: 'receipt', perm: 'xem_chi_phi', comp: ExpensesPage },
@@ -73,7 +78,7 @@ const PAGES = [
   { id: 'bao-cao', label: 'Báo cáo', icon: 'chart', perm: 'xem_bao_cao', comp: ReportsPage },
   { id: 'thue', label: 'Thuế HKD', icon: 'tax', perm: 'xem_bao_cao', comp: TaxPage },
   { id: 'bao-hanh', label: 'Bảo hành, sửa chữa', icon: 'wrench', perm: 'xem_ban_hang', on: ['warranty'], comp: WarrantyPage },
-  { id: 'khuyen-mai', label: 'Khuyến mại & voucher', icon: 'gift', on: ['promo_on', 'voucher_on', 'coupon_on'], comp: LoyaltyPage },
+  { id: 'khuyen-mai', label: 'Khuyến mại & voucher', icon: 'gift', any: CUSTS, on: ['promo_on', 'voucher_on', 'coupon_on'], comp: LoyaltyPage },
   { id: 'ket-ca', label: 'Kết ca', icon: 'cash', perm: 'thu_chi', on: ['shift_on'], comp: ShiftsPage },
   { id: 'cai-dat', label: 'Thiết lập', icon: 'gear', comp: SettingsPage },
 ];
@@ -309,7 +314,7 @@ function Shell() {
   useEffect(() => { const h = () => { const r = readHash(); if (r) setRoute(r); }; window.addEventListener('hashchange', h); return () => window.removeEventListener('hashchange', h); }, []);
   // Tài khoản chỉ có quyền nhân sự (chấm công / quản lý lương) hoặc không quyền nào: không thấy các mục không ghi quyền (hàng hóa, khách hàng, mua hàng…)
   const business = book?.role === 'owner' || Object.entries(book?.perms || {}).some(([k, v]) => v && !['cham_cong', 'quan_ly_luong'].includes(k));
-  const visible = PAGES.filter((p) => (!p.perm || can(p.perm)) && (!p.on || p.on.some((k) => settings?.[k])) && (!p.self || book?.employee_id)
+  const visible = PAGES.filter((p) => (!p.perm || can(p.perm)) && (!p.any || p.any.some((k) => can(k))) && (!p.on || p.on.some((k) => settings?.[k])) && (!p.self || book?.employee_id)
     && (business || p.perm || p.self || p.id === 'cai-dat'));
   const byId = Object.fromEntries(visible.map((p) => [p.id, p]));
   const cur = byId[page] || (!byId['tong-quan'] && byId['cham-cong-cua-toi']) || byId['ban-hang'] || visible[0];

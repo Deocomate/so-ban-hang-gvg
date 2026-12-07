@@ -21,7 +21,8 @@ create table if not exists users (
   must_change_password integer not null default 0,
   last_login_at text,
   updated_at text,
-  username text                                  -- tên đăng nhập thay email (vd. số điện thoại), không trùng
+  username text,                                 -- tên đăng nhập thay email (vd. số điện thoại), không trùng
+  deleted_at text                                -- đã xóa (người đã nghỉ): ẩn khỏi danh sách, không đăng nhập được; giữ tên trên chứng từ cũ
 );
 
 -- Vai trò mẫu: bộ quyền đặt tên sẵn, Tổng quản trị gán cho nhân viên ở từng sổ

@@ -147,9 +147,17 @@ export function createUser({ email, password, name, isAdmin = false, verified = 
 // Tổng quản trị mời người mới: tài khoản chờ kích hoạt + thư mời
 export function inviteUser({ email, name, phone, extra }) {
   const e = normEmail(email);
-  if (userByEmail(e)) fail(`Email ${e} đã có tài khoản`);
-  const u = { id: uuid(), email: e, name: cleanName(name), phone: cleanPhone(phone), password_hash: NO_PASSWORD, token_version: 0, status: 'invited', created_at: nowIso() };
-  insert('users', u);
+  const old = userByEmail(e);
+  if (old && !old.deleted_at) fail(`Email ${e} đã có tài khoản`);
+  let u;
+  if (old) {   // người đã xóa quay lại làm: dùng lại tài khoản cũ (giữ tên trên chứng từ cũ), đặt mật khẩu mới qua thư mời
+    run(`update users set deleted_at = null, status = 'invited', password_hash = ?, is_admin = 0, must_change_password = 0, totp_secret = null, totp_enabled = 0,
+      name = coalesce(?, name), phone = ?, token_version = token_version + 1, updated_at = ? where id = ?`, NO_PASSWORD, cleanName(name), cleanPhone(phone), nowIso(), old.id);
+    u = userById(old.id);
+  } else {
+    u = { id: uuid(), email: e, name: cleanName(name), phone: cleanPhone(phone), password_hash: NO_PASSWORD, token_version: 0, status: 'invited', created_at: nowIso() };
+    insert('users', u);
+  }
   mailInvite(u, extra);
   secLog('invite_sent', u.id, { email: e });
   return u;

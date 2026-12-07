@@ -67,6 +67,7 @@ export function auditTriggers(db) {
 // CSDL tạo từ bản cũ: thêm các cột mới (dữ liệu cũ giữ nguyên, cột mới để trống)
 const ADDED_COLUMNS = [
   ['users', 'username', 'text'],
+  ['users', 'deleted_at', 'text'],
   ['shipments', 'driver_id', 'text references drivers(id)'],
   ['driver_trips', 'shipment_id', 'text references shipments(id)'],
   ['products', 'fixed_cost', 'real check (fixed_cost is null or fixed_cost >= 0)'],

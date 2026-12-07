@@ -182,6 +182,24 @@ C('Đăng nhập sai ghi lại email đã thử', log.some((x) => x.event === 'l
 C('Ghi người làm và IP', log.find((x) => x.event === 'user_disabled').actor_email, 'chu@gomsu.vn');
 C('Nhân viên không xem được nhật ký bảo mật', (await rpc(tNv, 'admin_security_log')).status, 403);
 
+G('9b. Xóa người dùng đã nghỉ');
+const listed = async () => (await rpc(t1, 'admin_overview')).body.users.map((u) => u.email);
+C('Không tự xóa chính mình', (await rpc(t1, 'admin_delete_user', { user_id: one(`select id from users where email = 'chu@gomsu.vn'`).id })).status, 400);
+r = await rpc(t1, 'admin_save_user', { email: 'tam@gomsu.vn', name: 'Tâm', books: { [VG]: { access: 'staff', role_id: sales.id } } });
+const tamId = r.body.id;
+await rpc(t1, 'admin_delete_user', { user_id: tamId });
+C('Mời mà chưa nhận → xóa hẳn', [one(`select count(*) n from users where id = ?`, tamId).n, (await listed()).includes('tam@gomsu.vn')], [0, false]);
+C('Nhân viên không xóa được người khác', (await rpc(tNv, 'admin_delete_user', { user_id: tamId })).status, 403);
+await rpc(t1, 'admin_delete_user', { user_id: nvId });
+C('Đã từng dùng → giữ tên cho chứng từ cũ, mất quyền vào sổ, ẩn khỏi danh sách',
+  [one(`select name, status from users where id = ?`, nvId), one(`select count(*) n from book_members where user_id = ?`, nvId).n, (await listed()).includes('lan@gomsu.vn')],
+  [{ name: 'Nguyễn Thị Lan', status: 'disabled' }, 0, false]);
+C('Đã xóa → phiên đang mở hết hiệu lực, không đăng nhập được', [(await rpc(tNv, 'my_books')).status, (await login('lan@gomsu.vn', 'lanmoi2026')).status], [401, 403]);
+r = await rpc(t1, 'admin_save_user', { email: 'lan@gomsu.vn', name: 'Lan', books: { [VG]: { access: 'staff', role_id: sales.id } } });
+C('Quay lại làm: mời lại đúng email → dùng lại tài khoản cũ, chờ đặt mật khẩu mới',
+  [r.body.id, one(`select status, deleted_at from users where id = ?`, nvId), (await login('lan@gomsu.vn', 'lanmoi2026')).status, (await listed()).includes('lan@gomsu.vn')],
+  [nvId, { status: 'invited', deleted_at: null }, 401, true]);
+
 G('10. Mật khẩu .env vẫn đang dùng → bắt đổi');
 server.close();
 openDb(':memory:');

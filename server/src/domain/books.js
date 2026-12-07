@@ -210,7 +210,7 @@ const cleanPerms = (o) => Object.fromEntries(Object.entries(o || {}).filter(([, 
 
 export function upsert_member(p) {
   requireAdmin();
-  const u = one(`select id from users where lower(email) = lower(?)`, String(p.email ?? '').trim());
+  const u = one(`select id from users where lower(email) = lower(?) and deleted_at is null`, String(p.email ?? '').trim());
   if (!u) fail(`Chưa có tài khoản nào dùng email "${p.email ?? ''}". Hãy mời người này trong Cài đặt → Người dùng & quyền.`);
   if (u.id === ctx.uid && (p.role || 'staff') !== 'owner') fail('Không thể tự hạ quyền của chính mình');
   setMembership(p.book_id, u.id, p);
