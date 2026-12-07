@@ -256,6 +256,22 @@ function salesLines(b, emp, from, to) {
   ];
 }
 
+// Từng hóa đơn (đợt giao) và phiếu trả hàng tính vào doanh số của người bán trong kỳ — để nhân viên xem doanh số của mình
+export function salesDocs(b, emp, from, to) {
+  const keys = [emp.name, emp.code].filter(Boolean).map((x) => x.trim().toLowerCase());
+  const mine = `lower(trim(coalesce(o.staff, ''))) in (${keys.map(() => '?').join(', ')})`;
+  return [
+    ...all(`select d.id, d.code, d.delivery_date as date, o.code as order_code, c.name as customer_name, sum(x.revenue) as revenue
+      from delivery_lines x join deliveries d on d.id = x.delivery_id join sales_orders o on o.id = d.order_id left join customers c on c.id = o.customer_id
+      where d.book_id = ? and d.delivery_date between ? and ? and ${mine} group by d.id`, b, from, to, ...keys),
+    ...all(`select r.id, r.code, r.return_date as date, o.code as order_code, c.name as customer_name, -sum(x.revenue) as revenue
+      from sales_return_lines x join sales_returns r on r.id = x.return_id join sales_orders o on o.id = r.order_id left join customers c on c.id = o.customer_id
+      where r.book_id = ? and r.return_date between ? and ? and ${mine} group by r.id`, b, from, to, ...keys),
+  ].map((r) => ({ ...r, revenue: rnd(r.revenue) })).sort((a, b2) => String(b2.date).localeCompare(String(a.date)));
+}
+// Nhân viên không có lương ngày (lương tháng = 0): chỉ hưởng theo doanh số, không cần chấm công
+export const salesOnly = (emp) => !(Number(json(emp.pay)?.rate) > 0);
+
 // ---------- TÍNH LƯƠNG ----------
 // Cột của dòng bảng lương: base = lương theo công, commission = phần chia % doanh thu chung, allowance = ăn trưa (ot / bonus / deduction luôn 0).
 export function calcPay(b, emp, from, to) {

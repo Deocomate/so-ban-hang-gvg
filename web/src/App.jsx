@@ -316,7 +316,9 @@ function Shell() {
   const business = book?.role === 'owner' || Object.entries(book?.perms || {}).some(([k, v]) => v && !['cham_cong', 'quan_ly_luong'].includes(k));
   const visible = PAGES.filter((p) => (!p.perm || can(p.perm)) && (!p.any || p.any.some((k) => can(k))) && (!p.on || p.on.some((k) => settings?.[k])) && (!p.self || book?.employee_id)
     && (business || p.perm || p.self || p.id === 'cai-dat'));
-  const byId = Object.fromEntries(visible.map((p) => [p.id, p]));
+  // Nhân viên chỉ hưởng theo doanh số (không lương ngày): trang của mình là "Doanh số của tôi", không chấm công
+  const mine = (p) => (p.id === 'cham-cong-cua-toi' && book?.sales_only ? { ...p, label: 'Doanh số của tôi', icon: 'chart' } : p);
+  const byId = Object.fromEntries(visible.map((p) => [p.id, mine(p)]));
   const cur = byId[page] || (!byId['tong-quan'] && byId['cham-cong-cua-toi']) || byId['ban-hang'] || visible[0];
   const go = (id, s = '') => { setRoute({ id, sub: s }); setMoreOpen(false); window.scrollTo(0, 0); };
   // Trang báo tab đang mở để địa chỉ và mục menu đang chọn khớp theo
@@ -393,7 +395,7 @@ function Shell() {
       <main className="page" key={book.id + cur.id}><Page go={go} sub={cur.id === page ? sub : ''} onSub={onSub} /></main>
       <nav className="bottom-nav" aria-label="Điều hướng">
         {[byId['tong-quan'] || byId['cham-cong-cua-toi'] || byId['kho'], byId['ban-hang']].filter(Boolean).map((p) => (
-          <button key={p.id} className={cur.id === p.id ? 'on' : ''} onClick={() => go(p.id)}><Icon name={p.icon} />{p.id === 'ban-hang' ? 'Đơn hàng' : p.id === 'kho' ? 'Kho' : p.id === 'cham-cong-cua-toi' ? 'Chấm công' : p.label}</button>
+          <button key={p.id} className={cur.id === p.id ? 'on' : ''} onClick={() => go(p.id)}><Icon name={p.icon} />{p.id === 'ban-hang' ? 'Đơn hàng' : p.id === 'kho' ? 'Kho' : p.id === 'cham-cong-cua-toi' ? (book?.sales_only ? 'Doanh số' : 'Chấm công') : p.label}</button>
         ))}
         <button className="fab" onClick={() => setQuickOpen(true)} aria-label="Tạo nhanh"><Icon name="plus" size={22} />Tạo</button>
         {byId['thu-chi'] ? <button className={cur.id === 'thu-chi' ? 'on' : ''} onClick={() => go('thu-chi')}><Icon name="cash" />Thu chi</button> : <button className={cur.id === 'kho' ? 'on' : ''} onClick={() => go('kho')}><Icon name="box" />Kho</button>}

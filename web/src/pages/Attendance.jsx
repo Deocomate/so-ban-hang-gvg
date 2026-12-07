@@ -35,6 +35,8 @@ const lockOf = (data, empId, date) => (data?.locks || []).find((l) => l.employee
 // Ngày phải đi làm: mọi ngày trừ Chủ nhật
 const expected = (date) => dow(date) !== 0;
 const missingDays = (data, empId) => {
+  // Nhân viên chỉ hưởng theo doanh số không cần chấm công
+  if ((data.employees || []).find((e) => e.id === empId)?.sales_only) return 0;
   let n = 0;
   for (let d = data.from; d <= data.to && d <= data.today; d = addDays(d, 1)) if (expected(d) && !entriesOf(data, empId, d).length) n += 1;
   return n;
@@ -255,6 +257,7 @@ export function MyAttendancePage() {
   const { month, setMonth, q, data } = useMonth();
   const [pick, setPick] = useState(null);
   const emp = data?.employees.find((e) => e.id === data.me_id);
+  if (emp?.sales_only) return <MySalesPage month={month} setMonth={setMonth} data={data} emp={emp} />;
   return (
     <div className="stack">
       <div className="page-head"><div className="grow"><h1 className="page-title">Chấm công của tôi</h1></div><MonthNav month={month} setMonth={setMonth} /></div>
@@ -291,6 +294,44 @@ export function MyAttendancePage() {
         </>
       )}
       {pick && emp && <DayEditor data={data} emp={emp} date={pick} onClose={() => setPick(null)} />}
+    </div>
+  );
+}
+
+// ---------- DOANH SỐ CỦA TÔI (nhân viên không lương ngày, chỉ hưởng % doanh số) ----------
+function MySalesPage({ month, setMonth, data, emp }) {
+  const s = emp.summary; const p = emp.pay || {};
+  const m = `tháng ${Number(month.slice(5))}/${month.slice(0, 4)}`;
+  const rows = data.my_sales || [];
+  return (
+    <div className="stack">
+      <div className="page-head"><div className="grow"><h1 className="page-title">Doanh số của tôi</h1></div><MonthNav month={month} setMonth={setMonth} /></div>
+      <div className="kpis kpis-4">
+        <div className="kpi key"><span className="kpi-label">Doanh số bán {m}</span><span className="kpi-value">{money(s.sales || 0)} đ</span><span className="kpi-sub">{rows.filter((r) => r.revenue > 0).length} hóa đơn · đã trừ hàng trả</span></div>
+        <div className="kpi"><span className="kpi-label">% được hưởng</span><span className="kpi-value">{pctText(s.sales_pct || 0)}</span><span className="kpi-sub">trên doanh số bán</span></div>
+        <div className="kpi"><span className="kpi-label">Tiền hưởng tạm tính</span><span className="kpi-value">{money(p.sales_share || 0)} đ</span><span className="kpi-sub">{pctText(s.sales_pct || 0)} × {money(s.sales || 0)} đ</span></div>
+        {s.revenue_pct > 0 && <div className="kpi"><span className="kpi-label">Chia doanh thu chung</span><span className="kpi-value">{money(p.revenue_share || 0)} đ</span><span className="kpi-sub">{pctText(s.revenue_pct)} × {money(s.revenue)} đ</span></div>}
+      </div>
+      <section className="card stack-s">
+        <b>Hóa đơn tính vào doanh số {m}</b>
+        <Table dense rows={rows} empty="Chưa có hóa đơn nào ghi bạn là người bán trong tháng này" foot={{ v: money(s.sales || 0) }} columns={[
+          { key: 'd', label: 'Ngày', render: (r) => dmy(r.date) },
+          { key: 'c', label: 'Hóa đơn', render: (r) => <><b>{r.code}</b>{r.revenue < 0 ? <div className="cell-sub">trả hàng · đơn {r.order_code}</div> : <div className="cell-sub">đơn {r.order_code}</div>}</> },
+          { key: 'k', label: 'Khách hàng', render: (r) => r.customer_name || '—' },
+          { key: 'v', label: 'Doanh số', align: 'right', render: (r) => <span className={r.revenue < 0 ? 'bad' : ''}>{money(r.revenue)}</span> },
+        ]} />
+        <div className="small muted">Doanh số = tiền hàng các hóa đơn đã giao có Người bán là bạn (chưa gồm VAT, cước), trừ hàng khách trả. Số chính thức theo bảng lương được chốt.</div>
+      </section>
+      <section className="card stack-s">
+        <b>Phiếu lương</b>
+        <Table dense rows={data.payslips} empty="Chưa có bảng lương nào" columns={[
+          { key: 'c', label: 'Bảng lương', render: (l) => <><div className="cell-main">{l.name}</div><div className="cell-sub">{l.code} · {dmy(l.period_from)} – {dmy(l.period_to)}</div></> },
+          { key: 'r', label: 'Hưởng theo doanh số', align: 'right', render: (l) => money(l.commission + l.bonus) },
+          { key: 'j', label: 'Cộng / trừ', align: 'right', render: (l) => money(l.adjust + l.ot - l.deduction) },
+          { key: 't', label: 'Thực nhận', align: 'right', render: (l) => <b>{money(l.total)}</b> },
+          { key: 's', label: 'Trạng thái', render: (l) => (l.status === 'tam' ? <Pill tone="warn">Tạm tính</Pill> : l.unpaid > 0 ? <Pill tone="info">Chờ trả {money(l.unpaid)}</Pill> : <Pill tone="good">Đã trả</Pill>) },
+        ]} />
+      </section>
     </div>
   );
 }
@@ -417,7 +458,7 @@ export function AttendanceBoardPage(props) {
                   { key: 'c', label: 'Công tính lương', align: 'right', render: (e) => <><b>{fq(e.summary.paid_days)}</b>{e.summary.half_days ? <div className="cell-sub">{e.summary.half_days} nửa ngày</div> : null}</> },
                   { key: 'p', label: 'Nghỉ có lương', align: 'right', render: (e) => e.summary.leave_days || '—' },
                   { key: 'k', label: 'Nghỉ không lương', align: 'right', render: (e) => e.summary.absent_days || '—' },
-                  { key: 'm', label: 'Chưa chấm', align: 'right', render: (e) => { const n = missingDays(data, e.id); return n ? <span className="bad">{n} ngày</span> : <span className="good">Đủ</span>; } },
+                  { key: 'm', label: 'Chưa chấm', align: 'right', render: (e) => { if (e.sales_only) return <span className="muted small">theo doanh số</span>; const n = missingDays(data, e.id); return n ? <span className="bad">{n} ngày</span> : <span className="good">Đủ</span>; } },
                   ...(pay ? [{ key: 'r', label: 'Chia doanh thu', align: 'right', render: (e) => (e.summary.revenue_pct ? <>{money(e.pay.revenue_share)}<div className="cell-sub">{pctText(e.summary.revenue_pct)}</div></> : '—') },
                     { key: 't', label: 'Lương tạm tính', align: 'right', render: (e) => <b>{money(e.pay.total)}</b> }] : []),
                 ]} />

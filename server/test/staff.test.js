@@ -130,4 +130,17 @@ C('Chưa có bảng lương: xóa hẳn', (await api.call('delete_employee', { b
 C('… hồ sơ không còn, tài khoản mất quyền vào sổ', [(await api.q('employees', TH, [['id', 'eq', X.id]])).length, (await api.sql(`select count(*) n from book_members where book_id = ? and user_id = ?`, [TH, X.user_id]))[0].n], [0, 0]);
 const kc = await api.call('delete_employee', { book_id: TH, id: Cc.id });
 C('Đã có trong bảng lương: chuyển sang Đã nghỉ, giữ bảng lương', [kc.deleted, (await api.one('employees', TH, [['id', 'eq', Cc.id]])).active], [false, false]);
+G('Nhân viên chỉ hưởng theo doanh số (không lương ngày)');
+api.as(owner);
+const E0 = await api.call('save_employee', { book_id: TH, name: 'Nguyễn D2', email: 'd2@nv.vn', pay: { rate: 0, sales_pct: 1 } });
+const mm = await api.call('att_month', { book_id: TH, month: today.slice(0, 7) });
+C('Đánh dấu nhân viên theo doanh số', [mm.employees.find((e) => e.id === E0.id).sales_only, mm.employees.find((e) => e.id === D.id).sales_only], [true, false]);
+api.as(E0.user_id);
+C('Sổ của nhân viên báo chỉ hưởng theo doanh số', !!(await api.call('my_books')).find((b) => b.id === TH).sales_only, true);
+api.as(owner);
+await api.call('save_sales_order', { book_id: TH, request_id: rid(), customer_id: kh, order_date: today, staff: 'Nguyễn D2', deliver_now: true, lines: [{ product_id: P, qty: 2, unit_price: 150000 }] });
+api.as(E0.user_id);
+const me0 = await api.call('att_month', { book_id: TH, month: today.slice(0, 7) });
+C('Nhân viên thấy hóa đơn mình bán và tiền hưởng', [me0.my_sales.length, me0.my_sales[0].revenue, me0.employees[0].summary.sales, me0.employees[0].pay.sales_share], [1, 300000, 300000, 3000]);
+api.as(owner);
 finish('Nhân viên · chấm công · bảng lương');
