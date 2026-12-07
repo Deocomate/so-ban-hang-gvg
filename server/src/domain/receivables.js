@@ -71,11 +71,19 @@ function supplierEvents(book, sid) {
   for (const d of all(`select id, code, debt_date, amount, note, created_at from opening_debts where book_id = ? and party_type = 'ncc' and party_id = ?`, book, sid)) {
     ev.push({ key: 'od:' + d.id, type: 'no_cu', title: d.amount >= 0 ? 'Nợ cũ' : 'Điều chỉnh giảm nợ', date: d.debt_date, at: d.created_at, code: d.code, note: d.note || null, amount: d.amount });
   }
-  for (const g of all(`select g.id, g.code, g.receipt_date, g.created_at, g.note, po.id as po_id, po.code as po_code, po.mode,
+  // Khách mua hàng mà đơn nhập / đơn đặt NCC phục vụ (đơn bán giữ hàng, hóa đơn nguồn) — ghi chú tên khách như bảng theo dõi tay
+  const custOfPo = Object.fromEntries(all(`select po.id, c.name from purchase_orders po
+      left join deliveries sd on sd.id = po.src_delivery_id
+      left join sales_orders so on so.id = coalesce(po.sales_order_id, po.src_order_id, sd.order_id)
+      left join customers c on c.id = so.customer_id where po.book_id = ? and po.supplier_id = ? and c.name is not null`, book, sid).map((r) => [r.id, r.name]));
+  for (const g of all(`select g.id, g.code, g.receipt_date, g.created_at, g.note, po.id as po_id, po.code as po_code, po.mode, dc.name as dl_customer,
       coalesce((select sum(x.value) from goods_receipt_lines x where x.receipt_id = g.id), 0) as value
-    from goods_receipts g join purchase_orders po on po.id = g.po_id where po.book_id = ? and po.supplier_id = ? and g.cancelled_at is null`, book, sid)) {
+    from goods_receipts g join purchase_orders po on po.id = g.po_id
+    left join deliveries dv on dv.id = g.delivery_id left join sales_orders dso on dso.id = dv.order_id left join customers dc on dc.id = dso.customer_id
+    where po.book_id = ? and po.supplier_id = ? and g.cancelled_at is null`, book, sid)) {
     ev.push({ key: 'gr:' + g.id, type: 'nhap', title: g.mode === 'nhap' ? 'Nhập hàng' : `Nhập hàng theo đơn ${g.po_code}`, date: g.receipt_date, at: g.created_at,
-      code: g.mode === 'nhap' ? g.po_code : g.code, po_id: g.po_id, receipt_id: g.mode === 'nhap' ? null : g.id, note: g.note || null, amount: g.value });
+      code: g.mode === 'nhap' ? g.po_code : g.code, po_id: g.po_id, receipt_id: g.mode === 'nhap' ? null : g.id, note: g.note || null, amount: g.value,
+      customer: g.dl_customer || custOfPo[g.po_id] || null });
   }
   for (const r of all(`select r.id, r.code, r.return_date, r.created_at, r.reason, coalesce((select sum(x.value) from supplier_return_lines x where x.return_id = r.id), 0) as value
     from supplier_returns r where r.book_id = ? and r.supplier_id = ? and r.cancelled_at is null`, book, sid)) {
@@ -86,9 +94,11 @@ function supplierEvents(book, sid) {
   }
   for (const p of all(`select * from v_payments where book_id = ? and party_type = 'ncc' and party_id = ? and kind in ('tra_ncc', 'chi_phi', 'ncc_hoan') and voided = 0`, book, sid)) {
     const back = p.kind === 'ncc_hoan';
+    const al = JSON.parse(p.allocations || '[]').filter((a) => a.doc_id);
+    const custs = [...new Set(al.map((a) => a.doc_type === 'don_mua' && custOfPo[a.doc_id]).filter(Boolean))];
     ev.push({ key: 'pm:' + p.id, type: back ? 'hoan' : 'tra', title: back ? 'Nhà cung cấp hoàn tiền' : 'Trả tiền', date: p.pay_date, at: p.created_at, code: p.code,
-      payment_id: p.id, note: p.note || null, method: [p.method, p.fund_name].filter(Boolean).join(' · '),
-      allocs: JSON.parse(p.allocations || '[]').filter((a) => a.doc_id).map((a) => a.doc_code).filter(Boolean), amount: back ? p.amount : -p.amount });
+      payment_id: p.id, note: p.note || null, method: [p.method, p.fund_name].filter(Boolean).join(' · '), fund: p.fund_name, customer: custs.join(', ') || null,
+      allocs: al.map((a) => a.doc_code).filter(Boolean), amount: back ? p.amount : -p.amount });
   }
   ev.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : (a.at || '') < (b.at || '') ? -1 : (a.at || '') > (b.at || '') ? 1 : 0));
   let bal = 0;
@@ -103,6 +113,38 @@ export function supplier_ledger(p) {
   const rows = supplierEvents(b, s.id);
   const sumT = (types) => rows.filter((r) => types.includes(r.type)).reduce((t, r) => t + r.amount, 0);
   return { total_in: sumT(['no_cu', 'nhap', 'dich_vu', 'tra_hang']), total_paid: -sumT(['tra', 'hoan']), balance: s.balance, payable: s.payable, prepaid: s.prepaid, rows };
+}
+
+// Bảng theo dõi công nợ NCC theo năm (như bảng tính tay): nợ cũ từ các năm trước, 12 tháng (nợ đầu tháng, phát sinh, đã trả, còn nợ cuối tháng)
+// và từng dòng của năm để xem chi tiết từng tháng. Phát sinh = nhập hàng, mua dịch vụ, trả hàng nhập (âm), nợ cũ / điều chỉnh ghi trong năm;
+// đã trả = trả tiền trừ tiền NCC hoàn lại.
+export function supplier_debt_board(p) {
+  const b = p.book_id;
+  requirePerm(b, 'xem_thu_chi');
+  const s = one(`select * from v_suppliers where id = ? and book_id = ?`, p.supplier_id, b);
+  if (!s) fail('Không tìm thấy nhà cung cấp');
+  const year = Number(p.year) || Number(new Date().toISOString().slice(0, 4));
+  const rows = supplierEvents(b, s.id);
+  const from = `${year}-01-01`; const to = `${year}-12-31`;
+  const before = rows.filter((r) => r.date < from);
+  const opening = before.length ? before[before.length - 1].balance : 0;
+  const isPay = (r) => r.type === 'tra' || r.type === 'hoan';
+  const inYear = rows.filter((r) => r.date >= from && r.date <= to).map((r) => ({ ...r, month: Number(r.date.slice(5, 7)) }));
+  let bal = opening;
+  const months = Array.from({ length: 12 }, (_, i) => {
+    const list = inYear.filter((r) => r.month === i + 1);
+    const debt = list.filter((r) => !isPay(r)).reduce((t, r) => t + r.amount, 0);
+    const paid = -list.filter(isPay).reduce((t, r) => t + r.amount, 0);
+    const m = { month: i + 1, opening: bal, debt, paid, closing: bal + debt - paid, count: list.length };
+    bal = m.closing;
+    return m;
+  });
+  return {
+    supplier: { id: s.id, code: s.code, name: s.name, phone: s.phone },
+    year, years: [...new Set(rows.map((r) => Number(r.date.slice(0, 4))))], opening, months, rows: inYear,
+    total_debt: months.reduce((t, m) => t + m.debt, 0), total_paid: months.reduce((t, m) => t + m.paid, 0),
+    closing: bal, balance: s.balance,
+  };
 }
 
 const sumType = (rows, types, k) => rows.reduce((s, r) => s + (types.includes(r.type) ? r[k] : 0), 0);

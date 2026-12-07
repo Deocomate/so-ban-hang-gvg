@@ -435,6 +435,15 @@ C('Phiếu nhập lập từ hóa đơn: tìm được theo hóa đơn nguồn, 
 const ledY = await api.call('supplier_ledger', { book_id: TH, supplier_id: Y });
 const supY = (await api.q('suppliers', TH, [['id', 'eq', Y]]))[0];
 C('Sổ công nợ NCC: số dư cuối = số dư công nợ, đủ loại dòng', [Math.round(ledY.rows.at(-1)?.balance ?? 0), Math.round(ledY.balance), ledY.rows.some((r) => r.type === 'nhap')], [Math.round(supY.balance), Math.round(supY.balance), true]);
+// Bảng theo dõi công nợ NCC theo năm: nợ cũ + phát sinh − đã trả của 12 tháng = còn nợ cuối năm; tháng sau nối tiếp tháng trước
+const yr = Number(D(0).slice(0, 4));
+const brd = await api.call('supplier_debt_board', { book_id: TH, supplier_id: Y, year: yr });
+const endYr = ledY.rows.filter((r) => r.date <= `${yr}-12-31`).at(-1)?.balance ?? 0;
+C('Bảng công nợ NCC theo năm: cuối năm = sổ, các tháng nối tiếp, tổng khớp', [Math.round(brd.closing), Math.round(brd.opening + brd.total_debt - brd.total_paid),
+  brd.months.every((m, i) => i === 0 ? m.opening === brd.opening : m.opening === brd.months[i - 1].closing), brd.months.length, brd.rows.every((r) => r.date.startsWith(String(yr)))],
+  [Math.round(endYr), Math.round(endYr), true, 12, true]);
+const brdNext = await api.call('supplier_debt_board', { book_id: TH, supplier_id: Y, year: yr + 1 });
+C('Năm sau: nợ cũ = còn nợ cuối năm trước', Math.round(brdNext.opening), Math.round(endYr));
 
 // Lập bù phiếu nhập cho nhóm hàng bán vượt số đã nhập (tồn âm): đúng phần thiếu, gắn hóa đơn, chạy lại không lập thêm
 await api.call('update_book_settings', { book_id: TH, settings: { allow_oversell: true } });

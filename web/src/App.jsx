@@ -9,6 +9,7 @@ import { PurchasesPage, PurchaseOrdersPage, SupplierReturnsPage } from './pages/
 import { InventoryPage } from './pages/Inventory.jsx';
 import { ProductsPage } from './pages/Products.jsx';
 import { PartiesPage } from './pages/Parties.jsx';
+import { SupplierDebtBoardPage } from './pages/SupplierDebtBoard.jsx';
 import { CashPage, ExpensesPage, ServicePurchasesPage } from './pages/Cash.jsx';
 import { DamagePage, InternalUsePage, ProductionPage } from './pages/StockDocs.jsx';
 import { CustomerGroupsPage } from './pages/CustomerGroups.jsx';
@@ -66,6 +67,7 @@ const PAGES = [
   { id: 'mua-dich-vu', label: 'Mua dịch vụ', icon: 'wrench', perm: 'xem_chi_phi', comp: ServicePurchasesPage },
   { id: 'khach-hang', label: 'Khách hàng', icon: 'users', any: CUSTS, comp: (p) => <PartiesPage type="kh" {...p} /> },
   { id: 'nha-cung-cap', label: 'Nhà cung cấp', icon: 'kiln', any: SUPS, comp: (p) => <PartiesPage type="ncc" {...p} /> },
+  { id: 'cong-no-ncc', label: 'Theo dõi công nợ NCC', icon: 'cash', perm: 'xem_thu_chi', comp: SupplierDebtBoardPage },
   { id: 'nhom-khach', label: 'Nhóm khách hàng', icon: 'group', any: CUSTS, comp: CustomerGroupsPage },
   { id: 'thu-chi', label: 'Sổ quỹ', icon: 'cash', perm: 'xem_thu_chi', comp: CashPage },
   { id: 'tien-ve', label: 'Tiền về tài khoản', icon: 'bank', perm: 'xem_thu_chi', comp: BankPage },
@@ -99,7 +101,7 @@ const MENU = [
   ] },
   { label: 'Khách hàng', icon: 'users', groups: [{ title: 'Khách hàng', items: ['khach-hang', 'nhom-khach', 'khuyen-mai'] }] },
   { label: 'Mua hàng', icon: 'truck', groups: [
-    { title: 'Nhà cung cấp', items: ['nha-cung-cap', 'hoa-don-vao'] },
+    { title: 'Nhà cung cấp', items: ['nha-cung-cap', 'cong-no-ncc', 'hoa-don-vao'] },
     { title: 'Mua hàng', items: ['nhap-hang', 'tra-nhap', 'dat-hang-nhap'] },
     { title: 'Mua dịch vụ', items: ['mua-dich-vu'] },
   ] },

@@ -1776,3 +1776,16 @@ body { font-size: 13px; line-height: 1.45; }
 .pw-wrap .inp { width: 100%; padding-right: 40px; }
 .pw-eye { position: absolute; right: 4px; top: 50%; transform: translateY(-50%); background: none; border: 0; padding: 6px; color: var(--muted, #888); cursor: pointer; display: inline-flex; border-radius: 6px; }
 .pw-eye:hover { color: inherit; }
+
+/* Theo dõi công nợ NCC theo năm (bảng như sổ tay: thanh tiêu đề cam, hai bảng Mua hàng / Thanh toán) */
+.dbb-year tr.row-sel td { background: var(--accent-2); }
+.dbb-year tr.dbb-old td { background: var(--warn-bg); }
+.dbb-year tr.dbb-empty td { color: var(--muted); }
+.dbb-months { align-self: flex-start; }
+.dbb-sum { display: flex; flex-wrap: wrap; gap: 6px 18px; padding: 10px 14px; border: 1px solid var(--line); border-radius: var(--r); background: var(--surface); }
+.dbb-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; align-items: start; }
+.dbb-panel { border: 1px solid var(--line); border-radius: var(--r); background: var(--surface); overflow: hidden; }
+.dbb-panel .table-wrap { border: 0; border-radius: 0; }
+.dbb-bar { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 10px 14px; background: var(--gold); color: var(--gold-ink); font-weight: 700; letter-spacing: .02em; }
+.dbb-bar b { font-size: 17px; font-variant-numeric: tabular-nums; }
+@media (max-width: 900px) { .dbb-grid { grid-template-columns: minmax(0, 1fr); } }
