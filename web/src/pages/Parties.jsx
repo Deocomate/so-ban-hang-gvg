@@ -141,7 +141,7 @@ export function PartiesPage({ type }) {
 }
 
 export function PartyForm({ type, id, name, onClose, onSaved }) {
-  const { settings, rpc, loadBooks } = useApp();
+  const { settings, rpc, loadBooks, can } = useApp();
   const { run, busy } = useAction();
   const isKh = type === 'kh';
   const [f, setF] = useState({ code: '', name: name || '', phone: '', address: '', contact: '', kind: '', price_tier: 1, credit_days: 0, credit_limit: 0, note: '', active: true, stage: 'moi', extra: {} });

@@ -2,7 +2,7 @@
 // (nhóm công ty, giảm giá, ghi chú, điều kiện tự thêm / tự bỏ khách) nằm ở settings.customer_group_info[tên nhóm].
 // Nhóm khách cũng là loại khách: nhóm có company = true là khách công ty (xuất VAT, hợp đồng kinh tế, theo dõi giấy tờ).
 import { fail, allN, run, num, int, trimNz, rnd, today, addDays } from '../lib/context.js';
-import { requirePerm, bookSettings } from './access.js';
+import { requirePerm, bookSettings, can } from './access.js';
 
 // Chỉ số dùng làm điều kiện; tính trong khoảng `days` ngày gần nhất (0 = toàn bộ), trừ công nợ hiện tại và khu vực
 export const GROUP_FIELDS = { orders: 'Số lần mua hàng', total: 'Tổng bán', net: 'Tổng bán trừ trả hàng', debt: 'Công nợ hiện tại', area: 'Khu vực' };
@@ -94,10 +94,11 @@ export function delete_customer_group(p) {
 // Gán (hoặc bỏ, khi name trống) nhóm cho nhiều khách một lúc
 export function set_customer_group(p) {
   const b = p.book_id;
-  requirePerm(b, 'danh_muc');
+  const ids = Array.isArray(p.customer_ids) ? p.customer_ids : [];
+  // Nhân viên bán hàng đổi nhóm cho từng khách ngay trên màn hình tạo đơn; đổi hàng loạt cần quyền danh mục
+  if (!(ids.length === 1 && can(b, 'ban_hang'))) requirePerm(b, 'danh_muc');
   const name = trimNz(p.name);
   if (name && !(bookSettings(b).customer_groups || []).includes(name)) fail(`Không có nhóm "${name}"`);
-  const ids = Array.isArray(p.customer_ids) ? p.customer_ids : [];
   let n = 0;
   for (const id of ids) n += run(`update customers set kind = ? where id = ? and book_id = ?`, name, id, b).changes;
   if (!n) fail('Chưa chọn khách hàng nào');
