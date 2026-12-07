@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from
 import { NewVersionBar } from './components/NewVersionBar.jsx';
 import { AppProvider, useApp } from './lib/store.jsx';
 import { createApiBackend } from './lib/backend.js';
-import { Btn, Icon, Loading, Note, Field, Input, Modal } from './components/ui.jsx';
+import { Btn, Icon, Loading, Note, Field, Input, PasswordInput, Modal } from './components/ui.jsx';
 import Overview from './pages/Overview.jsx';
 import { SalesPage, SpecialPage } from './pages/Sales.jsx';
 import { PurchasesPage, PurchaseOrdersPage, SupplierReturnsPage } from './pages/Purchases.jsx';
@@ -423,7 +423,7 @@ function ExportAuth({ onDone }) {
   return (
     <Modal title="Xác thực trước khi xuất file" size="sm" onClose={() => onDone(false)}
       footer={<><Btn onClick={() => onDone(false)}>Hủy</Btn><Btn kind="primary" busy={busy} onClick={go}>Xuất file</Btn></>}>
-      <Field label="Nhập lại mật khẩu đăng nhập"><Input type="password" value={pw} onChange={setPw} autoFocus autoComplete="current-password" onKeyDown={(e) => e.key === 'Enter' && go()} /></Field>
+      <Field label="Nhập lại mật khẩu đăng nhập"><PasswordInput value={pw} onChange={setPw} autoFocus autoComplete="current-password" onKeyDown={(e) => e.key === 'Enter' && go()} /></Field>
       {err && <Note tone="bad">{err}</Note>}
     </Modal>
   );

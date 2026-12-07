@@ -80,7 +80,7 @@ export function createApiBackend(base = '/api') {
     verifyEmail(token) { return request('/auth/verify-email', { token }, { auth: false }); },
     // Tài khoản đang đăng nhập
     async changePassword(oldPassword, password) { setSession(await request('/auth/password', { old_password: oldPassword, password })); },
-    async updateProfile(name, phone) { const r = await request('/auth/profile', { name, phone }); setSession({ token, user: r.user }); },
+    async updateProfile(name, phone, username) { const r = await request('/auth/profile', { name, phone, username }); setSession({ token, user: r.user }); },
     requestEmailChange(newEmail, password) { return request('/auth/email', { new_email: newEmail, password }); },
     resendVerify() { return request('/auth/resend-verify', {}); },
     async logoutAll() { setSession(await request('/auth/logout-all', {})); },

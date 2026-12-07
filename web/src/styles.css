@@ -1770,3 +1770,9 @@ body { font-size: 13px; line-height: 1.45; }
 /* Hình thức thanh toán của đơn đặt hàng (màn lập đơn) */
 .pos-payterm { display: grid; gap: 4px; margin-top: 6px; }
 .pos-payterm .sel, .pos-payterm select { min-width: 0; }
+
+/* Ô mật khẩu có nút hình mắt */
+.pw-wrap { position: relative; }
+.pw-wrap .inp { width: 100%; padding-right: 40px; }
+.pw-eye { position: absolute; right: 4px; top: 50%; transform: translateY(-50%); background: none; border: 0; padding: 6px; color: var(--muted, #888); cursor: pointer; display: inline-flex; border-radius: 6px; }
+.pw-eye:hover { color: inherit; }

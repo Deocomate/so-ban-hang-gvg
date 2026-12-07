@@ -52,7 +52,7 @@ export function AdminUsers() {
     <div className="stack" style={{ maxWidth: 1000 }}>
       <Note>Chỉ <b>Tổng quản trị</b> thấy mục này. Mời nhân viên bằng email: hệ thống gửi thư mời, nhân viên bấm link để tự đặt mật khẩu (không ai khác biết mật khẩu đó). Quyền đặt riêng cho từng sổ; chọn <b>vai trò mẫu</b> rồi tick thêm / bỏ từng ô nếu cần.</Note>
       <Table rows={users} onRow={(u) => setEdit(u)} columns={[
-        { key: 'n', label: 'Người dùng', render: (u) => <><b>{u.name || u.email}</b><div className="cell-sub">{u.email}{u.phone ? ` · ${u.phone}` : ''}</div></> },
+        { key: 'n', label: 'Người dùng', render: (u) => <><b>{u.name || u.email}</b><div className="cell-sub">{u.email}{u.username ? ` · đăng nhập: ${u.username}` : ''}{u.phone ? ` · ${u.phone}` : ''}</div></> },
         { key: 's', label: 'Trạng thái', render: (u) => <><Pill tone={STATUS[u.status][1]}>{STATUS[u.status][0]}</Pill>{u.status === 'active' && !u.email_verified_at && <div className="cell-sub">email chưa xác thực</div>}</> },
         { key: 'p', label: 'Quyền', render: (u) => <span className="small">{summary(u)}</span> },
         { key: 'l', label: 'Đăng nhập gần nhất', render: (u) => <span className="small muted">{u.last_login_at ? dmyhm(u.last_login_at) : '—'}</span> },
@@ -67,7 +67,7 @@ function UserForm({ u, ov, onClose }) {
   const { rpc, refresh, toast, loadBooks, backend } = useApp();
   const { books, roles, perm_groups: groups, me } = ov.data; const keys = ov.keys;
   const isNew = !u.id; const self = u.id === me;
-  const [f, setF] = useState(() => ({ email: u.email || '', name: u.name || '', phone: u.phone || '', is_admin: !!u.is_admin,
+  const [f, setF] = useState(() => ({ email: u.email || '', name: u.name || '', phone: u.phone || '', username: u.username || '', is_admin: !!u.is_admin,
     books: Object.fromEntries(books.map((b) => [b.id, u.books[b.id] ? { ...u.books[b.id] } : { access: 'none', role_id: null, perms: {} }])) }));
   const [busy, setBusy] = useState('');
   const setBook = (id, patch) => setF((s) => ({ ...s, books: { ...s.books, [id]: { ...s.books[id], ...patch } } }));
@@ -77,7 +77,7 @@ function UserForm({ u, ov, onClose }) {
     try { await rpc(fn, p); toast(ok); refresh(); if (self) { await backend.refreshMe(); await loadBooks(); } if (close) onClose(); }
     catch (e) { toast(e.message, 'err'); } finally { setBusy(''); }
   };
-  const save = () => call('save', 'admin_save_user', { id: u.id || null, email: f.email, name: f.name, phone: f.phone, is_admin: f.is_admin,
+  const save = () => call('save', 'admin_save_user', { id: u.id || null, email: f.email, name: f.name, phone: f.phone, username: f.username, is_admin: f.is_admin,
     books: Object.fromEntries(Object.entries(f.books).map(([id, m]) => [id, { access: m.access, role_id: m.role_id || null, perms: m.perms || {}, display_name: m.display_name }])) },
     isNew ? `Đã gửi thư mời tới ${f.email}` : 'Đã lưu quyền');
   return (
@@ -97,6 +97,7 @@ function UserForm({ u, ov, onClose }) {
         <Field label="Email" required><Input type="email" value={f.email} onChange={(v) => setF((s) => ({ ...s, email: v }))} disabled={!isNew} /></Field>
         <Field label="Tên"><Input value={f.name} onChange={(v) => setF((s) => ({ ...s, name: v }))} /></Field>
         <Field label="Số điện thoại"><Input value={f.phone} onChange={(v) => setF((s) => ({ ...s, phone: v }))} /></Field>
+        <Field label="Tên đăng nhập" hint="Dùng thay email khi đăng nhập (vd. số điện thoại); trống = chỉ dùng email"><Input value={f.username} onChange={(v) => setF((s) => ({ ...s, username: v }))} autoCapitalize="none" /></Field>
       </div>
       <Check checked={f.is_admin} onChange={(v) => !self && setF((s) => ({ ...s, is_admin: v }))}>
         <b>Tổng quản trị</b> — quản lý người dùng, vai trò, nhật ký bảo mật; toàn quyền ở cả 3 sổ{self ? ' (không tự bỏ được)' : ''}

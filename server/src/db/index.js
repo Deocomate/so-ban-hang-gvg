@@ -66,6 +66,7 @@ export function auditTriggers(db) {
 
 // CSDL tạo từ bản cũ: thêm các cột mới (dữ liệu cũ giữ nguyên, cột mới để trống)
 const ADDED_COLUMNS = [
+  ['users', 'username', 'text'],
   ['shipments', 'driver_id', 'text references drivers(id)'],
   ['driver_trips', 'shipment_id', 'text references shipments(id)'],
   ['products', 'fixed_cost', 'real check (fixed_cost is null or fixed_cost >= 0)'],
@@ -390,6 +391,7 @@ export function openDb(file = ':memory:') {
   if (file !== ':memory:' && from > 0 && from < SCHEMA_VERSION) backupBeforeUpgrade(db, file, from);
   db.exec(fs.readFileSync(path.join(here, 'schema.sql'), 'utf8'));
   migrate(db, from);
+  db.exec(`create unique index if not exists users_username_idx on users (username) where username is not null`);
   db.exec(fs.readFileSync(path.join(here, 'views.sql'), 'utf8'));
   auditTriggers(db);
   db.pragma(`user_version = ${SCHEMA_VERSION}`);

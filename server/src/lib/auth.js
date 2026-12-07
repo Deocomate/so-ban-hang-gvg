@@ -51,7 +51,7 @@ export function verifyToken(token, secret) {
   return u && u.token_version === p.v && u.status === 'active' ? { ...u, remember: p.rem !== 0 } : null;
 }
 
-export const publicUser = (u) => ({ id: u.id, email: u.email, name: u.name, phone: u.phone ?? null, is_admin: !!u.is_admin,
+export const publicUser = (u) => ({ id: u.id, email: u.email, name: u.name, phone: u.phone ?? null, username: u.username ?? null, is_admin: !!u.is_admin,
   email_verified: !!u.email_verified_at, must_change_password: !!u.must_change_password });
 
 // Mật khẩu mới: 8–200 ký tự, có cả chữ và số, không trùng email
@@ -70,6 +70,21 @@ const cleanName = (v) => (trimNz(v) ? String(v).trim().slice(0, 100) : null);
 const cleanPhone = (v) => { const s = trimNz(v); if (s && !/^[0-9+().\s-]{6,20}$/.test(s)) fail('Số điện thoại không hợp lệ'); return s; };
 const userById = (id) => one(`select * from users where id = ?`, id);
 const userByEmail = (e) => one(`select * from users where email = ?`, String(e ?? '').trim().toLowerCase());
+// Tên đăng nhập thay email (vd. số điện thoại 0966558808): chữ thường, bỏ khoảng trắng / dấu chấm; trống = không dùng
+export function cleanUsername(v) {
+  const s = String(v ?? '').trim().toLowerCase().replace(/[s.]/g, '');
+  if (!s) return null;
+  if (!/^[a-z0-9_-]{3,40}$/.test(s)) fail('Tên đăng nhập 3–40 ký tự, chỉ gồm chữ không dấu, số, gạch ngang (vd. số điện thoại)');
+  return s;
+}
+// Đăng nhập bằng email hoặc tên đăng nhập
+const userByLogin = (x) => (String(x ?? '').includes('@') ? userByEmail(x)
+  : one(`select * from users where username = ?`, String(x ?? '').trim().toLowerCase().replace(/[s.]/g, '')));
+export function setUsername(uid, v) {
+  const n = cleanUsername(v);
+  if (n && one(`select 1 from users where username = ? and id <> ?`, n, uid)) fail(`Tên đăng nhập "${n}" đã có người dùng`);
+  run(`update users set username = ?, updated_at = ? where id = ?`, n, nowIso(), uid);
+}
 
 // ---------- Nhật ký bảo mật ----------
 export function secLog(event, userId, detail = {}) {
@@ -150,10 +165,10 @@ export function resendInvite(userId, extra) {
 // Không ghi nhật ký ở đây (lỗi làm hủy giao dịch); http.js ghi sau khi biết kết quả
 const DUMMY_HASH = hashPassword(crypto.randomBytes(16).toString('hex'));
 export function signIn({ email, password }) {
-  const u = userByEmail(email);
+  const u = userByLogin(email);
   // Email không có tài khoản vẫn tính băm mật khẩu như thường để không đoán được email nào tồn tại qua thời gian trả lời
   const ok = verifyPassword(password, u && u.password_hash !== NO_PASSWORD ? u.password_hash : DUMMY_HASH);
-  if (!u || !ok) fail('Email hoặc mật khẩu không đúng', 401);
+  if (!u || !ok) fail('Tên đăng nhập / email hoặc mật khẩu không đúng', 401);
   if (u.status === 'disabled') fail('Tài khoản đã bị khóa — liên hệ Tổng quản trị', 403);
   run(`update users set last_login_at = ? where id = ?`, nowIso(), u.id);
   secLog('login_ok', u.id);
@@ -191,13 +206,13 @@ export function reset2fa(userId) {
 
 export const checkMyPassword = (uid, pw) => { const u = one(`select password_hash from users where id = ?`, uid); return !!u && verifyPassword(String(pw ?? ''), u.password_hash); };
 
-export const loginFailed = (email, reason) => secLog('login_fail', userByEmail(email)?.id ?? null, { email: String(email ?? '').slice(0, 200), reason });
+export const loginFailed = (email, reason) => secLog('login_fail', userByLogin(email)?.id ?? null, { email: String(email ?? '').slice(0, 200), reason });
 
 // ---------- Quên mật khẩu ----------
 // Luôn trả lời giống nhau để không dò được email nào có tài khoản
 export function requestPasswordReset({ email }) {
   requireMail();
-  const u = userByEmail(email);
+  const u = userByLogin(email);
   if (u?.status === 'active') mailReset(u);
   else if (u?.status === 'invited') mailInvite(u);
   secLog('reset_requested', u?.id ?? null, { email: String(email ?? '').slice(0, 200) });
@@ -265,8 +280,9 @@ export function changePassword(uid, { old_password: oldPw, password }) {
   return userById(uid);
 }
 
-export function updateProfile(uid, { name, phone }) {
+export function updateProfile(uid, { name, phone, username }) {
   run(`update users set name = ?, phone = ?, updated_at = ? where id = ?`, cleanName(name), cleanPhone(phone), nowIso(), uid);
+  if (username !== undefined) setUsername(uid, username);
   secLog('profile_updated', uid);
   return userById(uid);
 }

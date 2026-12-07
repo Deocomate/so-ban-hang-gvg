@@ -4,7 +4,7 @@ import { ctx, fail, one, all, run, insert, uuid, nowIso, json, nz, trimNz, int, 
 import { requireAdmin, loadMembers } from './access.js';
 import { setMembership } from './books.js';
 import { PERM_GROUPS, PERM_KEYS } from '../lib/labels.js';
-import { inviteUser, resendInvite, sendResetFor, syncAdminBooks, secLog, normEmail, reset2fa } from '../lib/auth.js';
+import { inviteUser, resendInvite, sendResetFor, syncAdminBooks, secLog, normEmail, reset2fa, setUsername } from '../lib/auth.js';
 
 const ACCESS = ['none', 'owner', 'staff'];
 const userRow = (id) => { const u = one(`select * from users where id = ?`, id); if (!u) fail('Không tìm thấy tài khoản'); return u; };
@@ -15,7 +15,7 @@ const membershipsOf = (uid) => Object.fromEntries(all(`select book_id, role, rol
 // Mọi thứ trang Quản trị cần trong 1 lần gọi
 export function admin_overview() {
   requireAdmin();
-  const users = all(`select id, email, name, phone, status, is_admin, email_verified_at, must_change_password, last_login_at, created_at, totp_enabled from users
+  const users = all(`select id, email, name, phone, username, status, is_admin, email_verified_at, must_change_password, last_login_at, created_at, totp_enabled from users
     order by is_admin desc, status = 'disabled', coalesce(name, email)`).map((u) => ({ ...u, is_admin: !!u.is_admin, must_change_password: !!u.must_change_password,
     books: membershipsOf(u.id) }));
   const roles = all(`select r.*, (select count(*) from book_members m where m.role_id = r.id) as used from roles r order by r.name`)
@@ -35,6 +35,7 @@ export function admin_save_user(p) {
     if (phone && !/^[0-9+().\s-]{6,20}$/.test(phone)) fail('Số điện thoại không hợp lệ');
     run(`update users set name = ?, phone = ?, updated_at = ? where id = ?`, name ? name.slice(0, 100) : null, phone, nowIso(), id);
   }
+  if (p.username !== undefined) setUsername(id, p.username);
   const makeAdmin = !!p.is_admin;
   if (before?.is_admin && !makeAdmin) {
     if (id === ctx.uid) fail('Không thể tự bỏ quyền Tổng quản trị của chính mình');

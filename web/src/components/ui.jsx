@@ -4,12 +4,12 @@ import { money, parseNum, qty as fq, match, searchRank } from '../lib/format.js'
 import {
   Amphora, ArrowDownToLine, Store, ShieldCheck, Lock, Database, Scale, Gift, Hammer, Trash2, UsersRound, Wrench, ArrowUpFromLine, Banknote, Bell, BookOpen, Calculator, Calendar, ChartColumn, Check as CheckIcon, ChevronDown, ChevronLeft, ChevronRight, ClipboardList, Copy, Download, Ellipsis, Factory, FilePenLine, FileText, History, House, Info, Landmark, Link, LogOut, Package, PackagePlus, Pencil, Plus, Printer, QrCode, Receipt, ReceiptText, RefreshCw, Route, Search as SearchIcon, Settings, ShoppingCart, Smartphone, Tag, TriangleAlert, Truck, Undo2, Upload, Users, Wallet, X,
   Folder, FolderInput, FolderPlus, File as FileIcon, Image as ImageIcon, HardDrive, ExternalLink, Clock,
-  Menu, Keyboard, SlidersHorizontal, ShoppingBag, ChartPie, FileInput, LayoutDashboard, Star, ArrowDownUp,
+  Menu, Keyboard, SlidersHorizontal, ShoppingBag, ChartPie, FileInput, LayoutDashboard, Star, ArrowDownUp, Eye, EyeOff,
 } from 'lucide-react';
 
 // ---------- Biểu tượng ----------
 const ICONS = {
-  star: Star, sort: ArrowDownUp, menu: Menu, keyboard: Keyboard, sliders: SlidersHorizontal, bag: ShoppingBag, pie: ChartPie, 'file-in': FileInput, dashboard: LayoutDashboard,
+  eye: Eye, 'eye-off': EyeOff, star: Star, sort: ArrowDownUp, menu: Menu, keyboard: Keyboard, sliders: SlidersHorizontal, bag: ShoppingBag, pie: ChartPie, 'file-in': FileInput, dashboard: LayoutDashboard,
   home: House,
   cart: ShoppingCart,
   order: ClipboardList,
@@ -119,6 +119,18 @@ export function Field({ label, hint, error, children, wide, required }) {
 
 export function Input({ value, onChange, ...rest }) {
   return <input className="inp" value={value ?? ''} onChange={(e) => onChange(e.target.value)} {...rest} />;
+}
+// Ô mật khẩu có nút hình mắt để hiện / ẩn chữ đã gõ
+export function PasswordInput({ value, onChange, ...rest }) {
+  const [show, setShow] = useState(false);
+  return (
+    <div className="pw-wrap">
+      <input className="inp" type={show ? 'text' : 'password'} value={value ?? ''} onChange={(e) => onChange(e.target.value)} {...rest} />
+      <button type="button" className="pw-eye" onClick={() => setShow((x) => !x)} aria-label={show ? 'Ẩn mật khẩu' : 'Hiện mật khẩu'} title={show ? 'Ẩn mật khẩu' : 'Hiện mật khẩu'}>
+        <Icon name={show ? 'eye-off' : 'eye'} size={18} />
+      </button>
+    </div>
+  );
 }
 export function TextArea({ value, onChange, rows = 2, ...rest }) {
   return <textarea className="inp" rows={rows} value={value ?? ''} onChange={(e) => onChange(e.target.value)} {...rest} />;

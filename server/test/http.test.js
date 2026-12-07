@@ -50,6 +50,14 @@ C('… mật khẩu cũ trong .env không đăng nhập được', (await login(
 C('Email khác trong .env khi đã có Tổng quản trị → bỏ qua', ensureAdmin('khac@gomsu.vn', 'matkhau9').action, 'bỏ qua — hệ thống đã có Tổng quản trị');
 C('… không tạo tài khoản', one(`select count(*) n from users where email = 'khac@gomsu.vn'`).n, 0);
 
+G('1b. Tên đăng nhập bằng số điện thoại');
+r = await authed(t1, 'profile', { name: 'Chủ', phone: '', username: '0966.558.808' });
+C('Lưu tên đăng nhập (bỏ dấu chấm)', [r.status, r.body.user.username], [200, '0966558808']);
+r = await login('0966558808', 'quantri2026');
+C('Đăng nhập bằng số điện thoại', [r.status, r.body.user?.email], [200, 'chu@gomsu.vn']);
+C('Email vẫn đăng nhập được', (await login('chu@gomsu.vn', 'quantri2026')).status, 200);
+C('Sai mật khẩu với tên đăng nhập', (await login('0966558808', 'sai')).status, 401);
+C('Tên đăng nhập có ký tự lạ bị chặn', (await authed(r.body.token, 'profile', { name: 'Chủ', username: 'a@b' })).status, 400);
 G('2. Gọi RPC');
 C('Không có token → 401', (await post('/api/rpc/bootstrap', {})).status, 401);
 C('Token giả → 401', (await rpc('abc.def', 'bootstrap')).status, 401);
