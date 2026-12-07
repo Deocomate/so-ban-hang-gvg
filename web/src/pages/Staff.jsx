@@ -60,7 +60,9 @@ export function EmployeeForm({ id, onClose }) {
   const setPay = (k, v) => setF((s) => ({ ...s, pay: { ...s.pay, [k]: v } }));
   return (
     <Modal title={id ? `Nhân viên ${f.code}` : 'Thêm nhân viên'} onClose={onClose} size="lg"
-      footer={<><Btn onClick={onClose}>Thôi</Btn><Btn kind="primary" busy={busy} disabled={!loaded} onClick={async () => {
+      footer={<>{id && can('owner') && <ConfirmBtn kind="danger" icon="trash" busy={busy} confirmText="Bấm lần nữa để xóa" onConfirm={async () => {
+          if (await run('delete_employee', { id }, (x) => `${x.deleted ? 'Đã xóa nhân viên' : 'Nhân viên đã có trong bảng lương nên được chuyển sang "Đã nghỉ" (giữ bảng lương cũ)'}${x.access_removed ? '; tài khoản không còn vào được sổ này' : ''}`)) onClose();
+        }}>Xóa nhân viên</ConfirmBtn>}<span className="grow" /><Btn onClick={onClose}>Thôi</Btn><Btn kind="primary" busy={busy} disabled={!loaded} onClick={async () => {
         if (await run('save_employee', { id: id || null, ...f, user_id: f.user_id || null, email: f.user_id ? null : f.email.trim() || null,
           payroll_admin: can('owner') && (f.user_id || f.email.trim()) ? !!f.payroll_admin : undefined, pay: f.pay },
           (x) => (x.invited ? `Đã lưu và gửi link đặt mật khẩu tới ${f.email.trim()}` : 'Đã lưu nhân viên'))) onClose();

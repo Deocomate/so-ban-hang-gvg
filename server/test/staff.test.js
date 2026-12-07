@@ -122,4 +122,12 @@ const mD = (await api.call('att_month', { book_id: TH, month: today.slice(0, 7) 
 C('Doanh số đơn có người bán là D (1.700.000) × 10% = hoa hồng', [mD.summary.sales, mD.summary.sales_pct, mD.pay.sales_share], [1700000, 10, 170000]);
 C('Lương tạm tính cộng cả hoa hồng', mD.pay.total, mD.pay.base + mD.pay.revenue_share + 170000 + mD.pay.lunch);
 await E('% hoa hồng quá 100 bị chặn', () => api.call('save_employee', { book_id: TH, id: D.id, name: 'Nguyễn D', email: 'd@nv.vn', pay: { rate: 1, sales_pct: 150 } }), '% hoa hồng');
+G('Xóa nhân viên đã nghỉ');
+api.as(owner);
+const X = await api.call('save_employee', { book_id: TH, name: 'Nghỉ Sớm', email: 'nghi@nv.vn', pay: { rate: 1000000 } });
+C('Có tài khoản trong sổ', !!(await api.sql(`select 1 from book_members where book_id = ? and user_id = ?`, [TH, X.user_id]))[0], true);
+C('Chưa có bảng lương: xóa hẳn', (await api.call('delete_employee', { book_id: TH, id: X.id })).deleted, true);
+C('… hồ sơ không còn, tài khoản mất quyền vào sổ', [(await api.q('employees', TH, [['id', 'eq', X.id]])).length, (await api.sql(`select count(*) n from book_members where book_id = ? and user_id = ?`, [TH, X.user_id]))[0].n], [0, 0]);
+const kc = await api.call('delete_employee', { book_id: TH, id: Cc.id });
+C('Đã có trong bảng lương: chuyển sang Đã nghỉ, giữ bảng lương', [kc.deleted, (await api.one('employees', TH, [['id', 'eq', Cc.id]])).active], [false, false]);
 finish('Nhân viên · chấm công · bảng lương');

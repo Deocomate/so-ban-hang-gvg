@@ -67,6 +67,30 @@ export function save_employee(p) {
   return { id, code, user_id: uid, invited };
 }
 
+// Xóa nhân viên đã nghỉ (chủ cửa hàng): tài khoản đăng nhập mất quyền vào sổ này ngay.
+// Chưa có bảng lương: xóa hẳn hồ sơ cùng chấm công. Đã có trong bảng lương: giữ hồ sơ ở mục "Đã nghỉ" để bảng lương cũ vẫn đúng.
+export function delete_employee(p) {
+  const b = p.book_id;
+  requirePerm(b, 'owner');
+  const e = one(`select * from employees where id = ? and book_id = ?`, p.id, b);
+  if (!e) fail('Không tìm thấy nhân viên');
+  if (e.user_id === ctx.uid) fail('Không tự xóa hồ sơ nhân viên của chính mình');
+  let access = false;
+  if (e.user_id) {
+    const m = one(`select role from book_members where book_id = ? and user_id = ?`, b, e.user_id);
+    const admin = one(`select is_admin from users where id = ?`, e.user_id)?.is_admin;
+    if (m && m.role !== 'owner' && !admin) { run(`delete from book_members where book_id = ? and user_id = ?`, b, e.user_id); access = true; }
+  }
+  const paid = one(`select 1 from paysheet_lines l join paysheets s on s.id = l.paysheet_id where l.employee_id = ? and s.status <> 'huy'`, e.id);
+  if (paid) {
+    run(`update employees set active = 0 where id = ?`, e.id);
+    return { deleted: false, kept: true, access_removed: access };
+  }
+  run(`delete from paysheet_lines where employee_id = ?`, e.id);
+  run(`delete from employees where id = ?`, e.id);
+  return { deleted: true, access_removed: access };
+}
+
 function setPayrollAdmin(b, uid, on) {
   const m = one(`select role, perms from book_members where book_id = ? and user_id = ?`, b, uid);
   if (!m || m.role === 'owner') return;
