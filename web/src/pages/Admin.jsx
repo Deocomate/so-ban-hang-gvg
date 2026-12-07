@@ -50,7 +50,7 @@ export function AdminUsers() {
   }).filter(Boolean).join(' · ') || 'Chưa được vào sổ nào');
   return (
     <div className="stack" style={{ maxWidth: 1000 }}>
-      <Note>Chỉ <b>Tổng quản trị</b> thấy mục này. Mời nhân viên bằng email: hệ thống gửi thư mời, nhân viên bấm link để tự đặt mật khẩu (không ai khác biết mật khẩu đó). Quyền đặt riêng cho từng sổ; chọn <b>vai trò mẫu</b> rồi tick thêm / bỏ từng ô nếu cần.</Note>
+      <Note>Chỉ <b>Tổng quản trị</b> thấy mục này. Mời nhân viên bằng email: hệ thống gửi thư mời, nhân viên bấm link để tự đặt mật khẩu (không ai khác biết mật khẩu đó). Quyền đặt riêng cho từng sổ; chọn <b>vai trò mẫu</b> rồi tick thêm / bỏ từng ô nếu cần. Người đã nghỉ: bấm vào tên → <b>Xóa người dùng</b>.</Note>
       <Table rows={users} onRow={(u) => setEdit(u)} columns={[
         { key: 'n', label: 'Người dùng', render: (u) => <><b>{u.name || u.email}</b><div className="cell-sub">{u.email}{u.username ? ` · đăng nhập: ${u.username}` : ''}{u.phone ? ` · ${u.phone}` : ''}</div></> },
         { key: 's', label: 'Trạng thái', render: (u) => <><Pill tone={STATUS[u.status][1]}>{STATUS[u.status][0]}</Pill>{u.status === 'active' && !u.email_verified_at && <div className="cell-sub">email chưa xác thực</div>}</> },
@@ -90,6 +90,8 @@ function UserForm({ u, ov, onClose }) {
           {!!u.totp_enabled && <ConfirmBtn busy={busy === '2fa'} confirmText="Bấm lần nữa: người này cài lại xác thực 2 lớp" onConfirm={() => call('2fa', 'admin_reset_2fa', { user_id: u.id }, 'Đã đặt lại xác thực 2 lớp — lần đăng nhập sau sẽ cài lại', false)}>Đặt lại xác thực 2 lớp</ConfirmBtn>}
           <ConfirmBtn kind={u.status === 'disabled' ? 'ghost' : 'danger'} busy={busy === 'st'} onConfirm={() => call('st', 'admin_set_status', { user_id: u.id, disabled: u.status !== 'disabled' }, u.status === 'disabled' ? 'Đã mở khóa' : 'Đã khóa tài khoản')}>
             {u.status === 'disabled' ? 'Mở khóa' : 'Khóa tài khoản'}</ConfirmBtn>
+          <ConfirmBtn kind="danger" icon="trash" busy={busy === 'del'} confirmText="Bấm lần nữa: xóa người này" title="Người đã nghỉ: mất quyền vào mọi sổ, ẩn khỏi danh sách; chứng từ cũ vẫn ghi tên người làm"
+            onConfirm={() => call('del', 'admin_delete_user', { user_id: u.id }, `Đã xóa ${u.name || u.email}`)}>Xóa người dùng</ConfirmBtn>
         </>}
         <span className="grow" /><Btn onClick={onClose}>Thôi</Btn>
         <Btn kind="primary" busy={busy === 'save'} onClick={save}>{isNew ? 'Gửi lời mời' : 'Lưu'}</Btn></>}>
@@ -177,10 +179,10 @@ const EVENTS = {
   reset_requested: 'Yêu cầu quên mật khẩu', reset_sent_by_admin: 'Quản trị gửi email đặt lại mật khẩu', cli_password_reset: 'Đặt lại mật khẩu bằng lệnh trên máy chủ',
   invite_sent: 'Gửi lời mời', invite_accepted: 'Nhận lời mời, kích hoạt', email_verified: 'Xác thực email', email_change_requested: 'Yêu cầu đổi email',
   email_changed: 'Đổi email', profile_updated: 'Sửa thông tin cá nhân', user_created: 'Tạo người dùng', user_updated: 'Đổi quyền / thông tin',
-  user_disabled: 'Khóa tài khoản', user_enabled: 'Mở khóa tài khoản', role_saved: 'Lưu vai trò', role_deleted: 'Xóa vai trò',
+  user_disabled: 'Khóa tài khoản', user_enabled: 'Mở khóa tài khoản', user_deleted: 'Xóa người dùng', role_saved: 'Lưu vai trò', role_deleted: 'Xóa vai trò',
   admin_bootstrap: 'Tạo Tổng quản trị đầu tiên', admin_env_password_flagged: 'Mật khẩu quản trị trùng .env — bắt đổi',
 };
-const WARN = new Set(['login_fail', 'cli_password_reset', 'user_disabled', 'admin_env_password_flagged']);
+const WARN = new Set(['login_fail', 'cli_password_reset', 'user_disabled', 'user_deleted', 'admin_env_password_flagged']);
 
 export function SecurityLog() {
   const [email, setEmail] = useState(''); const [q, setQ] = useState('');
