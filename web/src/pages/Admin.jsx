@@ -138,7 +138,7 @@ export function AdminRoles() {
       <Note>Vai trò là bộ quyền đặt sẵn tên (Bán hàng, Thủ kho, Kế toán…). Sửa quyền của vai trò thì mọi người đang dùng vai trò đó đổi theo ngay.</Note>
       <Table rows={ov.data.roles} onRow={(r) => setEdit(r)} columns={[
         { key: 'n', label: 'Vai trò', render: (r) => <><b>{r.name}</b>{r.description && <div className="cell-sub">{r.description}</div>}</> },
-        { key: 'p', label: 'Quyền', render: (r) => <span className="small">{Object.keys(r.perms).filter((k) => r.perms[k]).map((k) => label[k] || k).join('; ')}</span> },
+        { key: 'p', label: 'Quyền', render: (r) => <span className="small">{Object.keys(r.perms).filter((k) => r.perms[k]).map((k) => label[k] || k).join('; ') || <i className="muted">Chỉ trang Chấm công của tôi (tự chấm công, xem lương của mình)</i>}</span> },
         { key: 'u', label: 'Đang dùng', align: 'right', render: (r) => r.used },
       ]} />
       <div><Btn icon="plus" onClick={() => setEdit({ perms: {} })}>Thêm vai trò</Btn></div>

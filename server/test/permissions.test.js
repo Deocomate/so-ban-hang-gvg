@@ -17,7 +17,7 @@ const sku = (await api.call('save_product', { book_id: TH, sku: 'SP1', name: 'Ng
 G('Tổng quản trị');
 C('Người đầu tiên là Tổng quản trị', (await api.sql(`select is_admin from users where id = ?`, [admin]))[0].is_admin, 1);
 C('Danh mục quyền theo nhóm', ov.perm_groups.map((g) => g.group), ['Bán hàng', 'Mua hàng', 'Sổ quỹ', 'Hàng hóa & kho', 'Nhân sự', 'Báo cáo']);
-C('Có 5 vai trò mẫu', ov.roles.length, 5);
+C('Có 7 vai trò mẫu', ov.roles.length, 7);
 
 G('Vai trò mẫu và chỉnh riêng');
 const xem = await api.user('xem@gomsu.vn');
@@ -48,7 +48,7 @@ api.as(admin);
 await api.call('admin_save_role', { id: role('Chỉ xem'), name: 'Chỉ xem', perms: ['xem_ban_hang'] });
 C('Người có vai trò "Chỉ xem" mất quyền đã bỏ', Object.keys(await permsOf(xem)), ['xem_ban_hang']);
 await E('Không xóa vai trò đang dùng', () => api.call('admin_delete_role', { id: role('Chỉ xem') }), 'đang dùng');
-await E('Vai trò phải có ít nhất 1 quyền', () => api.call('admin_save_role', { name: 'Trống', perms: [] }), 'ít nhất 1');
+C('Vai trò không quyền nào (chỉ chấm công cá nhân) tạo được', !!(await api.call('admin_save_role', { name: 'Trống', perms: [] })).id, true);
 await E('Quyền lạ bị chặn', () => api.call('admin_save_role', { name: 'Lạ', perms: ['xoa_so'] }), 'không có');
 await E('Tên vai trò không trùng', () => api.call('admin_save_role', { name: 'thủ kho', perms: ['kho'] }), 'Đã có');
 const r2 = await api.call('admin_save_role', { name: 'Giao hàng', description: 'Xem đơn để đi giao', perms: ['xem_ban_hang'] });

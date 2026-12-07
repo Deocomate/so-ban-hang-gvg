@@ -102,7 +102,6 @@ export function admin_save_role(p) {
   const keys = Array.isArray(p.perms) ? p.perms : Object.keys(p.perms || {}).filter((k) => p.perms[k] === true);
   const bad = keys.find((k) => !PERM_KEYS.includes(k));
   if (bad) fail(`Quyền "${bad}" không có`);
-  if (!keys.length) fail('Chọn ít nhất 1 quyền cho vai trò');
   const perms = Object.fromEntries(keys.map((k) => [k, true]));
   let id = nz(p.id);
   if (one(`select 1 from roles where name = ? and id is not ?`, name, id)) fail(`Đã có vai trò "${name}"`);

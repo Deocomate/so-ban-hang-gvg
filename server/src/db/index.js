@@ -8,10 +8,10 @@ import { ctx, today, vnDate, daysBetween, nowIso } from '../lib/context.js';
 import { shipStatusLabel, codStatusLabel, carrierName } from '../lib/labels.js';
 import { can } from '../domain/access.js';
 import { addAnamtileBook, defaultDocs, VARIANTS } from '../domain/books.js';
-import { DEFAULT_ROLES } from '../lib/labels.js';
+import { DEFAULT_ROLES, ADDED_ROLES } from '../lib/labels.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
-const SCHEMA_VERSION = 17;
+const SCHEMA_VERSION = 18;
 
 // Bảng ghi nhật ký chỉnh sửa; cột bỏ qua khi so sánh UPDATE (do hệ thống tự cập nhật)
 const AUDIT_TABLES = {
@@ -315,6 +315,7 @@ function migrate(db, from) {
   if (from > 0 && from < 7) applyBookProfiles(db);
   if (from > 0 && from < 8) upgradeAccounts(db);
   if (from < 8) seedRoles(db);
+  else if (from < 18) seedRoles(db, ADDED_ROLES);
   if (from > 0 && from < 11) keepSourceValues(db);
   if (from > 0 && from < 14) mergeCustomerType(db);
   dropEmptyStaffRevenues(db);
@@ -359,9 +360,9 @@ function upgradeAccounts(db) {
   }
 }
 
-function seedRoles(db) {
+function seedRoles(db, only) {
   const ins = db.prepare(`insert or ignore into roles (id, name, description, perms, created_at) values (?, ?, ?, ?, ?)`);
-  for (const r of DEFAULT_ROLES) ins.run(crypto.randomUUID(), r.name, r.description, JSON.stringify(Object.fromEntries(r.perms.map((k) => [k, true]))), nowIso());
+  for (const r of DEFAULT_ROLES.filter((x) => !only || only.includes(x.name))) ins.run(crypto.randomUUID(), r.name, r.description, JSON.stringify(Object.fromEntries(r.perms.map((k) => [k, true]))), nowIso());
 }
 
 // Loại hàng mới: bộ cũ thành combo, hàng đã có định mức sản xuất thành hàng sản xuất; ảnh cũ thành ảnh đầu tiên

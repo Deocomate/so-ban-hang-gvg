@@ -29,7 +29,12 @@ export const DEFAULT_ROLES = [
   { name: 'Kế toán', description: 'Thu chi, chi phí, báo cáo, giá vốn; xem đơn bán và đơn nhập', perms: ['xem_ban_hang', 'xem_nhap_hang', 'thu_chi', 'chi_phi', 'xem_bao_cao', 'xem_gia_von'] },
   { name: 'Nhân sự', description: 'Chấm công, lịch làm việc', perms: ['cham_cong'] },
   { name: 'Chỉ xem', description: 'Xem đơn, phiếu, báo cáo; không sửa được gì', perms: ['xem_ban_hang', 'xem_nhap_hang', 'xem_thu_chi', 'xem_chi_phi', 'xem_bao_cao'] },
+  { name: 'Bán hàng (chỉ đơn hàng)', description: 'Tạo / sửa đơn bán, xem mục Đơn hàng; không thấy sổ quỹ, báo cáo, lương', perms: ['ban_hang'] },
+  // Không quyền nghiệp vụ nào = tài khoản chỉ có trang "Chấm công của tôi" (cần gắn với hồ sơ nhân viên)
+  { name: 'Chấm công cá nhân', description: 'Chỉ tự chấm công và xem lương của mình (vd. nhân viên marketing)', perms: [] },
 ];
+// Vai trò mẫu thêm sau lần tạo đầu: chỉ tạo một lần khi nâng cấp (xóa đi thì không tự tạo lại)
+export const ADDED_ROLES = ['Bán hàng (chỉ đơn hàng)', 'Chấm công cá nhân'];
 export const permLabel = (p) => PERM_LABELS[p] || p;
 
 export const SHIP_STATUS_LABELS = {
