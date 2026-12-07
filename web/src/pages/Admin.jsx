@@ -9,10 +9,12 @@ const ACCESS = [{ value: 'none', label: 'Không truy cập' }, { value: 'staff',
 
 // Quyền sửa kéo theo quyền xem cùng nhóm: ban_hang → xem_ban_hang (giống máy chủ)
 const viewOf = (k, keys) => (keys.includes('xem_' + k) ? 'xem_' + k : null);
+// Quyền kéo theo khác (giống PERM_IMPLIES ở máy chủ): lập phiếu thu chi kèm quyền thu tiền khách trên đơn
+const impliedOf = (k, keys) => [viewOf(k, keys), ...(k === 'thu_chi' && keys.includes('thu_tien') ? ['thu_tien'] : [])].filter(Boolean);
 function effective(rolePerms, overrides, keys) {
   const m = { ...(rolePerms || {}), ...(overrides || {}) };
   const out = {};
-  for (const k of keys) if (m[k] === true) { out[k] = true; const v = viewOf(k, keys); if (v) out[v] = true; }
+  for (const k of keys) if (m[k] === true) { out[k] = true; for (const v of impliedOf(k, keys)) out[v] = true; }
   return out;
 }
 
@@ -107,7 +109,7 @@ function UserForm({ u, ov, onClose }) {
       {!f.is_admin && books.map((b) => {
         const m = f.books[b.id]; const rp = rolePerms(m.role_id);
         const eff = effective(rp, m.perms, keys);
-        const locked = Object.fromEntries(keys.filter((k) => viewOf(k, keys) && eff[k]).map((k) => [viewOf(k, keys), true]));
+        const locked = Object.fromEntries(keys.filter((k) => eff[k]).flatMap((k) => impliedOf(k, keys)).map((v) => [v, true]));
         const toggle = (k, v) => {
           const next = { ...(m.perms || {}) };
           if (!!rp[k] === v) delete next[k]; else next[k] = v;   // chỉ lưu phần khác với vai trò

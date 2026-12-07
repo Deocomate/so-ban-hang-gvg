@@ -75,6 +75,21 @@ await E('Đổi nhóm cho 1 khách ở màn tạo đơn: được (chỉ báo nh
 C('Bỏ nhóm của 1 khách được', (await api.call('set_customer_group', { book_id: TH, customer_ids: [nk.id], name: null })).updated, 1);
 await E('Đổi nhóm hàng loạt cần quyền danh mục', () => api.call('set_customer_group', { book_id: TH, customer_ids: [nk.id, kh], name: null }), 'Sửa hàng hóa');
 api.as(admin);
+G('Thu tiền khách trên đơn mà không xem sổ quỹ');
+api.as(admin);
+const tt = await api.user('tt@gomsu.vn');
+await api.call('admin_save_user', { id: tt, books: { [TH]: { access: 'staff', role_id: null, perms: { ban_hang: true, thu_tien: true } } } });
+api.as(tt);
+const od = await api.call('save_sales_order', { book_id: TH, request_id: rid(), customer_id: kh, order_date: TODAY(), status: 'xac_nhan', lines: [{ product_id: sku, qty: 2, unit_price: 10000 }],
+  deposit: { amount: 5000, fund_id: tm, method: 'Tiền mặt' } });
+C('Lên đơn kèm thu tiền khách được', !!od.id, true);
+C('Thu thêm tiền trên đơn được', !!(await api.call('create_payment', { book_id: TH, kind: 'thu_khach', date: TODAY(), fund_id: tm, party_id: kh, amount: 3000,
+  allocations: [{ doc_type: 'don_ban', doc_id: od.id, amount: 3000 }] })).code, true);
+const mine = await api.q('payments', TH);
+C('Chỉ thấy phiếu thu do mình lập (để in), không thấy sổ quỹ', [mine.length, mine.every((x) => x.kind === 'thu_khach' && x.created_by === tt)], [2, true]);
+await E('Không lập phiếu chi', () => api.call('create_payment', { book_id: TH, kind: 'chi_khac', date: TODAY(), fund_id: tm, amount: 1000 }), 'chỉ được thu tiền khách');
+await E('Phiếu thu không gắn đơn bị chặn', () => api.call('create_payment', { book_id: TH, kind: 'thu_khach', date: TODAY(), fund_id: tm, party_id: kh, amount: 1000 }), 'Chọn đơn');
+api.as(admin);
 G('Sửa vai trò áp dụng cho mọi người dùng vai trò đó');
 api.as(admin);
 await api.call('admin_save_role', { id: role('Chỉ xem'), name: 'Chỉ xem', perms: ['xem_ban_hang'] });
@@ -97,6 +112,6 @@ await api.call('admin_save_user', { id: ban, is_admin: false, books: { [TH]: { a
 C('Bỏ Tổng quản trị → theo quyền được chọn lại', (await api.sql(`select is_admin from users where id = ?`, [ban]))[0].is_admin, 0);
 C('… còn đúng 1 sổ với vai trò Thủ kho', Object.keys(await permsOf(ban)).sort(), ['kho', 'nhap_hang', 'xem_ban_hang', 'xem_nhap_hang']);
 const log = await api.call('admin_security_log', {});
-C('Mọi lần cấp quyền ghi vào nhật ký bảo mật', log.filter((x) => x.event === 'user_updated').length, 7);
+C('Mọi lần cấp quyền ghi vào nhật ký bảo mật', log.filter((x) => x.event === 'user_updated').length, 8);
 
 finish('Phân quyền');

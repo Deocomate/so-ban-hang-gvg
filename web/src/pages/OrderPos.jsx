@@ -112,7 +112,7 @@ export function OrderPos({ id, copy_id, copy_delivery_id, kind: kind0, customer_
   // Nhân viên đang đăng nhập (tài khoản gắn hồ sơ nhân viên, không phải chủ sổ): đơn mới tự ghi người bán là chính mình
   const myEmp = book?.role !== 'owner' && book?.employee_id ? (employees.data || []).find((e) => e.id === book.employee_id) : null;
   const selfSeller = !!myEmp;
-  const funds = useFunds(can('thu_chi'));
+  const funds = useFunds(can('thu_tien'));
   const { run, busy } = useAction();
   const searchRef = useRef(null); const rootRef = useRef(null); const lastAdded = useRef(null);
   const fresh = !id && !quote_id && !copy_id;
@@ -566,7 +566,7 @@ export function OrderPos({ id, copy_id, copy_delivery_id, kind: kind0, customer_
             <b>Khách cần trả</b><b className="r pos-due-amt">{money(total)}</b>
           </div>
 
-          {can('thu_chi') && (
+          {can('thu_tien') && (
             <div className="pos-pay">
               <div className="pos-sum">
                 <span>{isDat ? 'Khách đặt cọc' : 'Khách thanh toán'}</span>

@@ -1,7 +1,7 @@
 // Thu chi tiền (phiếu thu/chi, phân bổ vào chứng từ, phí sàn), hủy phiếu, chi phí phân nhóm + phân bổ dần.
 import { ctx, fail, one, all, run, insert, uuid, nowIso, num, int, bool, nz, trimNz, rnd, asDate, today, json, vnd } from '../lib/context.js';
 import { checkTxnDate } from './order-rules.js';
-import { requirePerm, checkDate, nextCode, once, bookSettings, setting } from './access.js';
+import { requirePerm, checkDate, nextCode, once, bookSettings, setting, can } from './access.js';
 import { DEFAULT_EXPENSE_CATS } from './books.js';
 import { logOrder } from './order-log.js';
 
@@ -154,7 +154,14 @@ function withFx(b, p) {
 
 export function create_payment(p) {
   const b = p.book_id;
-  requirePerm(b, 'thu_chi');
+  // Quyền "Thu tiền khách trên đơn / hóa đơn": chỉ phiếu thu tiền khách gắn vào đơn / hóa đơn (không xem, không lập phiếu khác của sổ quỹ)
+  if (!can(b, 'thu_chi')) {
+    requirePerm(b, 'thu_tien');
+    if (p.kind !== 'thu_khach') fail('Bạn chỉ được thu tiền khách hàng trên đơn / hóa đơn');
+    const al = Array.isArray(p.allocations) ? p.allocations : [];
+    if (!al.length || al.some((a) => !['don_ban', 'hoa_don', 'no_dau_ky'].includes(a.doc_type))) fail('Chọn đơn / hóa đơn cần thu tiền');
+  }
+  requirePerm(b, 'thu_tien');
   if (['gop_von', 'rut_von', 'chuyen_quy'].includes(p.kind)) requirePerm(b, 'owner');
   return once(p, b, 'create_payment', () => { checkTxnDate(b, 'thu_chi', asDate(p.date) || today()); return doPayment(b, withFx(b, p)); });
 }

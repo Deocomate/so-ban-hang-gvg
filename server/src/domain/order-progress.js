@@ -51,7 +51,7 @@ function allocTarget(o, deliveryId) {
 // Mỗi giao dịch chỉ ghi một lần: mã giao dịch đã có ở phiếu thu khác (chưa hủy) thì không nhận.
 export function add_order_payment(p) {
   const o = orderFor(p); const b = o.book_id;
-  requirePerm(b, 'thu_chi');
+  requirePerm(b, 'thu_tien');
   if (o.status === 'nhap') fail('Xác nhận đơn trước khi ghi nhận thanh toán');
   const purpose = p.purpose === 'coc' ? 'coc' : p.purpose === 'thanh_toan' ? 'thanh_toan' : fail('Chọn loại tiền: đặt cọc hay thanh toán thêm');
   const offset = rnd(num(p.offset)) || 0;

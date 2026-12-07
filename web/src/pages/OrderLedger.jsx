@@ -19,7 +19,7 @@ export function OrderLedger({ order: d, pays }) {
   const { run, busy } = useAction();
   const [form, setForm] = useState(null); // 'pay' | 'can_tru_coc' | 'quyet_toan'
   const [cutoff, setCutoff] = useState(todayVN());
-  const canPay = can('thu_chi') && d.status !== 'huy' && d.status !== 'nhap';
+  const canPay = can('thu_tien') && d.status !== 'huy' && d.status !== 'nhap';
   const rows = useMemo(() => receipts(pays).map((r) => ({ ...r, key: `${r.payment_id}|${r.purpose}` })), [pays]);
   const st = useMemo(() => (progress ? progressStatement({ ratio: payRatio(d), invoices: invs.data || [], pays: pays || [], adjustments: adjs.data || [], cutoff }) : null),
     [progress, d.pay_ratio, invs.data, pays, adjs.data, cutoff]);

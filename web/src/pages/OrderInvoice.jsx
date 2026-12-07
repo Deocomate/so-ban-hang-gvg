@@ -77,7 +77,7 @@ export function OrderInvoiceDetail({ id, onClose }) {
           title="Tạo hóa đơn bán mới cùng khách, cùng hàng và giá của hóa đơn này">Sao chép</Btn>}
         <Btn icon="dl" onClick={exportInvoice}>Xuất file</Btn>
         <span className="grow" />
-        {can('thu_chi') && live && inv.debt > 0 && <Btn kind="soft" icon="in" onClick={() => open('payment', { kind: 'thu_khach', party_id: inv.customer_id,
+        {can('thu_tien') && live && inv.debt > 0 && <Btn kind="soft" icon="in" onClick={() => open('payment', { kind: 'thu_khach', party_id: inv.customer_id,
           alloc: { doc_type: 'hoa_don', doc_id: id, code: inv.code, amount: inv.debt } })}>Thu tiền</Btn>}
         {canSell && <Btn kind="primary" icon="edit" onClick={() => { onClose(); open('order-form', { id: inv.order_id }); }}
           title={`Sửa hàng, số lượng, giá trên đơn đặt hàng ${inv.order_code} — hóa đơn ${inv.code} tự cập nhật theo`}>Chỉnh sửa</Btn>}

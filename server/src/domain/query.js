@@ -41,13 +41,17 @@ export function q(p) {
   const v = p.view;
   if (!Object.hasOwn(VIEWS, v)) fail(`Không có bảng dữ liệu "${v ?? ''}"`);
   const need = VIEWS[v];
+  let own = false;
   if (need === '' || need === 'nv') {
     requirePerm(p.book_id, null);
     // Tài khoản chỉ chấm công / lương không xem hàng hóa, khách hàng, nhà cung cấp, kho…
     if (!hasBusiness(p.book_id) && !(need === 'nv' && can(p.book_id, 'cham_cong'))) fail('Tài khoản của bạn chưa được cấp quyền xem mục này', 403);
     if (v === 'members' && !can(p.book_id, 'quan_ly_luong')) fail('Chỉ người quản lý lương xem được danh sách tài khoản', 403);
-  } else requirePerm(p.book_id, need);
+  } else if (v === 'payments' && !can(p.book_id, 'xem_thu_chi') && can(p.book_id, 'thu_tien')) own = true;
+  else requirePerm(p.book_id, need);
   const where = ['book_id = ?']; const args = [p.book_id];
+  // Chỉ có quyền thu tiền khách trên đơn: xem / in được phiếu thu tiền khách do chính mình lập, không thấy sổ quỹ
+  if (own) { where.push("created_by = ? and kind = 'thu_khach'"); args.push(ctx.uid); }
   scope(v, p.book_id, where, args);
   for (const f of p.filters || []) {
     const [col, op0, raw] = f; const op = op0 || 'eq';
