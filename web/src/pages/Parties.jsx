@@ -8,7 +8,7 @@ import { SupplierDeleteDialog } from './SupplierDelete.jsx';
 import { PaymentDetail } from './Cash.jsx';
 import { exportXlsx } from '../lib/excel.js';
 import { CustomerFields } from './CustomerFields.jsx';
-import { groupNames } from '../lib/lookups.js';
+import { groupNames, isDeletedSupplier } from '../lib/lookups.js';
 import { Btn, Icon, Pill, StatusPill, DELIVERY, PAYMENT, RECEIVE, Field, Input, TextArea, Select, DateInput, NumInput, Check, Search, Tabs, Loading, ErrorBox, Note, Table, Modal, KV, Section, ListPage, FilterBox, RadioList } from '../components/ui.jsx';
 
 // Mốc "quá hạn bao lâu" (theo khoản quá hạn lâu nhất), giống cách KiotViet chia tuổi nợ
@@ -42,7 +42,8 @@ export function PartiesPage({ type }) {
   const [od, setOd] = useState(''); const [odFrom, setOdFrom] = useState(''); const [odTo, setOdTo] = useState('');
   const [debtR, setDebtR] = useState([null, null]); const [soldR, setSoldR] = useState([null, null]);
   const lastTx = useTimeFilter('all'); const created = useTimeFilter('all');
-  const q = useQ(isKh ? 'customers' : 'suppliers', [], 'name', 5000);
+  const q0 = useQ(isKh ? 'customers' : 'suppliers', [], 'name', 5000);
+  const q = useMemo(() => (isKh ? q0 : { ...q0, data: q0.data && q0.data.filter((x) => !isDeletedSupplier(x)) }), [q0, isKh]);
   const pn = settings.price_names || [];
   const everyone = q.data || [];
   const nDormant = isKh ? everyone.filter((c) => c.dormant).length : 0;

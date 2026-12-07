@@ -436,4 +436,16 @@ const ledY = await api.call('supplier_ledger', { book_id: TH, supplier_id: Y });
 const supY = (await api.q('suppliers', TH, [['id', 'eq', Y]]))[0];
 C('Sổ công nợ NCC: số dư cuối = số dư công nợ, đủ loại dòng', [Math.round(ledY.rows.at(-1)?.balance ?? 0), Math.round(ledY.balance), ledY.rows.some((r) => r.type === 'nhap')], [Math.round(supY.balance), Math.round(supY.balance), true]);
 
+// Lập bù phiếu nhập cho nhóm hàng bán vượt số đã nhập (tồn âm): đúng phần thiếu, gắn hóa đơn, chạy lại không lập thêm
+await api.call('update_book_settings', { book_id: TH, settings: { allow_oversell: true } });
+const PAD = (await api.call('save_product', { book_id: TH, sku: 'AD-THU', name: 'Ngói âm thử', unit: 'Viên', category: 'Ngói âm dương', price1: 20000, price2: 20000, price3: 20000 })).id;
+const sAD = await api.call('save_sales_order', { book_id: TH, request_id: rid(), customer_id: B, kind: 'ban_san', order_date: D(0), status: 'xac_nhan', deliver_now: true, lines: [{ product_id: PAD, qty: 30, unit_price: 20000 }] });
+const bfc = (x) => api.call('backfill_category_purchases', { book_id: TH, supplier_id: Y, category_match: 'âm dương', from: '2026-01-01', ...x });
+const bc1 = await bfc({});
+C('Lập bù nhóm hàng chạy thử: 1 hóa đơn, 30 viên', [bc1.count, bc1.items.find((x) => x.invoice === sAD.delivery_code)?.qty], [1, 30]);
+const bc2 = await bfc({ dry_run: false, confirm: true });
+const pAD = (await api.q('products', TH, [['id', 'eq', PAD]]))[0];
+const pnAD = (await api.q('purchase_orders', TH, [['src_order_id', 'eq', sAD.id]]))[0];
+C('Lập bù nhóm hàng: tồn về 0, phiếu nhập gắn hóa đơn, chạy lại không lập thêm', [bc2.count, pAD.on_hand, pnAD?.supplier_id, (await bfc({})).count], [1, 0, Y, 0]);
+
 finish('Nghiệp vụ bán hàng');

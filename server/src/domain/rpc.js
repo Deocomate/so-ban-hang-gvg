@@ -41,6 +41,7 @@ import * as reminders from './reminders.js';
 import * as orderDocs from './order-docs.js';
 import * as invoiceToOrder from './invoice-to-order.js';
 import * as orderProgress from './order-progress.js';
+import * as backfillCategory from './backfill-category.js';
 
 const pick = (mod, names) => Object.fromEntries(names.map((n) => {
   if (typeof mod[n] !== 'function') throw new Error(`Thiếu hàm ${n}`);
@@ -56,6 +57,7 @@ export const RPC = {
   ...pick(receivables, ['supplier_ledger', 'customer_ledger', 'preview_receipt', 'record_receipt', 'apply_prepaid']),
   ...pick(sales, ['save_sales_order', 'confirm_sales_order', 'update_order_info', 'set_delivery_date', 'update_delivery_info', 'cancel_sales_order', 'cancel_remaining', 'deliver', 'cancel_delivery', 'sales_return', 'delete_sales_return', 'backfill_direct_receipts']),
   ...pick(invoiceToOrder, ['invoice_merge_candidates', 'make_order_from_invoices']),
+  ...pick(backfillCategory, ['backfill_category_purchases']),
   ...pick(orderProgress, ['add_order_payment', 'allocate_receipt', 'add_order_adjustment', 'delete_order_adjustment']),
   ...pick(purchases, ['save_purchase_order', 'confirm_purchase_order', 'update_po_info', 'cancel_purchase_order', 'cancel_po_remaining', 'set_prod_step', 'receive', 'supplier_return', 'cancel_receipt', 'update_receipt', 'cancel_supplier_return']),
   ...pick(reports, ['rpt_end_of_day', 'rpt_overview', 'rpt_drill', 'rpt_monthly', 'rpt_products', 'rpt_groups', 'rpt_stock', 'rpt_expenses', 'rpt_dashboard', 'rpt_factory', 'rpt_break_even', 'rpt_brands']),
@@ -92,7 +94,7 @@ export const RPC = {
 };
 
 // Thao tác sửa hàng loạt dữ liệu cũ: sao lưu nguyên CSDL trước (ngoài giao dịch, vì VACUUM INTO không chạy trong giao dịch)
-const BACKUP_FIRST = { change_cost_method: 'truoc-doi-gia-von', schedule_purge: 'truoc-xoa-du-lieu', detach_data: 'truoc-ngat-du-lieu', delete_supplier: 'truoc-xoa-ncc', backfill_direct_receipts: 'truoc-lap-bu-nhap' };
+const BACKUP_FIRST = { change_cost_method: 'truoc-doi-gia-von', schedule_purge: 'truoc-xoa-du-lieu', detach_data: 'truoc-ngat-du-lieu', delete_supplier: 'truoc-xoa-ncc', backfill_direct_receipts: 'truoc-lap-bu-nhap', backfill_category_purchases: 'truoc-lap-bu-nhom-hang' };
 function backupBefore(label) {
   const file = ctx.db.pragma('database_list').find((d) => d.name === 'main')?.file;
   if (!file) return null;

@@ -4,7 +4,9 @@ import { useQ } from './store.jsx';
 export const useProducts = (enabled = true) => useQ('products', [['active', 'eq', 'true']], 'sku', 5000, enabled);
 export const useAllProducts = () => useQ('products', [], 'sku', 5000);
 export const useCustomers = () => useQ('customers', [], 'name', 5000);
-export const useSuppliers = () => useQ('suppliers', [], 'name', 5000);
+// Nhà cung cấp đã xóa trên KiotViet (mã có {DEL}) không hiện ở danh sách và ô chọn nữa
+export const isDeletedSupplier = (x) => String(x?.code || '').includes('{DEL}');
+export const useSuppliers = () => { const q = useQ('suppliers', [], 'name', 5000); return useMemo(() => ({ ...q, data: q.data && q.data.filter((x) => !isDeletedSupplier(x)) }), [q]); };
 export const useFunds = (enabled = true) => useQ('funds', [['active', 'eq', 'true']], 'sort', 50, enabled);
 // Hình thức gắn liền với quỹ: quỹ tiền mặt (tên có "mặt"/"két") ↔ Tiền mặt, các quỹ còn lại là tài khoản ngân hàng ↔ Chuyển khoản
 export const isCashFund = (f) => /mặt|két/i.test(f?.name || '');
