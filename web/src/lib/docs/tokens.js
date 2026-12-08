@@ -21,7 +21,7 @@ export const TOKEN_GROUPS = [
     T('Ten_Don_Vi', 'Tên đơn vị', 'Tên in đầu trang (in hoa)'), T('Ten_Phap_Ly', 'Tên pháp lý', 'Tên dùng trong nội dung, ví dụ "Hộ kinh doanh Gốm sứ Mai Hiếu"'),
     T('Ten_Phap_Ly_In_Hoa', 'Tên pháp lý in hoa'), T('Dia_Chi_Don_Vi', 'Địa chỉ đơn vị'), T('Dien_Thoai_Don_Vi', 'Điện thoại đơn vị'),
     T('Email_Don_Vi', 'Email đơn vị'), T('Website_Don_Vi', 'Website đơn vị'), T('Lien_He_Don_Vi', 'Liên hệ gọn', '"ĐT: … - Email: …" trên một dòng'),
-    T('Ma_So_Thue_Don_Vi', 'Mã số thuế đơn vị'), T('So_Tai_Khoan_Don_Vi', 'Số tài khoản', 'Dòng số tài khoản ngân hàng của đơn vị'),
+    T('Ma_So_Thue_Don_Vi', 'Mã số thuế đơn vị'), T('So_Tai_Khoan_Don_Vi', 'Số tài khoản', 'Dòng số tài khoản ngân hàng của đơn vị'), T('So_TK_Don_Vi', 'Chỉ số tài khoản', 'Phần số trước dấu " - "'), T('Ngan_Hang_Don_Vi', 'Tên ngân hàng', 'Phần sau dấu " - " của dòng số tài khoản'),
     T('Nguoi_Dai_Dien', 'Người đại diện'), T('Chuc_Danh_Dai_Dien', 'Chức danh người đại diện'), T('Chuc_Danh_Dai_Dien_In_Hoa', 'Chức danh đại diện in hoa'),
     T('Ma_Don_Vi_Ngan', 'Ký hiệu đơn vị', 'TH hoặc HKD — dùng trong số đối chiếu'),
     T('Ten_Viet_Tat', 'Tên viết tắt', 'Tên viết tắt của đơn vị, vd. "CÔNG TY TNHH SX&TM THANH HẢI" (trống thì dùng tên pháp lý in hoa)'),
@@ -172,6 +172,8 @@ export function tokenValues(type, data, ds, info, sep = ',') {
     Logo_Don_Vi: prof.logo && /^data:image\//.test(prof.logo) ? { h: `<img src="${prof.logo}" style="width:128px">` } : '',
     Ten_Don_Vi: prof.name || '', Ten_Phap_Ly: legal, Ten_Phap_Ly_In_Hoa: upper(legal), Dia_Chi_Don_Vi: prof.address || '', Dien_Thoai_Don_Vi: prof.phone || '',
     Email_Don_Vi: prof.email || '', Website_Don_Vi: prof.website || '', Ma_So_Thue_Don_Vi: prof.tax_code || '', So_Tai_Khoan_Don_Vi: prof.bank_line || '',
+    // Dòng số tài khoản "1027833793 - Ngân hàng …": tách số tài khoản và tên ngân hàng
+    So_TK_Don_Vi: String(prof.bank_line || '').split(' - ')[0].trim(), Ngan_Hang_Don_Vi: String(prof.bank_line || '').split(' - ').slice(1).join(' - ').trim(),
     Lien_He_Don_Vi: [prof.phone && `ĐT: ${prof.phone}`, prof.email && `Email: ${prof.email}`].filter(Boolean).join(' - '),
     Nguoi_Dai_Dien: prof.representative || '', Chuc_Danh_Dai_Dien: prof.rep_title || 'Người đại diện', Chuc_Danh_Dai_Dien_In_Hoa: upper(prof.rep_title || 'Người đại diện'),
     Ma_Don_Vi_Ngan: String(legal.split(/\s+/).pop()).slice(0, 2).toUpperCase() === 'HẢ' ? 'TH' : 'HKD',

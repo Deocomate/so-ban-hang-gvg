@@ -322,23 +322,30 @@ const BUILDERS = {
       + P(I('Hà Nội, {Ngay_Thang_Nam_Thuong}'), `${right}; ${s}; margin-top:8pt`);
   },
 };
+// Giấy đề nghị tạm ứng / thanh toán theo mẫu giấy đề nghị của công ty (Word): chữ 13, giãn dòng như Word 1,5 dòng, thụt đầu dòng 2 chữ;
+// các khoản tiền thụt vào cùng đầu dòng, số tiền canh phải kèm chữ "đồng"; ngày và người đề nghị canh giữa ở nửa phải trang.
+// Khoảng cách tính theo cỡ chữ (em) để in "chữ 80%" vẫn đúng tỷ lệ của mẫu.
 function requestTpl(isAdv) {
-  const para = (h, st = '') => P(h, `font-size:12pt; line-height:1.5${st ? '; ' + st : ''}`);
+  const LH = 'line-height:1.85'; const s = `font-size:13pt; ${LH}`;
+  const para = (h, st = '') => P(h, `${s}${st ? '; ' + st : ''}`);
+  const ind = (h, st = '') => para(h, `text-indent:2em${st ? '; ' + st : ''}`);
   const rows = isAdv ? [['Tổng giá trị hợp đồng', '{Tong_Gia_Tri_Hop_Dong}'], ['Số tiền đề nghị tạm ứng{Noi_Dung_Tam_Ung}', '{So_Tien_Tam_Ung}']]
     : [['{Nhan_Gia_Tri_De_Nghi}', '{Gia_Tri_Da_Giao}'], ['Số tiền đã tạm ứng / thanh toán', '{Da_Tam_Ung}'], ['Số tiền còn lại cần thanh toán', '{Con_Lai_Can_TT}']];
-  return P(B(NATION), `${center}; font-size:12pt`) + P(B(MOTTO), `${center}; font-size:12pt`) + P('-----------', `${center}; font-size:11pt; margin-bottom:8pt`)
-    + P(`<span style="font-size:17pt">${B(isAdv ? 'GIẤY ĐỀ NGHỊ TẠM ỨNG' : 'GIẤY ĐỀ NGHỊ THANH TOÁN')}</span>`, `${center}; margin-top:4pt; margin-bottom:10pt`)
-    + P(B('Kính gửi: {Khach_Hang_In_Hoa}'), `${center}; font-size:12pt`) + P('Địa chỉ: {Dia_Chi_Khach_Hang}', `${center}; font-size:12pt; margin-bottom:10pt`)
-    + para('Lời đầu tiên, {Ten_Phap_Ly} xin trân trọng cảm ơn sự hợp tác và tin cậy của Quý khách hàng trong thời gian vừa qua.', 'margin-left:24pt')
+  const cell = (h, st = '') => ({ h: P(h, `font-size:13pt; line-height:1.7${st ? '; ' + st : ''}`) });
+  const bank = 'font-size:13pt; line-height:2.05';
+  return P(B(NATION), `${center}; font-size:12pt; line-height:1.65`) + P(B(MOTTO), `${center}; font-size:12pt; line-height:1.65`) + P('-----------', `${center}; font-size:12pt; line-height:1.65`)
+    + P(`<span style="font-size:20pt">${B(isAdv ? 'GIẤY ĐỀ NGHỊ TẠM ỨNG' : 'GIẤY ĐỀ NGHỊ THANH TOÁN')}</span>`, `${center}; font-size:20pt; line-height:1.2; margin-top:0.55em; margin-bottom:1em`)
+    + para(`<u>${B('Kính gửi:')}</u> ${B('{Khach_Hang_In_Hoa}')}`, center) + para('Địa chỉ: {Dia_Chi_Khach_Hang}', `${center}; margin-bottom:1.35em`)
+    + ind('Lời đầu tiên, {Ten_Phap_Ly} xin trân trọng cảm ơn sự hợp tác và tin cậy của Quý khách hàng trong thời gian vừa qua.')
     // Đề nghị thanh toán: căn cứ hợp đồng (nếu có) và bảng đối chiếu công nợ; số tiền lấy đúng theo bảng đối chiếu
-    + para(isAdv ? `Căn cứ theo Hợp đồng số ${B('{So_Hop_Dong}')} ký ngày {Ngay_Ky_Hop_Dong} giữa {Khach_Hang} và {Ten_Phap_Ly}.` : '{Can_Cu_De_Nghi}', 'margin-left:24pt')
-    + para(`Chúng tôi kính đề nghị Quý khách hàng ${isAdv ? 'tạm ứng số tiền theo hợp đồng' : 'thanh toán số tiền theo {Theo_De_Nghi}'} là:`, 'margin-left:24pt')
-    + table(['*', 130], rows.map(([l, tk]) => [{ h: `- ${l}:` }, { h: `${tk} đồng`, pst: right }]), { border: false, size: 12 })
-    + para(I('(Bằng chữ: {So_Tien_De_Nghi_Bang_Chu})'), 'margin-left:24pt; margin-top:4pt')
-    + para('Quý khách hàng thanh toán cho chúng tôi bằng chuyển khoản theo thông tin sau:') + para(B('Thông tin chuyển khoản:'))
-    + para('Chủ tài khoản: {Ten_Phap_Ly}') + para('Số tài khoản: {So_Tai_Khoan_Don_Vi}') + para(I('Rất mong sự hợp tác của Quý khách hàng!'), center)
-    + P(B(I('Hà Nội, {Ngay_Thang_Nam_Thuong}')), `${right}; font-size:12pt; margin-top:4pt`)
-    + P(B(isAdv ? 'Người đề nghị tạm ứng' : 'Người đề nghị thanh toán'), `${right}; font-size:12pt; margin-top:2pt`);
+    + ind(isAdv ? `Căn cứ theo Hợp đồng số ${B('{So_Hop_Dong}')} ký ngày {Ngay_Ky_Hop_Dong} giữa {Khach_Hang} và {Ten_Phap_Ly}.` : '{Can_Cu_De_Nghi}')
+    + ind(`Chúng tôi kính đề nghị Quý khách hàng ${isAdv ? 'tạm ứng số tiền theo hợp đồng' : 'thanh toán số tiền theo {Theo_De_Nghi}'} là:`)
+    + table([24, '*', 122, 140], rows.map(([l, tk]) => [cell(''), cell(`- ${l}:`), cell(`${tk}&nbsp;đồng`, right), cell('')]), { border: false, size: 13 })
+    + ind(I('(Bằng chữ: {So_Tien_De_Nghi_Bang_Chu})'))
+    + para('Quý khách hàng thanh toán cho chúng tôi bằng chuyển khoản theo thông tin sau:')
+    + P(B('Thông tin chuyển khoản:'), bank) + P('Chủ tài khoản: {Ten_Phap_Ly}', bank) + P('Số tài khoản: {So_TK_Don_Vi}', bank) + P('{Ngan_Hang_Don_Vi}', bank)
+    + P(I('Rất mong sự hợp tác của Quý khách hàng!'), `${center}; ${s}`)
+    + table(['*', 292], [[cell(''), { h: P(B(I('Hà Nội, {Ngay_Thang_Nam_Thuong}')), `${center}; ${s}`) + P(B(isAdv ? 'Người đề nghị tạm ứng' : 'Người đề nghị thanh toán'), `${center}; ${s}`) }]], { border: false, size: 13 });
 }
 // Bảng đối chiếu: tên viết tắt + số bên trái, quốc hiệu bên phải; khách hàng canh trái; ngày và chữ ký canh giữa
 function reconcileTpl(title, tableTok, after, { titleSize = 15, underline = false } = {}) {
@@ -382,9 +389,11 @@ export const SUGGESTED = {
 export function suggestedTemplates(type) { return (SUGGESTED[type] || []).map((t) => ({ ...t, html: t.html(), sep: DOC_TYPES[type].sep })); }
 
 // Mẫu mặc định (id 'default') của một loại chứng từ
+// Giấy đề nghị: lề như mẫu Word của công ty (khoảng 2 cm)
+const TYPE_MARGIN = { de_nghi_tam_ung: { top: 20, right: 20, bottom: 15, left: 19 }, de_nghi_tt: { top: 20, right: 20, bottom: 15, left: 19 } };
 export function defaultTemplate(type, ds) {
   const cfg = ds?.types?.[type] || {};
-  return { id: 'default', name: `Mẫu ${DOC_TYPES[type].label.toLowerCase()}`, html: withBaseSize(BUILDERS[type](ds), ds?.base ?? 0), paper: 'A4', orient: 'portrait', margin: { ...DEFAULT_MARGIN }, sep: cfg.sep || DOC_TYPES[type].sep, builtin: true };
+  return { id: 'default', name: `Mẫu ${DOC_TYPES[type].label.toLowerCase()}`, html: withBaseSize(BUILDERS[type](ds), ds?.base ?? 0), paper: 'A4', orient: 'portrait', margin: { ...(TYPE_MARGIN[type] || DEFAULT_MARGIN) }, sep: cfg.sep || DOC_TYPES[type].sep, builtin: true };
 }
 // Danh sách mẫu của một loại: mẫu riêng đã lưu, chưa có thì mẫu mặc định
 export function templatesFor(ds, type) {
