@@ -9,6 +9,8 @@ import { CustomerDocsWorkspace } from './OrderDocs.jsx';
 import { PaymentDetail } from './Cash.jsx';
 import { SaleDetail } from './OrderInvoice.jsx';
 import { SalesReturnDetail } from './SalesReturn.jsx';
+import { DebtQuickPay } from './DebtQuickPay.jsx';
+import { HoverCard } from '../components/HoverCard.jsx';
 import { Btn, Pill, StatusPill, DELIVERY, Field, Input, Select, DateInput, NumInput, Check, Tabs, Loading, ErrorBox, Note, Table, Modal } from '../components/ui.jsx';
 
 const METHODS = ['Chuyển khoản', 'Tiền mặt', 'Quẹt thẻ', 'Bù trừ'];
@@ -175,8 +177,13 @@ function useCustomerInvoices(id) {
 }
 
 function OrdersTab({ id, L, c }) {
+  const { can } = useApp();
   const [only, setOnly] = useState('');
   const iq = useCustomerInvoices(id);
+  // Chứng từ còn nợ của khách (đơn bán ngay / hóa đơn HD): bấm chữ "Chưa thu" / "Đã thu một phần" để thu nhanh hóa đơn đó
+  const od = useQ('open_docs', [['party_type', 'eq', 'kh'], ['party_id', 'eq', id]], 'doc_date desc', 5000);
+  const openDoc = useMemo(() => Object.fromEntries((od.data || []).filter((d) => d.remaining_due > 0 && d.status !== 'huy')
+    .map((d) => [`${d.doc_type}:${d.doc_id}`, { ...d, party_name: c.name }])), [od.data, c.name]);
   const rq = useQ('sales_returns', [['customer_id', 'eq', id]], 'return_date desc', 2000);
   const all = iq.all || [];
   const owing = all.filter((o) => o.receivable > 0);
@@ -216,7 +223,10 @@ function OrdersTab({ id, L, c }) {
           { key: 's', label: 'Trạng thái', render: (o) => {
             if (o.type === 'tra') return 'Đã trả hàng';
             const pay = orderPayState(o);
-            return <span className="row gap-s"><StatusPill map={DELIVERY} value={o.delivery_status} />{pay && <Pill tone={pay[1]}>{pay[0]}</Pill>}</span>;
+            const doc = o.receivable > 0 && can('thu_chi') ? openDoc[o.delivery_id ? `hoa_don:${o.delivery_id}` : `don_ban:${o.order_id}`] : null;
+            const pill = pay && <Pill tone={pay[1]}>{pay[0]}</Pill>;
+            return <span className="row gap-s"><StatusPill map={DELIVERY} value={o.delivery_status} />
+              {doc ? <HoverCard label={`Thu nợ ${o.code}`} trigger={pill} width={360}>{({ close }) => <DebtQuickPay doc={doc} isKh close={close} />}</HoverCard> : pill}</span>;
           } },
         ]} />
       {L && iq.all && Math.abs(sumOwing - c.receivable) >= 1 && <Note>
