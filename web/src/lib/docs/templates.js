@@ -325,13 +325,14 @@ const BUILDERS = {
 function requestTpl(isAdv) {
   const para = (h, st = '') => P(h, `font-size:12pt; line-height:1.5${st ? '; ' + st : ''}`);
   const rows = isAdv ? [['Tổng giá trị hợp đồng', '{Tong_Gia_Tri_Hop_Dong}'], ['Số tiền đề nghị tạm ứng{Noi_Dung_Tam_Ung}', '{So_Tien_Tam_Ung}']]
-    : [['Tổng giá trị hàng đã giao', '{Gia_Tri_Da_Giao}'], ['Số tiền đã tạm ứng / thanh toán', '{Da_Tam_Ung}'], ['Số tiền còn lại cần thanh toán', '{Con_Lai_Can_TT}']];
+    : [['{Nhan_Gia_Tri_De_Nghi}', '{Gia_Tri_Da_Giao}'], ['Số tiền đã tạm ứng / thanh toán', '{Da_Tam_Ung}'], ['Số tiền còn lại cần thanh toán', '{Con_Lai_Can_TT}']];
   return P(B(NATION), `${center}; font-size:12pt`) + P(B(MOTTO), `${center}; font-size:12pt`) + P('-----------', `${center}; font-size:11pt; margin-bottom:8pt`)
     + P(`<span style="font-size:17pt">${B(isAdv ? 'GIẤY ĐỀ NGHỊ TẠM ỨNG' : 'GIẤY ĐỀ NGHỊ THANH TOÁN')}</span>`, `${center}; margin-top:4pt; margin-bottom:10pt`)
     + P(B('Kính gửi: {Khach_Hang_In_Hoa}'), `${center}; font-size:12pt`) + P('Địa chỉ: {Dia_Chi_Khach_Hang}', `${center}; font-size:12pt; margin-bottom:10pt`)
     + para('Lời đầu tiên, {Ten_Phap_Ly} xin trân trọng cảm ơn sự hợp tác và tin cậy của Quý khách hàng trong thời gian vừa qua.', 'margin-left:24pt')
-    + para(`Căn cứ theo Hợp đồng số ${B('{So_Hop_Dong}')} ký ngày {Ngay_Ky_Hop_Dong} giữa {Khach_Hang} và {Ten_Phap_Ly}.`, 'margin-left:24pt')
-    + para(`Chúng tôi kính đề nghị Quý khách hàng ${isAdv ? 'tạm ứng' : 'thanh toán'} số tiền theo hợp đồng là:`, 'margin-left:24pt')
+    // Đề nghị thanh toán: căn cứ hợp đồng (nếu có) và bảng đối chiếu công nợ; số tiền lấy đúng theo bảng đối chiếu
+    + para(isAdv ? `Căn cứ theo Hợp đồng số ${B('{So_Hop_Dong}')} ký ngày {Ngay_Ky_Hop_Dong} giữa {Khach_Hang} và {Ten_Phap_Ly}.` : '{Can_Cu_De_Nghi}', 'margin-left:24pt')
+    + para(`Chúng tôi kính đề nghị Quý khách hàng ${isAdv ? 'tạm ứng số tiền theo hợp đồng' : 'thanh toán số tiền theo {Theo_De_Nghi}'} là:`, 'margin-left:24pt')
     + table(['*', 130], rows.map(([l, tk]) => [{ h: `- ${l}:` }, { h: `${tk} đồng`, pst: right }]), { border: false, size: 12 })
     + para(I('(Bằng chữ: {So_Tien_De_Nghi_Bang_Chu})'), 'margin-left:24pt; margin-top:4pt')
     + para('Quý khách hàng thanh toán cho chúng tôi bằng chuyển khoản theo thông tin sau:') + para(B('Thông tin chuyển khoản:'))

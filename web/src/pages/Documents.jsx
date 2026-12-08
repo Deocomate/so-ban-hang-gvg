@@ -18,12 +18,12 @@ import { SignatureLibrary, SignLayers, SIGN_DRAG } from '../components/Signature
 
 // Thẻ xếp theo trình tự công việc: bán hàng → đóng & giao hàng → đối chiếu sau giao
 const TYPES_FOR = { quote: ['bao_gia'], contract: ['de_nghi_tam_ung', 'doi_chieu_sl', 'doi_chieu_tt', 'de_nghi_tt'],
-  order: ['hoa_don', 'don_dat_hang', 'yeu_cau_vat', 'phieu_dong_hang', 'bien_ban', 'phieu_xuat_kho', 'hd_van_chuyen', 'cn_xuat_xuong', 'doi_chieu_tt', 'doi_chieu_sl'],
+  order: ['hoa_don', 'don_dat_hang', 'yeu_cau_vat', 'phieu_dong_hang', 'bien_ban', 'phieu_xuat_kho', 'hd_van_chuyen', 'cn_xuat_xuong', 'doi_chieu_tt', 'doi_chieu_sl', 'de_nghi_tt'],
   delivery: ['hoa_don', 'yeu_cau_vat', 'phieu_dong_hang', 'bien_ban', 'phieu_xuat_kho', 'hd_van_chuyen', 'cn_xuat_xuong'], payment: ['phieu_thu'],
-  invoices: ['doi_chieu_tt', 'doi_chieu_sl'] };
+  invoices: ['doi_chieu_tt', 'doi_chieu_sl', 'de_nghi_tt'] };
 // Giai đoạn của từng loại chứng từ: thẻ khác giai đoạn được tách bằng một vạch ngăn
 const TAB_STAGE = { hoa_don: 'ban', don_dat_hang: 'ban', yeu_cau_vat: 'ban', bao_gia: 'ban', phieu_thu: 'thu', phieu_dong_hang: 'giao', bien_ban: 'giao', phieu_xuat_kho: 'giao', hd_van_chuyen: 'giao',
-  cn_xuat_xuong: 'giao', doi_chieu_tt: 'doi_chieu', doi_chieu_sl: 'doi_chieu', de_nghi_tam_ung: 'hop_dong', de_nghi_tt: 'hop_dong' };
+  cn_xuat_xuong: 'giao', doi_chieu_tt: 'doi_chieu', doi_chieu_sl: 'doi_chieu', de_nghi_tam_ung: 'hop_dong', de_nghi_tt: 'doi_chieu' };
 const STAGE_LABEL = { ban: 'Bán hàng', thu: 'Sổ quỹ', giao: 'Đóng & giao hàng', doi_chieu: 'Đối chiếu sau giao hàng', hop_dong: 'Hợp đồng' };
 // Chứng từ không lập theo một đơn / phiếu giao (không đổi được "Lập theo")
 const STANDALONE = ['payment', 'contract', 'quote', 'invoices'];
@@ -336,15 +336,17 @@ function BatchExport({ deliveryId, pay, ds, beforeExport, company, onDone, xopts
 // Giống tệp gửi khách: bảng đối chiếu công nợ, bảng đối chiếu số lượng, rồi biên bản bàn giao của từng đợt (theo ngày giao).
 // Chọn phần cần in, gộp một tệp PDF hoặc tải từng tệp. Dùng thông tin đã lưu của từng chứng từ.
 const PACK_KEY = 'gomsu.reconcile_pack';
-function ReconcilePack({ src, dels, ds, beforeExport, xopts }) {
+function ReconcilePack({ src, dels, ds, beforeExport, xopts, request }) {
   const { q, rpc, settings, toast } = useApp();
   const list = [...dels].sort((a, b) => String(a.delivery_date).localeCompare(String(b.delivery_date)) || String(a.code).localeCompare(String(b.code)));
   const saved = (() => { try { return JSON.parse(localStorage.getItem(PACK_KEY) || 'null') || {}; } catch (e) { return {}; } })();
-  const [pick, setPick] = useState({ doi_chieu_tt: saved.doi_chieu_tt ?? true, doi_chieu_sl: saved.doi_chieu_sl ?? true, bien_ban: saved.bien_ban ?? true });
+  const [pick, setPick] = useState({ doi_chieu_tt: saved.doi_chieu_tt ?? true, de_nghi_tt: saved.de_nghi_tt ?? false, doi_chieu_sl: saved.doi_chieu_sl ?? true, bien_ban: saved.bien_ban ?? true });
   const [merge, setMerge] = useState(saved.merge ?? true);
   const [busy, setBusy] = useState(false);
-  const opts = [['doi_chieu_tt', 'Bảng đối chiếu công nợ'], ['doi_chieu_sl', 'Bảng đối chiếu số lượng giao hàng'], ['bien_ban', `Biên bản bàn giao (${list.length} đợt)`]];
-  const count = (pick.doi_chieu_tt ? 1 : 0) + (pick.doi_chieu_sl ? 1 : 0) + (pick.bien_ban ? list.length : 0);
+  // request: lập được giấy đề nghị thanh toán (in ngay sau bảng đối chiếu công nợ, cùng số tiền)
+  const withReq = request && pick.de_nghi_tt;
+  const opts = [['doi_chieu_tt', 'Bảng đối chiếu công nợ'], request && ['de_nghi_tt', 'Giấy đề nghị thanh toán'], ['doi_chieu_sl', 'Bảng đối chiếu số lượng giao hàng'], ['bien_ban', `Biên bản bàn giao (${list.length} đợt)`]].filter(Boolean);
+  const count = (pick.doi_chieu_tt ? 1 : 0) + (withReq ? 1 : 0) + (pick.doi_chieu_sl ? 1 : 0) + (pick.bien_ban ? list.length : 0);
   const load = async (s) => { const d = await loadDocData(q, rpc, s); return { ...d, prods: Object.fromEntries(Object.entries(d.prods || {}).map(([k, p]) => [k, packView(p, settings)])) }; };
   const build = (t, d) => applyExportOpts(buildPrintDoc(t, d, ds, { ...defaults(t, d, ds), ...(currentInfo(t, d) || {}) }), xopts);
   const run = async (print) => {
@@ -354,7 +356,7 @@ function ReconcilePack({ src, dels, ds, beforeExport, xopts }) {
     try {
       if (beforeExport && !(await beforeExport())) return;
       const main = await load(src);
-      const docs = RECONCILE.slice().reverse().filter((t) => pick[t]).map((t) => build(t, main));
+      const docs = ['doi_chieu_tt', withReq && 'de_nghi_tt', 'doi_chieu_sl'].filter((t) => t && pick[t]).map((t) => build(t, main));
       if (pick.bien_ban) for (const d of await Promise.all(list.map((x) => load({ kind: 'delivery', id: x.id })))) docs.push(build('bien_ban', d));
       const { pdfBlob, printDocs } = await import('../lib/docs/pdf.js');
       if (print) { await printDocs(docs); return; }
@@ -515,13 +517,15 @@ export function DocDialog({ kind, id, keys, type: type0, pay, page, onClose }) {
     if (!data || data.srcKey !== srcKey || STANDALONE.includes(data.kind)) return;
     if (!perDelivery && src.kind === 'delivery') setSrc({ kind: 'order', id: data.o.id });
   }, [type, data]);
-  useEffect(() => { setEdit({}); }, [type, src.kind, src.id]);
+  // Chuyển từ bảng đối chiếu công nợ sang giấy đề nghị thanh toán: mang theo ngày chốt và cách thanh toán đang chọn
+  const carry = React.useRef(null);
+  useEffect(() => { setEdit(carry.current || {}); carry.current = null; }, [type, src.kind, src.id]);
 
-  // Đề nghị thanh toán chỉ lập sau khi đã hoàn tất đối chiếu
+  // Đề nghị thanh toán lập từ bảng đối chiếu công nợ: theo hợp đồng thì sau khi hoàn tất đối chiếu; theo đơn / gộp hóa đơn thì khi đã giao
   const company = !!data?.o && data.kind !== 'invoices' && isCompany(data.cust, settings);
   // Bảng đối chiếu chỉ lập khi đơn đã có ít nhất một đợt giao
   const delivered = (data?.dels || []).length > 0;
-  const tabTypes = types.filter((t) => (t !== 'de_nghi_tt' || data?.k?.reconciled_at) && (t !== 'yeu_cau_vat' || company) && (!RECONCILE.includes(t) || ['contract', 'invoices'].includes(data?.kind) || delivered));
+  const tabTypes = types.filter((t) => (t !== 'de_nghi_tt' || (data?.kind === 'contract' ? !!data.k?.reconciled_at : data?.kind === 'invoices' || delivered)) && (t !== 'yeu_cau_vat' || company) && (!RECONCILE.includes(t) || ['contract', 'invoices'].includes(data?.kind) || delivered));
   // In / tải xong biên bản giao hàng của khách công ty → nhắc bước xuất hóa đơn VAT
   const afterExport = (done) => { if (company && done.includes('bien_ban')) setRemindVat(true); };
   // Chỉ dựng khi dữ liệu đã nạp khớp với thẻ đang chọn (đổi thẻ Phiếu thu ↔ Biên bản phải chờ nạp lại)
@@ -644,7 +648,16 @@ export function DocDialog({ kind, id, keys, type: type0, pay, page, onClose }) {
         <div className="doc-wrap">
           <div className="doc-side">
             {kind === 'delivery' && <BatchExport deliveryId={id} pay={withPay ? pay : null} ds={ds} beforeExport={save} company={company} onDone={afterExport} xopts={opts} />}
-            {RECONCILE.includes(type) && delivered && ['order', 'contract', 'invoices'].includes(kind) && <ReconcilePack src={{ kind, id, keys }} dels={data.dels} ds={ds} beforeExport={save} xopts={opts} />}
+            {RECONCILE.includes(type) && delivered && ['order', 'contract', 'invoices'].includes(kind) && <ReconcilePack src={{ kind, id, keys }} dels={data.dels} ds={ds} beforeExport={save} xopts={opts} request={tabTypes.includes('de_nghi_tt')} />}
+            {ready && type === 'doi_chieu_tt' && tabTypes.includes('de_nghi_tt') && <div className="card doc-batch">
+              <b>Đề nghị thanh toán</b>
+              <div className="small muted">Lập giấy đề nghị khách thanh toán số tiền còn nợ theo bảng đối chiếu này{info.date_doi_chieu_tt ? ` (chốt ngày ${dmy(info.date_doi_chieu_tt)})` : ''}.</div>
+              <div className="row"><Btn icon="cash" onClick={() => {
+                carry.current = Object.fromEntries(['date_doi_chieu_tt', 'pay_term', 'pay_ratio'].filter((k) => edit[k] !== undefined).map((k) => [k, edit[k]]));
+                setType('de_nghi_tt');
+              }}>Lập đề nghị thanh toán{doc?.due !== undefined ? ` · ${money(doc.due)} đ` : ''}</Btn></div>
+            </div>}
+            {ready && type === 'de_nghi_tt' && data.kind !== 'contract' && <div className="muted small">Số tiền đề nghị lấy đúng số "còn thanh toán" của bảng đối chiếu công nợ chốt ngày {dmy(info.date_doi_chieu_tt)}. <button type="button" className="link-btn small" onClick={() => setType('doi_chieu_tt')}>Xem bảng đối chiếu</button></div>}
             {kind === 'invoices' && data.invs && <div className="muted small">Gộp {data.invs.length} hóa đơn: {data.invs.map((iv) => iv.code).join(', ')}.</div>}
             {RECONCILE.includes(type) && kind === 'order' && !data?.k && <div className="muted small">Đơn chưa có hợp đồng: bảng ghi "Theo đơn hàng số {data?.o?.code}".</div>}
             {ready && <SideGroup title="Thông tin trên chứng từ" open badge={dirty ? 'chưa lưu' : null}>
@@ -726,8 +739,8 @@ const PROFILE_FIELDS = [
 const TYPE_GROUPS = [
   ['Bán hàng', ['hoa_don', 'don_dat_hang', 'bao_gia', 'yeu_cau_vat']],
   ['Giao hàng', ['phieu_dong_hang', 'bien_ban', 'phieu_xuat_kho', 'hd_van_chuyen', 'cn_xuat_xuong']],
-  ['Đối chiếu sau giao hàng', ['doi_chieu_tt', 'doi_chieu_sl']],
-  ['Hợp đồng', ['de_nghi_tam_ung', 'de_nghi_tt']],
+  ['Đối chiếu sau giao hàng', ['doi_chieu_tt', 'doi_chieu_sl', 'de_nghi_tt']],
+  ['Hợp đồng', ['de_nghi_tam_ung']],
   ['Sổ quỹ', ['phieu_thu']],
 ];
 const QUOTE_TEXTS = [['quote_ngoi', 'Lưu ý mặc định - báo giá mẫu ngói', 8], ['quote_mosaic', 'Lưu ý mặc định - báo giá tranh mosaic', 8]];

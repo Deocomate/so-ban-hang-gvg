@@ -102,6 +102,10 @@ C('Theo mẫu: không có dòng mã đơn hàng, 5 chuyến (STT + ngày giao)',
 C('Không in tổng tiền cọc, tiền cọc còn lại và phần chưa đến hạn 240 triệu', [/tổng tiền cọc|tiền cọc còn lại/i.test(html), html.includes('240,000,000'), /chưa sử dụng|chưa đến hạn/i.test(html)], [false, false, false]);
 C('Dòng bằng chữ theo số còn phải thanh toán', rec.v.Con_No_Doi_Chieu_Bang_Chu, 'Một trăm sáu mươi triệu đồng chẵn');
 C('Cuối bảng có dòng bằng chữ của số còn thanh toán', /Bằng chữ: Một trăm sáu mươi triệu đồng/.test(html), true);
+// Giấy đề nghị thanh toán lập từ bảng đối chiếu: cùng số còn thanh toán, căn cứ theo bảng đối chiếu ngày chốt
+const req = tokenValues('de_nghi_tt', docData, ds, { date_doi_chieu_tt: D(0), date_de_nghi_tt: D(0) }).v;
+C('Đề nghị thanh toán theo bảng đối chiếu: còn lại 160.000.000, bằng chữ khớp', [req.Con_Lai_Can_TT, req.So_Tien_De_Nghi_Bang_Chu], ['160,000,000', 'Một trăm sáu mươi triệu đồng chẵn']);
+C('Đề nghị thanh toán: (1) − (2) = còn lại, căn cứ bảng đối chiếu công nợ', [Number(req.Gia_Tri_Da_Giao.replace(/,/g, '')) - Number(req.Da_Tam_Ung.replace(/,/g, '')), /Bảng đối chiếu công nợ ngày/.test(req.Can_Cu_De_Nghi.h)], [160000000, true]);
 const before = tokenValues('doi_chieu_tt', docData, ds, { date_doi_chieu_tt: D(6) }).v.Bang_Doi_Chieu_Cong_No.h;
 C('Ngày chốt trước khi cấn trừ: cấn trừ 0, còn 260 triệu', [/khấu trừ đợt này \(3\)/.test(before) && !/các đợt trước/.test(before), before.includes('260,000,000')], [true, true]);
 

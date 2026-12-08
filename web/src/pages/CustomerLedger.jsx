@@ -291,6 +291,7 @@ function ReconcilePicker({ id }) {
           : 'Tích chọn các hóa đơn cần đối chiếu, rồi bấm lập bảng: một bảng chung cho tất cả hóa đơn đã chọn.'}</span>
         <span className="row gap-s">
           <Btn icon="print" disabled={!chosen.length} onClick={() => make('doi_chieu_sl')}>Đối chiếu số lượng</Btn>
+          <Btn icon="cash" disabled={!chosen.length} onClick={() => make('de_nghi_tt')}>Đề nghị thanh toán</Btn>
           <Btn kind="primary" icon="print" disabled={!chosen.length} onClick={() => make('doi_chieu_tt')}>Đối chiếu công nợ</Btn>
         </span>
       </div>

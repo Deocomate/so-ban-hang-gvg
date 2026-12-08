@@ -16,7 +16,7 @@ export const DOC_TYPES = {
   de_nghi_tam_ung: { label: 'Đề nghị tạm ứng', from: ['contract'], font: 'Tinos', sep: '.' },
   doi_chieu_sl: { label: 'Đối chiếu số lượng', from: ['contract', 'order'], font: 'Tinos', sep: '.' },
   doi_chieu_tt: { label: 'Đối chiếu công nợ', from: ['contract', 'order'], font: 'Tinos', sep: '.' },
-  de_nghi_tt: { label: 'Đề nghị thanh toán', from: ['contract'], font: 'Tinos', sep: '.' },
+  de_nghi_tt: { label: 'Đề nghị thanh toán', from: ['contract', 'order'], font: 'Tinos', sep: '.' },
   bao_gia: { label: 'Báo giá', from: ['quote'], font: 'Arimo', sep: '.' },
   yeu_cau_vat: { label: 'Yêu cầu xuất hóa đơn VAT', from: ['order', 'delivery'], font: 'Tinos', sep: '.' },
   cn_xuat_xuong: { label: 'Giấy chứng nhận xuất xưởng', from: ['order', 'delivery'], font: 'Tinos', sep: '.' },
@@ -445,6 +445,8 @@ function baseFields(type, data, info) {
       { key: 'pay_ratio', label: 'Theo tiến độ: mỗi chuyến đến hạn (%)', kind: 'num', placeholder: String(data.payBase.ratio) },
       ...(data.payBase.term === 'don_lon' && (info?.pay_term || 'don_lon') === 'don_lon' ? [{ key: OFFSET_KEY, label: 'Tiền cọc cấn trừ đợt này (đ)', kind: 'money', blank: true, hint: depositHint(data, info) }] : []), NOTE];
   }
+  // Đề nghị thanh toán lập từ bảng đối chiếu công nợ: chọn ngày chốt của bảng đối chiếu (số tiền đề nghị theo đúng bảng đó)
+  if (type === 'de_nghi_tt') return [D, { key: 'date_doi_chieu_tt', label: 'Theo bảng đối chiếu công nợ chốt ngày', kind: 'date', hint: 'Số tiền đề nghị lấy đúng số "còn thanh toán" của bảng đối chiếu công nợ chốt đến hết ngày này.' }];
   if (data.kind === 'contract' || type === 'bao_gia' || RECONCILE.includes(type)) return type === 'bao_gia' ? quoteFields(data) : data.o ? [D, NOTE] : [D];
   if (type === 'don_dat_hang') return [D, { key: 'recv_phone', label: 'SĐT nhận hàng' }, { key: 'recv_address', label: 'Địa chỉ nhận hàng', wide: true }, NOTE];
   if (type === 'bien_ban') return [D, { key: 'place', label: 'Nơi lập biên bản', wide: true }, { key: 'handover_rep', label: 'Đại diện bên giao' },
@@ -469,8 +471,11 @@ function baseFields(type, data, info) {
 export function defaults(type, data, ds) {
   const prof = profileFor(ds, type);
   if (data.kind === 'quote') return { profile_bao_gia: data.q.profile_id || undefined };
-  if (data.kind === 'contract' || RECONCILE.includes(type)) return { [`date_${type}`]: new Date(Date.now() + 7 * 3600e3).toISOString().slice(0, 10), [`profile_${type}`]: data.k?.profile_id || undefined,
-    ...(data.o ? { note: data.o.note || '' } : {}) };
+  if (data.kind === 'contract' || RECONCILE.includes(type) || type === 'de_nghi_tt') {
+    const today = new Date(Date.now() + 7 * 3600e3).toISOString().slice(0, 10);
+    return { [`date_${type}`]: today, [`profile_${type}`]: data.k?.profile_id || undefined, ...(type === 'de_nghi_tt' ? { date_doi_chieu_tt: today } : {}),
+      ...(data.o ? { note: data.o.note || '' } : {}) };
+  }
   if (data.kind === 'payment') {
     const p = data.p; const pa = data.party || {};
     const allocs = (p.allocations || []).map((a) => a.doc_code).filter(Boolean);

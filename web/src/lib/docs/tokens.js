@@ -87,6 +87,8 @@ export const TOKEN_GROUPS = [
     T('So_Tien_Tam_Ung', 'Số tiền đề nghị tạm ứng'), T('Noi_Dung_Tam_Ung', 'Nội dung tạm ứng', '" (30% giá trị hợp đồng)" nếu có ghi chú'),
     T('Gia_Tri_Da_Giao', 'Tổng giá trị hàng đã giao'), T('Da_Tam_Ung', 'Đã tạm ứng / thanh toán'), T('Con_Lai_Can_TT', 'Còn lại cần thanh toán'),
     T('So_Tien_De_Nghi_Bang_Chu', 'Số tiền đề nghị bằng chữ'),
+    T('Can_Cu_De_Nghi', 'Căn cứ đề nghị thanh toán', 'Câu "Căn cứ theo Hợp đồng số … / Bảng đối chiếu công nợ ngày …"'), T('Theo_De_Nghi', 'Đề nghị theo', '"hợp đồng" / "bảng đối chiếu công nợ"'),
+    T('Ngay_Doi_Chieu', 'Ngày chốt đối chiếu công nợ'), T('Nhan_Gia_Tri_De_Nghi', 'Nhãn dòng giá trị đề nghị', '"Tổng giá trị hàng đã giao" hoặc số tiền đến hạn theo tiến độ'),
     T('Bang_Doi_Chieu_So_Luong', 'Bảng đối chiếu số lượng', 'Bảng dựng sẵn: mỗi ngày giao một hàng, mỗi mặt hàng một cột'),
     T('Bang_Doi_Chieu_Cong_No', 'Bảng đối chiếu công nợ', 'Bảng dựng sẵn: từng đợt giao, VAT, các lần thanh toán, còn phải thanh toán và dòng bằng chữ'),
     T('Con_No_Doi_Chieu_Bang_Chu', 'Còn nợ đối chiếu bằng chữ'),
@@ -207,7 +209,7 @@ export function tokenValues(type, data, ds, info, sep = ',') {
     Cong_No_Hien_Tai: c.balance !== undefined && c.balance !== null ? N(c.balance) : '',
   });
 
-  if (data.kind === 'contract' || RECONCILE.includes(type)) {
+  if (data.kind === 'contract' || RECONCILE.includes(type) || type === 'de_nghi_tt') {
     const k = data.k; const remain = Math.max(Number(o.delivered_value) - Number(o.paid_net), 0); const isAdv = type === 'de_nghi_tam_ung';
     if (k) {
       Object.assign(v, {
@@ -216,11 +218,13 @@ export function tokenValues(type, data, ds, info, sep = ',') {
         So_Tien_De_Nghi_Bang_Chu: moneyWords(isAdv ? k.advance_amount : remain),
       });
     }
+    if (type === 'de_nghi_tt') Object.assign(v, requestFromReconcile(data, N, info, legal));
     // Bảng đối chiếu công nợ (mọi cách thanh toán, cùng mẫu gửi khách): chỉ có tiêu đề, không có dòng căn cứ;
     // dòng căn cứ để trống (khoảng trắng không ngắt, không bị ẩn) để tiêu đề cách phần khách hàng một dòng cho thoáng
     v.Can_Cu_Doi_Chieu = type === 'doi_chieu_tt' ? ' ' : data.invs ? invoiceBasis(data.invs) : k ? `THEO HỢP ĐỒNG SỐ: ${k.code}` : `THEO ĐƠN HÀNG SỐ: ${o.code}`;
     if (type === 'doi_chieu_sl') v.Bang_Doi_Chieu_So_Luong = { h: qtyTable(data, N), block: true };
-    if (type === 'doi_chieu_tt') { const t = payTable(data, N, info); v.Bang_Doi_Chieu_Cong_No = { h: t.html, block: true }; v.Con_No_Doi_Chieu_Bang_Chu = moneyWords(t.due); }
+    // due: số còn thanh toán của bảng đối chiếu (hiện trên nút lập giấy đề nghị thanh toán)
+    if (type === 'doi_chieu_tt') { const t = payTable(data, N, info); v.Bang_Doi_Chieu_Cong_No = { h: t.html, block: true }; v.Con_No_Doi_Chieu_Bang_Chu = moneyWords(t.due); return { v, items, due: t.due }; }
     return { v, items };
   }
 
@@ -323,6 +327,25 @@ function invoiceBasis(invs) {
   if (invs.length <= 4) return `THEO HÓA ĐƠN SỐ: ${invs.map((iv) => iv.code).join(', ')}`;
   const a = dmy(invs[0].date); const b = dmy(invs[invs.length - 1].date);
   return `THEO ${invs.length} HÓA ĐƠN ${a === b ? `NGÀY ${a}` : `TỪ NGÀY ${a} ĐẾN NGÀY ${b}`}`;
+}
+
+// Giấy đề nghị thanh toán lập từ bảng đối chiếu công nợ: cùng số liệu với bảng đối chiếu chốt đến ngày đối chiếu
+// (thanh toán trên hóa đơn: tổng thanh toán − đã thanh toán; theo tiến độ: số tiền đến hạn − đã thanh toán − tiền cọc cấn trừ).
+// Căn cứ: hợp đồng (nếu có) và bảng đối chiếu công nợ ngày …; đơn chưa có hợp đồng ghi theo đơn hàng / các hóa đơn đã gộp.
+function requestFromReconcile(data, N, info, legal) {
+  const day = String(info.date_doi_chieu_tt || info.date_de_nghi_tt || '').slice(0, 10);
+  const t = payTable(data, N, { ...info, date_doi_chieu_tt: day });
+  const o = data.o; const k = data.k;
+  const of = data.invs ? (data.invs.length <= 4 ? `hóa đơn số ${data.invs.map((iv) => iv.code).join(', ')}`
+    : `${data.invs.length} hóa đơn từ ngày ${dmy(data.invs[0].date)} đến ngày ${dmy(data.invs[data.invs.length - 1].date)}`) : `đơn hàng số ${o.code}`;
+  const recon = `Bảng đối chiếu công nợ${day ? ` ngày ${dmy(day)}` : ''}`;
+  const basis = k ? `Căn cứ theo Hợp đồng số <strong>${esc(k.code)}</strong> ký ngày ${esc(dmy(k.sign_date))} giữa ${esc(o.customer_name)} và ${esc(legal)} và ${esc(recon)} giữa hai bên.`
+    : `Căn cứ theo <strong>${esc(recon)}</strong> giữa ${esc(o.customer_name)} và ${esc(legal)} (${esc(of)}).`;
+  return {
+    Can_Cu_De_Nghi: { h: basis }, Theo_De_Nghi: k ? 'hợp đồng và bảng đối chiếu công nợ' : 'bảng đối chiếu công nợ', Ngay_Doi_Chieu: dmy(day),
+    Nhan_Gia_Tri_De_Nghi: t.progress ? `Tổng số tiền đến hạn (thanh toán ${fmtNum(t.progress)}% theo tiến độ giao hàng)` : 'Tổng giá trị hàng đã giao',
+    Gia_Tri_Da_Giao: N(t.total), Da_Tam_Ung: N(t.paid), Con_Lai_Can_TT: N(t.due), So_Tien_De_Nghi_Bang_Chu: moneyWords(t.due),
+  };
 }
 
 // ---------- Bảng dựng sẵn ----------
@@ -431,7 +454,7 @@ function payTable(data, N, info = {}) {
   if (due < 0) body.push(sumRow('Tiền cọc / khách trả trước còn lại', -due));
   body.push(span(`Bằng chữ: ${moneyWords(owe, false)}.`, { i: true, align: 'center' }));
   const head = ['STT', 'Ngày giao', 'Tên sản phẩm', 'Số lượng', 'ĐVT', 'Đơn giá', 'Thành tiền', 'Tổng cộng'];
-  return { html: htmlTable(head, body, [30, 62, '*', 56, 40, 56, 66, 70], 10), due: owe };
+  return { html: htmlTable(head, body, [30, 62, '*', 56, 40, 56, 66, 70], 10), due: owe, total: f.total, paid };
 }
 
 // Biên bản đối chiếu công nợ của đơn thanh toán theo tiến độ giao hàng, lũy kế đến hết ngày chốt (ngày trên biên bản):
@@ -488,7 +511,7 @@ function progressTable(data, N, info = {}) {
   body.push(sumRow(over ? 'Khách đã thanh toán dư' : `Còn thanh toán = (1) − (2)${prev ? ' − (3a) − (3b)' : showDep ? ' − (3)' : ''}`, amount));
   body.push(span(`Bằng chữ: ${moneyWords(amount, false)}.`, { i: true, align: 'center' }));
   const head = ['STT', 'Ngày giao', 'Tên sản phẩm', 'Số lượng', 'ĐVT', 'Đơn giá', 'Thành tiền', 'Tổng cộng'];
-  return { html: htmlTable(head, body, [30, 62, '*', 56, 40, 56, 66, 70], 10), due: over ? 0 : amount };
+  return { html: htmlTable(head, body, [30, 62, '*', 56, 40, 56, 66, 70], 10), due: over ? 0 : amount, total: st.due, paid: st.due - st.remaining, progress: ratio };
 }
 function quoteTable(q, N) {
   const g = quoteGrid(q, N, { image: (src) => ({ h: `<img src="${src}" style="width:50px">`, align: 'center' }) });
