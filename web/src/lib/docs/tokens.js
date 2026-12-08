@@ -216,8 +216,9 @@ export function tokenValues(type, data, ds, info, sep = ',') {
         So_Tien_De_Nghi_Bang_Chu: moneyWords(isAdv ? k.advance_amount : remain),
       });
     }
-    // Bảng đối chiếu công nợ (mọi cách thanh toán, cùng mẫu gửi khách): chỉ có tiêu đề, không có dòng căn cứ
-    v.Can_Cu_Doi_Chieu = type === 'doi_chieu_tt' ? '' : data.invs ? invoiceBasis(data.invs) : k ? `THEO HỢP ĐỒNG SỐ: ${k.code}` : `THEO ĐƠN HÀNG SỐ: ${o.code}`;
+    // Bảng đối chiếu công nợ (mọi cách thanh toán, cùng mẫu gửi khách): chỉ có tiêu đề, không có dòng căn cứ;
+    // dòng căn cứ để trống (khoảng trắng không ngắt, không bị ẩn) để tiêu đề cách phần khách hàng một dòng cho thoáng
+    v.Can_Cu_Doi_Chieu = type === 'doi_chieu_tt' ? ' ' : data.invs ? invoiceBasis(data.invs) : k ? `THEO HỢP ĐỒNG SỐ: ${k.code}` : `THEO ĐƠN HÀNG SỐ: ${o.code}`;
     if (type === 'doi_chieu_sl') v.Bang_Doi_Chieu_So_Luong = { h: qtyTable(data, N), block: true };
     if (type === 'doi_chieu_tt') { const t = payTable(data, N, info); v.Bang_Doi_Chieu_Cong_No = { h: t.html, block: true }; v.Con_No_Doi_Chieu_Bang_Chu = moneyWords(t.due); }
     return { v, items };
