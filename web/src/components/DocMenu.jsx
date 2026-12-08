@@ -25,7 +25,7 @@ export function useOrderDocGroups(d) {
   ].filter(Boolean).map((g) => ({ ...g, items: g.items.filter(Boolean) })).filter((g) => g.items.length);
 }
 
-// Nút "Giấy tờ" (chân hộp thoại chi tiết đơn): danh sách mở lên trên, chọn một chứng từ là mở hộp thoại xem / sửa / in / tải
+// Nút "Giấy tờ" (chân hộp thoại chi tiết đơn, nhóm nút bên trái): danh sách mở lên trên, chọn một chứng từ là mở hộp thoại xem / sửa / in / tải
 export function OrderDocMenu({ order, onTrack }) {
   const { open } = useApp();
   const groups = useOrderDocGroups(order);
@@ -43,7 +43,7 @@ export function OrderDocMenu({ order, onTrack }) {
     <div className="dd" ref={ref}>
       <Btn icon="print" aria-haspopup="menu" aria-expanded={show} onClick={() => setShow((v) => !v)}>Giấy tờ <Icon name="down" size={14} className="dd-caret" /></Btn>
       {show && (
-        <div className="dd-menu dd-right dd-up doc-menu" role="menu" aria-label="Xuất giấy tờ">
+        <div className="dd-menu dd-left dd-up doc-menu" role="menu" aria-label="Xuất giấy tờ">
           {groups.map((g) => (
             <div key={g.label} role="group" aria-label={g.label}>
               <div className="doc-menu-label">{g.label}</div>

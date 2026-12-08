@@ -432,17 +432,13 @@ export function OrderDetail({ id, onClose }) {
   const canProcess = canSell && isDat && (d.status === 'nhap' || d.status === 'xac_nhan') && d.remaining_qty > 0;
   const processOrder = () => { onClose(); open('order-process', { id }); };
   const payKind = d.payment_status === 'thua_tien' ? 'hoan_khach' : 'thu_khach';
-  // Các nút như KiotViet: Hủy · Sao chép · Xuất file … Chỉnh sửa · Lưu · Trả hàng · Giấy tờ (mọi chứng từ in / xuất của đơn)
+  // Các nút: Hủy · Sao chép · Hợp đồng · Giấy tờ (mọi chứng từ in / xuất của đơn) … Chỉnh sửa · Lưu · Trả hàng
   const editable = canSell && d.status !== 'huy';
   const cur = info || { note: d.note || '', staff: d.staff || '', channel: d.channel || '', order_date: d.order_date, pay_term: d.pay_term || 'mac_dinh', pay_ratio: d.pay_ratio || 70 };
   const dirty = !!info && (cur.note !== (d.note || '') || cur.staff !== (d.staff || '') || cur.channel !== (d.channel || '') || cur.order_date !== d.order_date
     || cur.pay_term !== (d.pay_term || 'mac_dinh') || Number(cur.pay_ratio) !== Number(d.pay_ratio || 70));
   const setCur = (k, v) => setInfo({ ...cur, [k]: v });
   const saveInfo = async () => { if (await run('update_order_info', { id, ...cur }, 'Đã lưu thông tin hóa đơn')) setInfo(null); };
-  const exportOrder = () => exportXlsx(`${d.code}.xlsx`, [{ name: d.code, rows: lines.data || [], columns: [
-    { key: 'sku', label: 'Mã hàng' }, { key: 'product_name', label: 'Tên hàng' }, { key: 'unit', label: 'ĐVT' }, { key: 'eff_qty', label: 'Số lượng' },
-    { key: 'unit_price', label: 'Đơn giá' }, { key: 'discount_pct', label: 'Chiết khấu %' }, { key: 'line_total', label: 'Thành tiền' },
-    { key: 'delivered_qty', label: 'Đã giao' }, { key: 'returned_qty', label: 'Đã trả' }] }]);
   const doCancel = async () => {
     const r = await run('cancel_sales_order', { id }, (x) => `Đã hủy hóa đơn ${d.code}`
       + (x.deliveries?.length ? ` · tự hủy phiếu giao ${x.deliveries.join(', ')}, hàng đã nhập lại kho` : '') + (x.paid > 0 ? ` · cần hoàn khách ${money(x.paid)} đ` : ''));
@@ -454,9 +450,9 @@ export function OrderDetail({ id, onClose }) {
       footer={<>
         {editable && <Btn icon="trash" onClick={() => setAskCancel(true)}>Hủy</Btn>}
         {canSell && <Btn icon="copy" onClick={() => { onClose(); open('order-form', { copy_id: id }); }}>Sao chép</Btn>}
-        <Btn icon="dl" onClick={exportOrder}>Xuất file</Btn>
         {contract.data?.[0] ? <Btn icon="receipt" onClick={() => open('contract', { id: contract.data[0].id })}>Hợp đồng {contract.data[0].code}</Btn>
           : canSell && d.status !== 'huy' && d.status !== 'nhap' && <Btn icon="receipt" onClick={() => open('contract-writer', { order_id: id })}>Soạn hợp đồng</Btn>}
+        <OrderDocMenu order={d} onTrack={d.status !== 'huy' && d.status !== 'nhap' ? () => setTab('docs') : null} />
         <span className="grow" />
         {canSell && d.status === 'nhap' && <Btn kind="soft" busy={busy} onClick={() => run('confirm_sales_order', { id }, (r) => (r.warnings?.length ? 'Đã xác nhận. Lưu ý: ' + r.warnings.join('; ') : 'Đã xác nhận đơn – hàng đã được giữ'))}>Xác nhận đơn</Btn>}
         {can('thu_tien') && d.status !== 'nhap' && (d.remaining_to_pay > 0 || d.payment_status === 'thua_tien') && (
@@ -473,7 +469,6 @@ export function OrderDetail({ id, onClose }) {
             : 'Hóa đơn chưa có đơn đặt hàng: gắn vào đơn đặt hàng có sẵn của khách, hoặc gộp với các hóa đơn liên quan thành đơn mới'}>{isDat ? 'Gắn hóa đơn' : 'Liên kết đơn đặt hàng'}</Btn>}
         {!isDat && d.delivery_count > 0 && <PurchaseFromInvoice orderId={id} code={d.code} date={invoiceDate(d)} live={d.status !== 'huy'} />}
         {canSell && d.delivered_value > 0 && <Btn icon="return" onClick={() => open('return', { order: d })}>Trả hàng</Btn>}
-        <OrderDocMenu order={d} onTrack={d.status !== 'huy' && d.status !== 'nhap' ? () => setTab('docs') : null} />
       </>}>
       {askCancel && (
         <Modal title="Hủy hóa đơn" size="sm" onClose={() => setAskCancel(false)}
