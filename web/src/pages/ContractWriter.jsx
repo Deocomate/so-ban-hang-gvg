@@ -23,7 +23,9 @@ import { DocPreview, ExportOpts, useExportOpts } from './Documents.jsx';
 import { googlePreview } from './OrderDocs.jsx';
 import { Btn, Field, Input, TextArea, DateInput, ErrorBox, Loading, Note, Modal, Tabs } from '../components/ui.jsx';
 
-const MODES = [{ value: 'form', label: 'Điền theo mẫu' }, { value: 'edit', label: 'Sửa trực tiếp' }, { value: 'gdoc', label: 'Google Docs' }];
+// Nhãn ngắn của đơn vị bên bán: Công ty / Hộ kinh doanh
+const sellerType = (p) => { const n = String(p.legal_name || p.name || ''); return /^công ty/i.test(n) ? 'Công ty' : /^(hộ kinh doanh|hkd)/i.test(n) ? 'Hộ kinh doanh' : (p.name || 'Đơn vị'); };
+const MODES =[{ value: 'form', label: 'Điền theo mẫu' }, { value: 'edit', label: 'Sửa trực tiếp' }, { value: 'gdoc', label: 'Google Docs' }];
 
 export default function ContractWriter({ id: id0, order_id, onClose }) {
   useDocFonts();
@@ -67,11 +69,18 @@ export default function ContractWriter({ id: id0, order_id, onClose }) {
     return () => { alive = false; };
   }, [id0, order_id]);
 
-  const defs = useMemo(() => (data && kind ? contractDefaults(kind, data, ds) : {}), [data, kind, ds]);
+  const defs = useMemo(() => (data && kind ? contractDefaults(kind, data, ds, fields.b_profile) : {}), [data, kind, ds, fields.b_profile]);
   const f = { ...defs, ...fields };
   const [opts, setOpt] = useExportOpts();
   const doc = useMemo(() => (data && kind ? applyExportOpts(buildContractDoc(kind, fields, data, ds, body), opts) : null), [data, kind, fields, ds, body, opts]);
   const setField = (k, v) => { setFields((s) => ({ ...s, [k]: v })); setDirty(true); };
+  // Đổi đơn vị bên bán (công ty / hộ kinh doanh): thông tin bên bán điền lại theo đơn vị mới, bỏ phần đã sửa tay của đơn vị cũ
+  const changeSeller = (pid) => {
+    if (pid === f.b_profile) return;
+    if (body && !window.confirm('Hợp đồng đang có nội dung sửa trực tiếp nên đổi bên bán sẽ không tự áp vào nội dung (bấm "Dựng lại từ mẫu" sau khi đổi). Tiếp tục?')) return;
+    setFields((s) => ({ ...Object.fromEntries(Object.entries(s).filter(([x]) => !x.startsWith('b_'))), b_profile: pid }));
+    setDirty(true);
+  };
   const changeKind = (k) => {
     if (k === kind) return;
     if (body && !window.confirm('Hợp đồng đang có nội dung sửa trực tiếp. Đổi loại sẽ dựng lại nội dung từ mẫu mới — tiếp tục?')) return;
@@ -91,7 +100,7 @@ export default function ContractWriter({ id: id0, order_id, onClose }) {
     try {
       let kid = id;
       if (!kid) {
-        const r = await rpc('save_contract', { order_id, sign_date: f.ngay_ky || todayVN(), code: String(f.so_hd || '').trim() || null });
+        const r = await rpc('save_contract', { order_id, profile_id: f.b_profile || null, sign_date: f.ngay_ky || todayVN(), code: String(f.so_hd || '').trim() || null });
         kid = r.id; setId(kid);
       }
       await rpc('save_contract_doc', { id: kid, kind, fields, body_html: body, gdoc_url: gdoc.trim() || null });
@@ -134,6 +143,17 @@ export default function ContractWriter({ id: id0, order_id, onClose }) {
             <ExportOpts opts={opts} set={setOpt} doc={doc} />
             {body && <Note tone="warn">Hợp đồng đã được sửa trực tiếp nên các trường dưới đây không còn áp vào nội dung.
               {edit && <> <button className="link-btn" onClick={() => { if (window.confirm('Bỏ phần đã sửa trực tiếp và dựng lại từ mẫu theo các trường?')) { setBody(null); setDirty(true); } }}>Dựng lại từ mẫu</button></>}</Note>}
+            {ds.profiles.length > 1 && <div className="cw-group stack-s">
+              <b>Bên bán đứng tên hợp đồng</b>
+              <div className="kind-cards">
+                {ds.profiles.map((p) => (
+                  <button key={p.id} type="button" className={`kind-card${p.id === f.b_profile ? ' on' : ''}`} disabled={!edit} onClick={() => changeSeller(p.id)}>
+                    <b>{sellerType(p)}</b><span className="small muted">{p.legal_name || p.name}</span>
+                  </button>
+                ))}
+              </div>
+              <div className="muted small">Thông tin bên bán điền sẵn theo đơn vị ở Cài đặt → Mẫu in; sửa riêng cho hợp đồng này ở mục "Bên bán (bên mình)".</div>
+            </div>}
             {fieldsFor(kind).map((g) => (
               <details key={g.id} className="cw-group" open={g.id !== 'dieu_khoan' && g.id !== 'ben_b'}>
                 <summary>{g.label}</summary>

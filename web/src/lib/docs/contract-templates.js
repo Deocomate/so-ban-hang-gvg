@@ -123,14 +123,15 @@ const T = {
 - Các Hợp đồng bán hàng, Đơn đặt hàng cũng như các sửa đổi, bổ sung được coi như các phụ lục và là một phần không thể tách rời của Hợp đồng này.`,
 };
 
-// Đơn vị đứng tên hợp đồng: theo hợp đồng, không thì đơn vị đầu tiên
-export const contractProfile = (ds, k) => ds.profiles.find((p) => p.id === k?.profile_id) || ds.profiles[0];
+// Đơn vị đứng tên hợp đồng (bên bán): chọn trên trình soạn (fields.b_profile), không thì theo hợp đồng, không thì đơn vị đầu tiên
+export const contractProfile = (ds, k, pick) => ds.profiles.find((p) => p.id === pick) || ds.profiles.find((p) => p.id === k?.profile_id) || ds.profiles[0];
 const upper = (s) => String(s || '').toUpperCase();
 const N = (v) => fmtNum(v, '.');
 
 // Giá trị mặc định khi mới chọn loại: data = loadDocData({kind:'contract'})
-export function contractDefaults(kind, data, ds) {
-  const k = data.k; const o = data.o; const c = data.cust || {}; const x = custExtra(c); const prof = contractProfile(ds, k);
+// pick: id đơn vị bên bán đã chọn (công ty / hộ kinh doanh) — thông tin bên bán lấy theo đơn vị đó ở Cài đặt → Mẫu in
+export function contractDefaults(kind, data, ds, pick) {
+  const k = data.k; const o = data.o; const c = data.cust || {}; const x = custExtra(c); const prof = contractProfile(ds, k, pick);
   const [acct, ...bank] = String(prof.bank_line || '').split(' - ');
   const vatIn = Number(o.vat_rate) > 0;
   const adv = Number(k?.advance_amount) || 0;
@@ -138,7 +139,7 @@ export function contractDefaults(kind, data, ds) {
   const sign = k?.sign_date || new Date(Date.now() + 7 * 3600e3).toISOString().slice(0, 10);
   const code = k?.code || `${sign.slice(8, 10)}${sign.slice(5, 7)}/${sign.slice(0, 4)}/HĐKT`;
   const base = {
-    so_hd: kind === 'nguyen_tac' ? code.replace(/HĐKT$/, 'HĐNT') : code, ngay_ky: sign, noi_ky: 'Hà Nội', dia_diem_ky: '',
+    b_profile: prof.id, so_hd: kind === 'nguyen_tac' ? code.replace(/HĐKT$/, 'HĐNT') : code, ngay_ky: sign, noi_ky: 'Hà Nội', dia_diem_ky: '',
     a_ten: upper(x.tax_name || o.customer_name), a_dai_dien: k?.rep_name || c.contact || '', a_chuc_vu: k?.rep_title || '', a_dia_chi: x.tax_address || c.address || o.customer_address || '',
     a_dien_thoai: phoneFmt(o.customer_phone || c.phone), a_mst: k?.tax_code || x.tax_code || '', a_cccd: '', a_cccd_cap: '', a_theo_doi: '', a_tai_khoan: '', a_chu_tk: '', a_ngan_hang: '',
     b_ten: upper(prof.legal_name || prof.name), b_dai_dien: prof.representative || '', b_chuc_vu: prof.rep_title || '', b_dia_chi: prof.address || '', b_mst: prof.tax_code || '',
@@ -251,7 +252,7 @@ export function contractHtml(kind, f, data) {
 
 // Chứng từ in được (cùng dạng với buildPrintDoc): nội dung đã sửa tay nếu có, không thì dựng từ mẫu
 export function buildContractDoc(kind, fields, data, ds, bodyHtml) {
-  const f = { ...contractDefaults(kind, data, ds), ...(fields || {}) };
+  const f = { ...contractDefaults(kind, data, ds, fields?.b_profile), ...(fields || {}) };
   const html = bodyHtml ? sanitizeHtml(bodyHtml) : contractHtml(kind, f, data);
   const code = f.so_hd || data.k?.code || '';
   return { html, font: 'Tinos', base: ds?.base ?? 0, paper: 'A4', orient: 'portrait', margin: { top: 15, right: 15, bottom: 15, left: 20 },
