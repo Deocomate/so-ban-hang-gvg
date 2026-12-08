@@ -3,6 +3,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { useApp, useQ, useRpcData, useAction } from '../lib/store.jsx';
 import { money, dmy, dayTime, todayVN } from '../lib/format.js';
 import { useFunds } from '../lib/lookups.js';
+import { useKhCredits, withCredit } from '../lib/kh-debts.js';
 import { TIME_PRESETS, presetRange } from '../components/DocFilters.jsx';
 import { CustomerFiles } from './CustomerFiles.jsx';
 import { CustomerDocsWorkspace } from './OrderDocs.jsx';
@@ -157,23 +158,25 @@ function LedgerTab({ id }) {
 
 // Lịch sử bán / trả hàng (như KiotViet): chỉ hóa đơn HD và phiếu trả hàng của khách, theo ngày bán / ngày trả, mới nhất trước.
 // Đơn đặt hàng (DH) không phải hóa đơn nên không hiện; mỗi đợt giao của đơn đặt là một hóa đơn HD riêng (như trang Hóa đơn).
-// Mỗi hóa đơn có số đã thu / còn nợ riêng như KiotViet (v_order_invoices).
+// Mỗi hóa đơn có số đã thu / còn nợ riêng như KiotViet (v_order_invoices); tiền khách đã trả chưa gắn hóa đơn (tiền cọc / trả theo đơn,
+// phiếu thu chung) được trừ vào hóa đơn cũ nhất trước (v_kh_debts) để Đã thu / Còn nợ khớp số khách trả thực tế.
 // Đơn đã hủy không hiện. Bấm một dòng là chi tiết đơn xổ ra ngay dưới dòng.
 // Hóa đơn của khách: đơn bán ngay (chính đơn là hóa đơn) và hóa đơn HD lập khi giao đơn đặt hàng; đơn đã hủy không có.
 // inv: khóa hóa đơn dùng khi lập bảng đối chiếu gộp ("o:<đơn>" / "d:<phiếu giao>").
 function useCustomerInvoices(id) {
   const q = useQ('sales_orders', [['customer_id', 'eq', id]], 'order_date desc', 5000);
   const dq = useQ('order_invoices', [['customer_id', 'eq', id]], 'delivery_date desc', 5000);
+  const cr = useKhCredits([['party_id', 'eq', id]]);
   const all = useMemo(() => {
-    if (!q.data || !dq.data) return null;
+    if (!q.data || !dq.data || !cr.ready) return null;
     const direct = q.data.filter((o) => o.kind !== 'dat_hang' && o.status !== 'huy')
       .map((o) => ({ ...o, key: o.id, inv: `o:${o.id}`, type: 'ban', day: o.order_date, at: o.created_at, order_id: o.id }));
     const fromOrders = dq.data.filter((d) => d.order_status !== 'huy').map((d) => ({ key: 'dl-' + d.id, inv: `d:${d.id}`, delivery_id: d.id, type: 'ban', from_order: true, code: d.code,
       order_code: d.order_code, order_id: d.order_id, day: d.delivery_date, at: d.created_at, staff: d.staff, net_total: d.total, paid_net: d.paid,
       receivable: d.debt, overdue_days: d.overdue_days, status: 'xac_nhan', delivery_status: 'da_giao_du', delivered_value: d.total }));
-    return [...direct, ...fromOrders];
-  }, [q.data, dq.data]);
-  return { all, error: q.error || dq.error };
+    return [...direct.map((o) => withCredit(o, cr.map.get(o.order_id))), ...fromOrders.map((o) => withCredit(o, cr.map.get(o.delivery_id)))];
+  }, [q.data, dq.data, cr.map, cr.ready]);
+  return { all, error: q.error || dq.error || cr.error };
 }
 
 function OrdersTab({ id, L, c }) {
@@ -181,9 +184,9 @@ function OrdersTab({ id, L, c }) {
   const [only, setOnly] = useState('');
   const iq = useCustomerInvoices(id);
   // Chứng từ còn nợ của khách (đơn bán ngay / hóa đơn HD): bấm chữ "Chưa thu" / "Đã thu một phần" để thu nhanh hóa đơn đó
-  const od = useQ('open_docs', [['party_type', 'eq', 'kh'], ['party_id', 'eq', id]], 'doc_date desc', 5000);
-  const openDoc = useMemo(() => Object.fromEntries((od.data || []).filter((d) => d.remaining_due > 0 && d.status !== 'huy')
-    .map((d) => [`${d.doc_type}:${d.doc_id}`, { ...d, party_name: c.name }])), [od.data, c.name]);
+  const od = useQ('kh_debts', [['party_id', 'eq', id]], 'doc_date desc', 5000);
+  const openDoc = useMemo(() => Object.fromEntries((od.data || []).filter((d) => d.debt_left > 0.5 && d.status !== 'huy')
+    .map((d) => [`${d.doc_type}:${d.doc_id}`, { ...d, paid_net: d.paid_all, remaining_due: d.debt_left, party_name: c.name }])), [od.data, c.name]);
   const rq = useQ('sales_returns', [['customer_id', 'eq', id]], 'return_date desc', 2000);
   const all = iq.all || [];
   const owing = all.filter((o) => o.receivable > 0);

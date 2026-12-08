@@ -19,6 +19,7 @@ drop view if exists v_order_events;
 drop view if exists v_members;
 drop view if exists v_bank_txns;
 drop view if exists v_shipments;
+drop view if exists v_kh_debts;
 drop view if exists v_open_docs;
 drop view if exists v_order_invoices;
 drop view if exists v_doc_payments;
@@ -724,6 +725,38 @@ union all
 select book_id, 'chi_phi', id, code, exp_date, supplier_id, case when supplier_id is null then null else 'ncc' end,
   amount, amount, paid, unpaid, unpaid, null, case when voided then 'huy' else 'xac_nhan' end, exp_date
 from v_expenses where settled_payment_id is null and split_of is null;
+
+-- Công nợ khách theo từng chứng từ, tính cả tiền khách đã trả mà chưa gắn vào chứng từ cụ thể (báo cáo công nợ / tuổi nợ,
+-- danh sách hóa đơn của khách, hóa đơn của đơn). Số đã gắn thật ở v_open_docs giữ nguyên (dùng khi lập phiếu thu, phân bổ).
+-- 1) Tiền của chính đơn đặt hàng chưa gắn hóa đơn HD nào (tiền cọc, các đợt khách trả cho đơn) trừ vào hóa đơn của đơn đó, cũ nhất trước.
+-- 2) Tiền còn dư của khách (phiếu thu không gắn đơn, cọc dư, điều chỉnh giảm nợ…) trừ tiếp vào mọi chứng từ còn nợ, cũ nhất trước,
+--    để tổng còn nợ theo chứng từ đúng bằng nợ hiện tại của khách.
+create view v_kh_debts as
+with docs as (
+  select o.*, case when o.doc_type = 'hoa_don' then (select d.order_id from deliveries d where d.id = o.doc_id) end as order_id,
+    case when o.doc_type = 'hoa_don' then (select d.created_at from deliveries d where d.id = o.doc_id) end as created_at
+  from v_open_docs o where o.party_type = 'kh' and o.status <> 'huy' and o.doc_type in ('don_ban', 'hoa_don', 'no_dau_ky')
+), inv as (
+  select d.doc_id, d.order_id, max(d.remaining_due, 0) as owe, sum(d.paid_net) over (partition by d.order_id) as inv_paid,
+    sum(max(d.remaining_due, 0)) over (partition by d.order_id order by d.doc_date, d.created_at, d.doc_id rows unbounded preceding) as cum
+  from docs d where d.doc_type = 'hoa_don'
+), l1 as (
+  select i.doc_id, min(i.owe, max(max(so.paid_net - i.inv_paid, 0) - (i.cum - i.owe), 0)) as c1
+  from inv i join v_sales_orders so on so.id = i.order_id
+), d1 as (
+  select d.*, coalesce(l1.c1, 0) as c1, max(d.remaining_due, 0) - coalesce(l1.c1, 0) as left1
+  from docs d left join l1 on l1.doc_id = d.doc_id
+), d2 as (
+  select d1.*, sum(d1.left1) over (partition by d1.party_id) as owe_all,
+    sum(d1.left1) over (partition by d1.party_id order by d1.debt_date, d1.doc_date, d1.code, d1.doc_id rows unbounded preceding) as cum
+  from d1
+), d3 as (
+  select d2.*, min(d2.left1, max(max(d2.owe_all - coalesce(c.receivable, 0), 0) - (d2.cum - d2.left1), 0)) as c2
+  from d2 left join v_customers c on c.id = d2.party_id
+)
+select book_id, doc_type, doc_id, code, doc_date, debt_date, party_id, party_type, order_id, total, due_now, paid_net, remaining_due, remaining_total,
+  due_date, status, c1 + c2 as credited, paid_net + c1 + c2 as paid_all, left1 - c2 as debt_left
+from d3;
 
 create view v_members as
 select m.book_id, m.user_id, u.email, m.role, m.perms, m.display_name, m.created_at

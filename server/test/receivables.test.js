@@ -56,6 +56,11 @@ C('Các hóa đơn giữ nguyên, phiếu chỉ trừ vào tổng công nợ kh�
 const pay = await api.one('payments', TH, [['id', 'eq', r1.id]]);
 C('Phiếu lưu mã giao dịch và người ghi', [pay.ref_no, !!pay.created_by_name], ['FT2611120001', true]);
 C('Tổng phải thu / đã thu', [L.total_billed, L.total_paid], [31930000, 15000000]);
+// Báo cáo công nợ / tuổi nợ: tiền thu chưa gắn đơn trừ vào hóa đơn cũ nhất trước, tổng còn nợ khớp nợ khách
+const kd = (await api.q('kh_debts', TH, [['party_id', 'eq', A]])).sort((a, b) => a.code.localeCompare(b.code));
+C('Công nợ theo hóa đơn: hóa đơn cũ nhất được trừ trước', kd.map((d) => [d.code, d.paid_all, d.debt_left]),
+  [['HD000296', 14300000, 0], ['HD000300', 700000, 2720000], ['HD000305', 0, 2330000], ['HD000308.01', 0, 2080000], ['HD000943', 0, 9800000]]);
+C('Tổng còn nợ theo hóa đơn = nợ khách', kd.reduce((s, d) => s + d.debt_left, 0), L.receivable);
 
 G('2. Lọc theo khoảng ngày: số dư đầu kỳ và cuối kỳ');
 const P2 = await ledger(A, { from: D(28), to: D(27) });

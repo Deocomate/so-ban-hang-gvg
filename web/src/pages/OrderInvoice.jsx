@@ -12,6 +12,7 @@ import { exportXlsx } from '../lib/excel.js';
 import { OrderDetail } from './Sales.jsx';
 import { invoiceMoney } from '../lib/pay-term.js';
 import { usePriceBooks } from '../lib/lookups.js';
+import { useKhCredits, withCredit } from '../lib/kh-debts.js';
 
 const conv = (l) => l.unit_conv || 1;
 
@@ -26,7 +27,9 @@ export function OrderInvoiceDetail({ id, onClose }) {
   const { run, busy } = useAction();
   const [tab, setTab] = useState('info');
   const [info, setInfo] = useState(null); // người bán / kênh bán / ghi chú đang sửa (nút Lưu)
-  const inv = iq.data?.[0];
+  // Tiền cọc / trả theo đơn, phiếu thu chung của khách chưa gắn hóa đơn: trừ vào hóa đơn cũ nhất trước
+  const cr = useKhCredits([['doc_id', 'eq', id]]);
+  const inv = iq.data?.[0] && withCredit(iq.data[0], cr.map.get(id));
   const oq = useQ('sales_orders', [['id', 'eq', inv?.order_id]], 'id', 1, !!inv);
   const pq = useQ('doc_payments', [['doc_id', 'eq', inv?.order_id]], 'pay_date', 2000, !!inv);
   if (!inv) return <Modal title="Hóa đơn" onClose={onClose} size="lg">{iq.error ? <ErrorBox error={iq.error} /> : <Loading />}</Modal>;
@@ -131,6 +134,7 @@ export function OrderInvoiceDetail({ id, onClose }) {
             <span>Khách cần trả</span><span className="r strong">{money(inv.total)}</span>
             {m.deposit !== 0 && <><span>Tiền cọc đã nhận</span><span className="r">{money(m.deposit)}</span></>}
             {m.payments.map((p, i) => <React.Fragment key={p.payment_id}><span>{p.amount < 0 ? 'Hoàn tiền' : `Thanh toán đợt ${i + 1}`} ({dmy(p.date)} · {p.code})</span><span className="r">{money(p.amount)}</span></React.Fragment>)}
+            {inv.credited > 0 && <><span title="Tiền cọc / tiền khách trả cho đơn hoặc phiếu thu chung chưa gắn hóa đơn, trừ vào hóa đơn cũ nhất trước">Trừ từ tiền khách đã trả chưa gắn hóa đơn</span><span className="r">{money(inv.credited)}</span></>}
             <span>Khách đã trả</span><span className="r strong">{money(inv.paid)}</span>
             {inv.debt > 0 && <><span className="strong bad">Còn phải thanh toán</span><span className="r strong bad">{money(inv.debt)}</span></>}
             {inv.overdue_days > 0 && <><span className="bad">Quá hạn thanh toán</span><span className="r bad">{inv.overdue_days} ngày</span></>}

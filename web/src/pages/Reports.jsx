@@ -221,13 +221,15 @@ function DebtReport() {
   const { open, can } = useApp();
   const [type, setType] = useState('kh');
   const isKh = type === 'kh';
-  const q = useQ('open_docs', [['party_type', 'eq', type]], 'doc_date desc', 2000);
+  // Khách hàng: tiền khách đã trả mà chưa gắn hóa đơn (tiền cọc / trả theo đơn, phiếu thu chung) trừ vào hóa đơn cũ nhất trước (v_kh_debts)
+  const q = useQ(isKh ? 'kh_debts' : 'open_docs', [['party_type', 'eq', type]], 'doc_date desc', isKh ? 10000 : 2000);
   const parties = useQ(isKh ? 'customers' : 'suppliers', [], 'name', 5000);
   const names = Object.fromEntries((parties.data || []).map((c) => [c.id, c.name]));
   // Chỉ phần ĐÃ giao/nhận mà chưa trả mới là nợ (phần chưa giao không phải nợ)
   // Xếp theo ngày chứng từ (mới nhất trước theo lựa chọn ở cột trái)
   const newest = useNewestFirst();
-  const rows = byTime((q.data || []).filter((d) => d.remaining_due > 0 && d.status !== 'huy').map((d) => ({ ...d, party_name: names[d.party_id] || '' })), ['doc_date', 'code'], newest);
+  const rows = byTime((q.data || []).map((d) => (isKh ? { ...d, paid_net: d.paid_all, remaining_due: d.debt_left } : d))
+    .filter((d) => d.remaining_due > 0.5 && d.status !== 'huy').map((d) => ({ ...d, party_name: names[d.party_id] || '' })), ['doc_date', 'code'], newest);
   const sum = (k) => rows.reduce((s, x) => s + Number(x[k] || 0), 0);
   const t = todayVN();
   const bucket = (d) => { if (!d.due_date || d.due_date >= t) return 'Chưa đến hạn'; const n = Math.round((new Date(t) - new Date(d.due_date)) / 864e5); return n <= 30 ? 'Quá hạn 1–30 ngày' : n <= 60 ? 'Quá hạn 31–60 ngày' : 'Quá hạn trên 60 ngày'; };

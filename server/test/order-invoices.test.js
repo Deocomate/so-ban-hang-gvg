@@ -31,6 +31,8 @@ C('Hai hóa đơn HD', inv.map((x) => x.code.slice(0, 2)), ['HD', 'HD']);
 C('HD đợt 1: 4.000, cọc không trừ vào hóa đơn, còn nợ 4.000', [inv[0].total, inv[0].paid, inv[0].debt, inv[0].deposit_used], [4000, 0, 4000, 0]);
 C('HD đợt 2: 6.000 chưa thu', [inv[1].total, inv[1].paid, inv[1].debt], [6000, 0, 6000]);
 C('Tổng nợ các hóa đơn trừ tiền cọc bằng nợ của đơn', inv[0].debt + inv[1].debt - 3000, (await order(o)).receivable);
+const debts = async () => (await api.q('kh_debts', TH, [['order_id', 'eq', o]])).sort((a, b) => a.doc_date.localeCompare(b.doc_date)).map((x) => [x.paid_all, x.debt_left]);
+C('Công nợ / tuổi nợ: tiền cọc của đơn trừ vào hóa đơn cũ nhất của đơn', await debts(), [[3000, 1000], [0, 6000]]);
 
 G('2. Phiếu thu trừ thẳng vào hóa đơn đợt 2 (không phải hóa đơn cũ nhất)');
 const p2 = await pay([{ doc_type: 'hoa_don', doc_id: g2.id, amount: 2500 }], 2500);
@@ -50,6 +52,7 @@ await api.call('record_receipt', { book_id: TH, request_id: rid(), customer_id: 
 inv = await invoices(o);
 C('Sau phiếu thu: các hóa đơn giữ nguyên số còn nợ', inv.map((x) => x.debt), [4000, 3500]);
 C('Tổng công nợ khách giảm 2.000', (await api.call('customer_ledger', { book_id: TH, customer_id: A })).receivable, 2500);
+C('Công nợ / tuổi nợ: phiếu thu chung trừ tiếp vào hóa đơn cũ nhất, tổng khớp nợ khách', await debts(), [[4000, 0], [3500, 2500]]);
 
 G('4. Hủy hóa đơn đợt 2: tiền đã thu cho nó quay về đơn đặt');
 await api.call('cancel_delivery', { book_id: TH, request_id: rid(), id: g2.id });

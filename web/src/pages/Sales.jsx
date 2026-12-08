@@ -8,6 +8,7 @@ import { useApp, useQ, useAction } from '../lib/store.jsx';
 import { money, moneyD, qty as fq, dmy, dayTime, todayVN, match, pct } from '../lib/format.js';
 import { useProducts, useCustomers, useFunds, tierPrice, productLabel, productSub, KIND_LABEL, usePriceBooks } from '../lib/lookups.js';
 import { exportXlsx } from '../lib/excel.js';
+import { useKhCredits, withCredit } from '../lib/kh-debts.js';
 import { packing, weightOf, fmtKg } from '../lib/docs/model.js';
 import { packView } from '../lib/book-profile.js';
 import { useTimeFilter, TimeFilter, useStatusFilter, StatusFilter } from '../components/DocFilters.jsx';
@@ -57,7 +58,10 @@ export function SalesPage() {
   const [openId, setOpenId] = useState(null); // hóa đơn đang xổ chi tiết ngay trong bảng (như KiotViet)
   const { data, error } = useQ('sales_orders', [['kind', 'neq', 'dat_hang']], 'created_at desc', 5000);
   const fromOrders = useQ('order_invoices', [], 'created_at desc', 5000);
-  const invoices = useMemo(() => [...(data || []).filter((o) => o.kind !== 'dat_hang').map((o) => ({ ...o, row_id: o.id })), ...(fromOrders.data || []).map(orderInvoiceRow)], [data, fromOrders.data]);
+  // Tiền khách đã trả chưa gắn hóa đơn (tiền cọc / trả theo đơn, phiếu thu chung) trừ vào hóa đơn cũ nhất trước
+  const cr = useKhCredits();
+  const invoices = useMemo(() => [...(data || []).filter((o) => o.kind !== 'dat_hang').map((o) => withCredit({ ...o, row_id: o.id }, cr.map.get(o.id))),
+    ...(fromOrders.data || []).map((x) => withCredit(orderInvoiceRow(x), cr.map.get(x.id)))], [data, fromOrders.data, cr.map]);
   // Lọc được cả kênh đã bỏ khỏi Cài đặt nhưng còn gắn trên hóa đơn cũ
   const channelList = useMemo(() => channelOptions(settings, invoices.map((o) => o.channel)), [settings.channels, invoices]);
   const inTime = useMemo(() => invoices.filter((o) => time.inRange(invoiceDate(o))
