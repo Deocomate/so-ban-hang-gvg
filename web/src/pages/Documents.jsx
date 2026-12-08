@@ -435,6 +435,30 @@ function ReceiptAlloc({ order, cutoff, canPay, onDone }) {
   );
 }
 
+// Cảnh báo đầu hộp thoại: phiếu thu lập ở Sổ quỹ chỉ trừ vào tổng nợ của khách, bảng đối chiếu của đơn chưa tính cho tới khi phân bổ vào đơn
+function ReceiptAllocAlert({ order, cutoff, canPay, onDone }) {
+  const open = useOpenReceipts(order.customer_id);
+  const list = open.filter((p) => !cutoff || p.pay_date <= cutoff);
+  const { run, busy } = useAction();
+  if (!list.length) return null;
+  const give = async (p) => {
+    const r = await run('allocate_receipt', { order_id: order.id, payment_id: p.id, amount: p.unallocated }, `Đã phân bổ ${money(p.unallocated)} đ của phiếu ${p.code} vào đơn ${order.code}`);
+    if (r) onDone();
+  };
+  return (
+    <Note tone="warn">
+      <b>Bảng đối chiếu chưa tính {list.length} phiếu thu của khách.</b> Phiếu lập ở Thu chi chỉ trừ vào tổng nợ của {order.customer_name}, chưa gắn vào đơn {order.code}.
+      {list.map((p) => (
+        <div key={p.id} className="row gap-s" style={{ marginTop: 6, flexWrap: 'wrap', alignItems: 'center' }}>
+          <span><b>{p.code}</b> · {dmy(p.pay_date)} · {money(p.unallocated)} đ chưa phân bổ{p.note ? ` · ${p.note}` : ''}</span>
+          {canPay && <Btn small kind="primary" busy={busy} onClick={() => give(p)}>Phân bổ vào đơn {order.code}</Btn>}
+        </div>
+      ))}
+      {!canPay && <div className="small" style={{ marginTop: 6 }}>Nhờ người có quyền thu chi phân bổ phiếu vào đơn.</div>}
+    </Note>
+  );
+}
+
 function SideGroup({ title, badge, open = false, children }) {
   return (
     <details className="doc-group" open={open}>
@@ -612,6 +636,8 @@ export function DocDialog({ kind, id, keys, type: type0, pay, page, onClose }) {
       <div className="doc-alerts">
         <ErrorBox error={err || doc?.error} />
         {company && <VatReminder orderId={data.o.id} onShowRequest={type === 'yeu_cau_vat' ? null : () => setType('yeu_cau_vat')} />}
+        {ready && type === 'doi_chieu_tt' && data.payBase && data.o && <ReceiptAllocAlert order={data.o} cutoff={String(info.date_doi_chieu_tt || '').slice(0, 10)}
+          canPay={can('thu_chi')} onDone={() => setReload((x) => x + 1)} />}
       </div>
       {remindVat && <VatReminderPopup orderId={data?.o?.id} onShowRequest={() => setType('yeu_cau_vat')} onClose={() => setRemindVat(false)} />}
       {!data ? !err && <Loading /> : (
