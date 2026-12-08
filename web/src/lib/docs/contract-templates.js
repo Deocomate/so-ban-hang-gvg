@@ -25,7 +25,7 @@ export const FIELD_GROUPS = [
   ] },
   { id: 'ben_a', label: 'Bên mua (đối tác)', fields: [
     F('a_ten', 'Tên bên mua', ALL, { wide: true }), F('a_dai_dien', 'Người đại diện', ALL, { hint: 'Ghi cả "Ông / Bà"' }), F('a_chuc_vu', 'Chức vụ', ALL),
-    F('a_dia_chi', 'Địa chỉ', ALL, { wide: true }), F('a_dien_thoai', 'Điện thoại', ALL), F('a_mst', 'Mã số thuế', ['kinh_te', 'nguyen_tac']),
+    F('a_dia_chi', 'Địa chỉ', ALL, { wide: true }), F('a_dien_thoai', 'Điện thoại', ['ca_nhan', 'nguyen_tac']), F('a_mst', 'Mã số thuế', ['kinh_te', 'nguyen_tac']),
     F('a_cccd', 'Số CCCD', ['ca_nhan']), F('a_cccd_cap', 'Nơi cấp, ngày cấp CCCD', ['ca_nhan'], { wide: true }), F('a_theo_doi', 'Người theo dõi hợp đồng', ['ca_nhan']),
     F('a_tai_khoan', 'Số tài khoản', ['nguyen_tac']), F('a_chu_tk', 'Chủ tài khoản', ['nguyen_tac']), F('a_ngan_hang', 'Ngân hàng', ['nguyen_tac'], { wide: true }),
   ] },
@@ -35,6 +35,7 @@ export const FIELD_GROUPS = [
   ] },
   { id: 'hang', label: 'Hàng hóa & giá', fields: [
     F('chu_de', 'Hai bên thỏa thuận mua bán', SALE, { wide: true, hint: 'vd. ngói âm dương màu ghi ánh kim' }),
+    F('vat_rate', 'Thuế VAT (%)', ['kinh_te'], { hint: 'Bảng giá tự tính dòng VAT và Tổng thanh toán; ghi 0 nếu không tính thuế' }),
     F('ghi_chu_gia', 'Ghi chú dưới bảng giá', SALE, { type: 'area', rows: 4 }),
   ] },
   { id: 'dieu_khoan', label: 'Điều khoản', fields: [
@@ -56,6 +57,11 @@ const T = {
   trach_nhiem: '# 1. Trách nhiệm bên bán:\n- Đáp ứng đủ kịp thời cho bên mua theo ngày như đã ký.\n- Đảm bảo đúng tiến độ giao hàng.\n# 2. Trách nhiệm bên mua:\n- Có trách nhiệm kiểm tra số lượng, quy cách, chất lượng hàng hóa do bên B giao.\n- Thanh toán đầy đủ đúng hạn như quy định.',
   cam_ket: '- Hai bên cam kết thực hiện các điều khoản ghi trong hợp đồng.\n- Nếu một bên gặp khó khăn hoặc thay đổi các điều khoản của hợp đồng thì phải thông báo cho bên kia biết để cùng tìm cách giải quyết trên tinh thần bình đẳng, hợp tác, tôn trọng lẫn nhau.\n- Mọi tranh chấp hai bên không tự giải quyết được sẽ được tòa án kinh tế TP Hà Nội phán quyết theo đúng pháp lệnh HĐKT.',
   hieu_luc: '- Hợp đồng này có giá trị kể từ ngày ký cho đến khi thanh lý hợp đồng.\n- Hợp đồng được lập thành 02 bản, bên A giữ 01 bản, bên B giữ 01 bản và có giá trị pháp lý như nhau.',
+  // Hợp đồng kinh tế (công ty): theo mẫu Word "_MẪU HĐKT_CÔNG TY" (12/2026)
+  kt_ghi_chu: '- Đơn giá trên đã bao gồm chi phí bốc hàng lên, chưa bao gồm chi phí vận chuyển, chưa bao gồm chi phí dỡ hàng xuống.\n- Trong quá trình thực hiện hợp đồng này, nếu bên A đặt thêm khối lượng đơn hàng mới cùng chủng loại hàng hóa thì hai bên sẽ tiến hành ký thêm phụ lục hợp đồng.\n- Số lượng đặt hàng trên là số lượng tạm tính, số lượng làm cơ sở thanh toán sẽ là số lượng giao nhận thực tế và có biên bản bàn giao.',
+  kt_chat_luong: '- Đảm bảo chất lượng đúng chủng loại như viên mẫu đã thống nhất giữa hai bên ký hợp đồng.\n- Do đặc tính thủ công nên sản phẩm sẽ có những tính chất đặc biệt như sau:\n+ Màu sắc có thể bị ảnh hưởng nhiều bởi nhiệt độ lò đun thủ công nên cũng sẽ có sự chênh lệch màu sắc 7-10.\n+ Bề mặt sản phẩm sẽ có những khuyết tật thủ công: Chấm lỗ.\n+ Sản phẩm sẽ có độ cong vênh nhất định do ảnh hưởng bởi nhiệt độ cao trong lò (Nhiệt độ lên tới hơn 1300 độ C).',
+  kt_doi_tra: 'Do sản phẩm được sản xuất riêng theo yêu cầu của khách hàng, Quý khách vui lòng cân nhắc và xác nhận kỹ số lượng, quy cách trước khi đặt hàng. Sau khi số lượng trong hợp đồng đã được xác nhận và đưa vào sản xuất, Công ty không nhận đổi hoặc trả hàng do khách hàng thay đổi nhu cầu hoặc đặt dư số lượng. Trường hợp hàng hóa không đúng với nội dung đã thỏa thuận trong hợp đồng, hai bên sẽ kiểm tra và xử lý theo các điều khoản của hợp đồng.',
+  kt_trach_nhiem: '# 1. Trách nhiệm bên bán:\n- Đáp ứng đủ kịp thời cho bên mua theo ngày như đã ký.\n- Đảm bảo đúng tiến độ giao hàng.\n- Điều chỉnh giá: Trong thời gian thực hiện hợp đồng, nếu nguồn cung hoặc giá nguyên vật liệu, đặc biệt là nhiên liệu phục vụ sản xuất, biến động làm thay đổi đáng kể chi phí sản xuất, bên bán có quyền đề xuất điều chỉnh đơn giá và cung cấp căn cứ cho bên mua. Giá điều chỉnh chỉ áp dụng cho phần hàng chưa sản xuất sau khi hai bên thống nhất bằng văn bản hoặc phụ lục hợp đồng; nếu chưa thống nhất, đơn giá đã ký tiếp tục được áp dụng.\n# 2. Trách nhiệm bên mua:\n- Có trách nhiệm kiểm tra số lượng, quy cách, chất lượng hàng hóa do bên B giao.\n- Thanh toán đầy đủ đúng hạn như quy định.',
   nguyen_tac: `# 1. Các điều khoản chung:
 - Hai Bên cùng có quan hệ mua bán với nhau theo quan hệ Bạn hàng trên cơ sở hai Bên cùng có lợi.
 - Trong khuôn khổ Hợp đồng này, hai Bên sẽ ký tiếp các Hợp đồng mua bán hoặc Đơn đặt hàng (Bằng văn bản, điện thoại và thư điện tử) đối với từng lô hàng cụ thể.
@@ -147,6 +153,21 @@ export function contractDefaults(kind, data, ds, pick) {
   };
   if (kind === 'nguyen_tac') return { ...base, thoi_han: '12 tháng', so_ban: '04', dieu_khoan: T.nguyen_tac };
   const names = goodsLines('don_dat_hang', data).map((l) => l.name).filter(Boolean);
+  if (kind === 'kinh_te') {
+    // Thuế theo đơn nếu đơn có tính thuế, không thì mặc định 8%
+    const rate = vatIn ? fmtNum(o.vat_rate) : '8';
+    return {
+      ...base,
+      chu_de: names.length ? names.slice(0, 3).join(', ').toLowerCase() + (names.length > 3 ? '…' : '') + '.' : '',
+      vat_rate: rate,
+      ghi_chu_gia: `- Đơn giá trên đã bao gồm ${rate}% VAT.\n${T.kt_ghi_chu}`,
+      chat_luong: T.kt_chat_luong,
+      giao_hang: `- Địa điểm giao hàng: ${data.orderInfo?.recv_address || o.customer_address || ''}\n- Thời gian giao hàng: ........ ngày kể từ ngày bên B nhận đặt cọc.`,
+      doi_tra: T.kt_doi_tra,
+      thanh_toan: `${adv > 0 ? `- Đặt cọc: **${N(adv)} đồng** *(Bằng chữ: ${moneyWords(adv)})*` : '- Đặt cọc: **................ đồng** *(Bằng chữ: ................................)*'}\n- Phần giá trị còn lại của đơn hàng sẽ được Bên A thanh toán cho Bên B ngay sau khi nhận đủ hàng tại công trình.\n- Thanh toán: Chuyển khoản.\n- Hồ sơ thanh toán bao gồm:\n+ Biên bản giao nhận hàng hóa có chữ ký của hai bên.\n+ Giấy đề nghị thanh toán.\n+ Hóa đơn VAT (Hóa đơn GTGT sẽ được xuất sau mỗi đợt giao hàng).`,
+      trach_nhiem: T.kt_trach_nhiem, cam_ket: T.cam_ket, hieu_luc: T.hieu_luc,
+    };
+  }
   return {
     ...base,
     chu_de: names.length ? names.slice(0, 3).join(', ').toLowerCase() + (names.length > 3 ? '…' : '') : '',
@@ -214,7 +235,94 @@ function signs(leftTitle, rightTitle, leftNote, rightNote, leftName, rightName) 
 }
 const bareName = (s) => upper(String(s || '').replace(/^(ông|bà|anh|chị)\s+/i, ''));
 
+// ---------- Hợp đồng kinh tế (công ty): dựng theo mẫu Word của công ty ----------
+// Times 13, giãn dòng 1,5; khoảng cách tính theo cỡ chữ (em) để in "chữ 80%" vẫn đúng tỷ lệ.
+// Gạch đầu dòng thụt treo: dấu "-"/"+" cộng vài dấu cách cứng đúng bằng phần thụt, các dòng sau thẳng hàng với chữ.
+const KS = 'font-size:13pt';
+const KP = (inner, st = '', lh = 1.5) => `<p style="${KS}; line-height:${lh}${st ? '; ' + st : ''}">${inner}</p>`;
+// Chữ trong ô nhiều dòng: **đậm**, *nghiêng*
+const rich = (s) => esc(s).replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>').replace(/\*(.+?)\*/g, '<em>$1</em>');
+const GLYPH = { '-': 0.333, '+': 0.564 }; // độ rộng dấu theo em (Times / Tinos), dấu cách cứng 0,25 em
+function li(mark, text, left, n, st = '') {
+  const hang = (GLYPH[mark] + n * 0.25).toFixed(3);
+  return KP(`${mark}${'&nbsp;'.repeat(n)}${rich(text)}`, `margin-left:${left}em; text-indent:-${hang}em; text-align:justify${st ? '; ' + st : ''}`);
+}
+// Mức thụt theo mẫu: "rong" (Điều 1, 2, 5: chữ cách lề 0,75 cm, ý con 1,25 cm), "hep" (Điều 3, 6, 7, 8: 0,5 cm)
+const LV = { rong: { '-': [1.635, 4], '+': [2.725, 3] }, hep: { '-': [1.09, 3], '+': [1.9, 3] } };
+function blockKT(txt, lv = 'rong', st = '') {
+  return String(txt || '').split('\n').map((ln) => {
+    const t = ln.trimEnd();
+    if (!t.trim()) return '';
+    if (t.startsWith('# ')) return KP(B(I(rich(t.slice(2)))), st);
+    const mk = t[0]; if ((mk === '-' || mk === '+') && t[1] === ' ') { const [left, n] = LV[lv][mk]; return li(mk, t.slice(2).trim(), left, n, st); }
+    return KP(rich(t), `text-indent:2.18em; text-align:justify${st ? '; ' + st : ''}`);
+  }).join('');
+}
+const articleKT = (title, body) => KP(B(`<u>${esc(title)}</u>`), 'margin-top:10pt') + body;
+// Dòng thông tin hai bên: nhãn đậm; bên mua để trống vẫn giữ nhãn để ghi tay như mẫu
+const lineKT = (label, value, keep) => (String(value || '').trim() || keep ? KP(`${B(`${label}:`)} ${esc(value || '')}`, '', 1.7) : '');
+function partyKT(title, f, p) {
+  const keep = p === 'a'; const rep = String(f[`${p}_dai_dien`] || '').trim(); const role = String(f[`${p}_chuc_vu`] || '').trim();
+  let h = KP(B(`${esc(title)}: ${esc(f[`${p}_ten`] || '')}`), 'margin-top:4pt', 1.7);
+  if (rep || role || keep) h += KP(`${B(`Đại diện: ${esc(rep)}`)}${'&nbsp;'.repeat(rep ? 6 : 40)}${B('Chức vụ:')} ${esc(role)}`, '', 1.7);
+  h += lineKT('Địa chỉ', f[`${p}_dia_chi`], keep) + lineKT('Mã số thuế', f[`${p}_mst`], keep);
+  if (p === 'b') h += lineKT('Điện thoại', f.b_dien_thoai) + lineKT('Tài khoản', f.b_tai_khoan) + lineKT('Chủ tài khoản', f.b_chu_tk) + lineKT('Ngân hàng', f.b_ngan_hang);
+  return h;
+}
+// Thuế suất ghi trên hợp đồng (ô "Thuế VAT (%)"), trống thì 8%
+export const contractVatRate = (f) => { const s = String(f?.vat_rate ?? '').trim(); if (!s) return 8; const n = Number(s.replace(',', '.')); return Number.isFinite(n) && n > 0 ? n : 0; };
+// Số tiền bảng Điều 1: tiền hàng theo đơn, thuế tính sẵn theo thuế suất hợp đồng (đơn đã tính thuế cùng mức thì lấy đúng số của đơn)
+export function contractTotals(data, f) {
+  const o = data.o; const g = goodsLines('don_dat_hang', data);
+  const goods = g.reduce((s, l) => s + l.total, 0);
+  const net = Number(o.goods_total || 0); const disc = Math.max(0, goods - net);
+  const rate = contractVatRate(f);
+  const vat = rate && Number(o.vat_rate) === rate ? Number(o.vat_total || 0) : Math.round((net * rate) / 100);
+  const ship = Math.max(0, Number(o.order_total || 0) - net - Number(o.vat_total || 0));
+  return { g, goods, disc, rate, vat, ship, total: net + vat + ship };
+}
+function goodsTableKT(data, f) {
+  const t = contractTotals(data, f);
+  const td = (h, al = '', span = 1) => `<td${span > 1 ? ` colspan="${span}"` : ''} style="vertical-align:middle"><p style="${KS}; line-height:1.2${al ? `; text-align:${al}` : ''}">${h}</p></td>`;
+  const head = ['STT', 'Tên sản phẩm', 'Số lượng', 'ĐVT', 'Đơn giá', 'Thành tiền'].map((x) => td(B(x), 'center')).join('');
+  const rows = t.g.map((l, i) => `<tr>${td(String(i + 1), 'center')}${td(esc(l.name) + (l.sub ? `<br>${I(esc(l.sub).replace(/\n/g, '<br>'))}` : ''))}${td(N(l.qty), 'center')}${td(esc(l.unit || ''), 'center')}${td(N(l.price), 'right')}${td(N(l.total), 'right')}</tr>`).join('');
+  const sum = (label, v, bold) => `<tr>${td('')}${td('')}${td(B(label), 'left', 3)}${td(bold ? B(N(v)) : N(v), 'right')}</tr>`;
+  return `<table data-border="1" style="${KS}; margin-top:4pt"><colgroup><col style="width:45px"><col><col style="width:78px"><col style="width:62px"><col style="width:82px"><col style="width:104px"></colgroup><tbody>
+<tr>${head}</tr>${rows}${sum('Tổng tiền', t.goods)}${t.disc > 0 ? sum('Chiết khấu', -t.disc) : ''}${t.rate ? sum(`VAT ${fmtNum(t.rate)}%`, t.vat, true) : ''}${t.ship > 0 ? sum('Vận chuyển', t.ship) : ''}${sum('Tổng thanh toán', t.total, true)}</tbody></table>`
+    + KP(B(I(`Bằng chữ: ${esc(moneyWords(t.total))}.`)), 'margin-top:4pt; text-indent:0.6em');
+}
+function contractHtmlKT(f, data) {
+  const dp = dateParts(f.ngay_ky);
+  const dateTxt = `${esc(f.noi_ky || 'Hà Nội')}, ngày ${dp ? `${dp.d} tháng ${dp.m} năm ${dp.y}` : '...... tháng ...... năm ........'}`;
+  const at = String(f.dia_diem_ky || '').trim();
+  const can = (s) => KP(`-&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;${I(s)}`, 'text-align:justify');
+  const signCell = (t, name) => `<td><p style="${KS}; ${center}">${B(t)}</p><p style="${KS}">&nbsp;</p><p style="${KS}">&nbsp;</p><p style="${KS}">&nbsp;</p><p style="${KS}">&nbsp;</p><p style="${KS}; ${center}">${B(esc(name || ''))}</p></td>`;
+  return KP(B('CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM'), center) + KP(B('Độc lập – Tự do – Hạnh phúc'), center) + KP(B('---------------'), center)
+    + KP(B(I(dateTxt)), 'text-align:right; margin-top:12pt; margin-bottom:12pt')
+    + `<p style="font-size:20pt; line-height:1.2; ${center}; margin-bottom:6pt">${B('HỢP ĐỒNG KINH TẾ')}</p>`
+    + KP(B(`Số: ${esc(f.so_hd || '')}`), `${center}; margin-bottom:12pt`)
+    + can('Căn cứ pháp lệnh HĐKT ngày 25/9/1989 của hội đồng nhà nước và các văn bản hướng dẫn thi hành của các cấp các ngành.')
+    + can('Căn cứ nghị định số 17/HĐBT ngày 16/01/1990 của chính phủ quy định chi tiết thi hành pháp lệnh hợp đồng kinh tế.')
+    + can('Căn cứ nhu cầu của hai bên.')
+    + (at ? KP(`${dp ? `Hôm nay, ngày ${dp.d}/${dp.m}/${dp.y}` : 'Hôm nay, ngày ..... tháng ..... năm ......'} tại ${esc(at)},`) : '')
+    + KP('Chúng tôi gồm:', 'margin-bottom:8pt')
+    + partyKT('BÊN A ( Bên mua )', f, 'a') + partyKT('BÊN B ( Bên bán )', f, 'b')
+    + KP(B(I(`Hai bên thỏa thuận ký kết hợp đồng kinh tế mua bán: ${esc(f.chu_de || '')}`)), 'margin-top:6pt; margin-bottom:10pt')
+    + articleKT('Điều 1: KHỐI LƯỢNG, ĐƠN GIÁ, QUY CÁCH HÀNG HÓA:', goodsTableKT(data, f) + blockKT(f.ghi_chu_gia, 'rong', 'font-style:italic'))
+    + articleKT('Điều 2. CHẤT LƯỢNG HÀNG HÓA:', blockKT(f.chat_luong))
+    + articleKT('Điều 3. THỜI GIAN – PHƯƠNG THỨC GIAO HÀNG:', blockKT(f.giao_hang, 'hep'))
+    + articleKT('Điều 4. ĐIỀU KIỆN ĐỔI TRẢ:', blockKT(f.doi_tra))
+    + articleKT('Điều 5. HÌNH THỨC THANH TOÁN:', blockKT(f.thanh_toan))
+    + articleKT('Điều 6. TRÁCH NHIỆM HAI BÊN:', blockKT(f.trach_nhiem, 'hep'))
+    + articleKT('Điều 7. CAM KẾT CHUNG:', blockKT(f.cam_ket, 'hep'))
+    + articleKT('Điều 8. HIỆU LỰC HỢP ĐỒNG:', blockKT(f.hieu_luc, 'hep'))
+    + `<table data-border="0" style="margin-top:12pt"><colgroup><col><col></colgroup><tbody><tr>${signCell('ĐẠI DIỆN BÊN A', bareName(f.a_dai_dien))}${signCell('ĐẠI DIỆN BÊN B', bareName(f.b_dai_dien))}</tr></tbody></table>`;
+}
+// Lề trang (mm): hợp đồng công ty theo lề mẫu Word (trên 1,75 cm, dưới 1,7 cm, trái phải 2,54 cm)
+export const contractMargin = (kind) => (kind === 'kinh_te' ? { top: 17.5, right: 25.4, bottom: 17, left: 25.4 } : { top: 15, right: 15, bottom: 15, left: 20 });
+
 export function contractHtml(kind, f, data) {
+  if (kind === 'kinh_te') return contractHtmlKT(f, data);
   const dp = dateParts(f.ngay_ky);
   const dateTxt = dp ? `${esc(f.noi_ky || 'Hà Nội')}, ngày ${dp.d} tháng ${dp.m} năm ${dp.y}` : `${esc(f.noi_ky || 'Hà Nội')}, ngày ...... tháng ...... năm ........`;
   let h = P(B('CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM'), center) + P(B('Độc lập – Tự do – Hạnh phúc'), center) + P('---------------', center)
@@ -255,6 +363,6 @@ export function buildContractDoc(kind, fields, data, ds, bodyHtml) {
   const f = { ...contractDefaults(kind, data, ds, fields?.b_profile), ...(fields || {}) };
   const html = bodyHtml ? sanitizeHtml(bodyHtml) : contractHtml(kind, f, data);
   const code = f.so_hd || data.k?.code || '';
-  return { html, font: 'Tinos', base: ds?.base ?? 0, paper: 'A4', orient: 'portrait', margin: { top: 15, right: 15, bottom: 15, left: 20 },
+  return { html, font: 'Tinos', base: ds?.base ?? 0, paper: 'A4', orient: 'portrait', margin: contractMargin(kind),
     filename: `hop-dong_${String(code).replace(/[/:*?"<>|\\]+/g, '-')}.pdf`, title: CONTRACT_KINDS[kind].label, code, type: `hop_dong_${kind}` };
 }
