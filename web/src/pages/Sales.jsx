@@ -287,7 +287,7 @@ function QuickDelivery({ order: o, close }) {
 }
 
 // ===================== ĐƠN ĐẶT RIÊNG (bảng tiến độ) =====================
-// Như KiotViet: mặc định là danh sách lọc theo thời gian (Tháng này) và trạng thái (bỏ Đã hủy); bảng tiến độ là kiểu xem phụ.
+// Như KiotViet: mặc định là danh sách lọc theo thời gian (Tháng này) và trạng thái (bỏ Hoàn thành, Đã hủy); bảng tiến độ là kiểu xem phụ.
 const ORDER_STATUS = [
   { value: 'nhap', label: 'Phiếu tạm', test: (o) => o.status === 'nhap' },
   { value: 'xac_nhan', label: 'Đã xác nhận', test: (o) => o.status === 'xac_nhan' && !(o.delivered_qty > 0) && o.remaining_qty > 0 },
@@ -301,7 +301,8 @@ export function SpecialPage() {
   const [view, setView] = useState('list');
   const [showDone, setShowDone] = useState(false);
   const time = useTimeFilter('month');
-  const status = useStatusFilter(ORDER_STATUS);
+  // Đơn đã giao hết (đã chuyển hết thành hóa đơn bán hàng) không còn hiện trong danh sách; tích "Hoàn thành" ở bộ lọc để xem lại
+  const status = useStatusFilter(ORDER_STATUS, ['huy', 'xong']);
   const [search, setSearch] = useState('');
   const inTime = useMemo(() => (data || []).filter((o) => time.inRange(o.order_date)
     && match(`${o.code} ${o.customer_name} ${o.customer_code || ''} ${o.customer_phone || ''} ${o.note || ''}`, search)), [data, time.time, search]);
