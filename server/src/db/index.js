@@ -11,7 +11,7 @@ import { addAnamtileBook, defaultDocs, VARIANTS } from '../domain/books.js';
 import { DEFAULT_ROLES, ADDED_ROLES } from '../lib/labels.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
-const SCHEMA_VERSION = 18;
+const SCHEMA_VERSION = 19;
 
 // Bảng ghi nhật ký chỉnh sửa; cột bỏ qua khi so sánh UPDATE (do hệ thống tự cập nhật)
 const AUDIT_TABLES = {
@@ -282,7 +282,19 @@ function splitPurchaseModes(db) {
 function addLegalEntities(db) {
   for (const b of db.prepare(`select id, short_name, settings from books`).all()) {
     const s = JSON.parse(b.settings);
-    if (!s.docs?.profiles?.length) db.prepare(`update books set settings = ? where id = ?`).run(JSON.stringify({ ...s, docs: { ...s.docs, ...defaultDocs(b.short_name) } }), b.id);
+    if (!s.docs?.profiles?.length) db.prepare(`update books set settings = ? where id = ?`).run(JSON.stringify({ ...s, docs: { ...s.docs, ...defaultDocs() } }), b.id);
+  }
+}
+
+// Mọi chứng từ mặc định đứng tên hộ kinh doanh Mai Hiếu: đưa Mai Hiếu lên đầu danh sách đơn vị (mặc định cho hợp đồng, chứng từ mới)
+// và chuyển đơn vị đứng tên của từng loại chứng từ sang Mai Hiếu. Chứng từ đã chọn riêng đơn vị trên từng lần in giữ nguyên.
+function defaultToHousehold(db) {
+  for (const b of db.prepare(`select id, settings from books`).all()) {
+    const s = JSON.parse(b.settings || '{}'); const profiles = s.docs?.profiles || [];
+    const mh = profiles.find((p) => p.id === 'mai_hieu'); if (!mh) continue;
+    const types = Object.fromEntries(Object.entries(s.docs.types || {}).map(([k, t]) => [k, { ...t, profile: 'mai_hieu' }]));
+    const docs = { ...s.docs, profiles: [mh, ...profiles.filter((p) => p !== mh)], types };
+    db.prepare(`update books set settings = ? where id = ?`).run(JSON.stringify({ ...s, docs }), b.id);
   }
 }
 
@@ -320,6 +332,7 @@ function migrate(db, from) {
   else if (from < 18) seedRoles(db, ADDED_ROLES);
   if (from > 0 && from < 11) keepSourceValues(db);
   if (from > 0 && from < 14) mergeCustomerType(db);
+  if (from > 0 && from < 19) defaultToHousehold(db);
   dropEmptyStaffRevenues(db);
   syncEmployeeCodes(db);
   db.exec(`create unique index if not exists products_barcode_uq on products (book_id, barcode) where barcode is not null and barcode <> ''`);

@@ -14,17 +14,17 @@ export const DEFAULT_EXPENSE_CATS = [
 ];
 
 // Đơn vị đứng tên trên chứng từ. Thanh Hải là công ty, Mai Hiếu là hộ kinh doanh; mỗi sổ khai báo cả hai và chọn được trên từng chứng từ.
+// Mai Hiếu đứng đầu danh sách: mọi chứng từ (và hợp đồng) mặc định đứng tên Mai Hiếu.
 const LEGAL_ENTITIES = [
-  { id: 'thanh_hai', name: 'CÔNG TY TNHH SẢN XUẤT VÀ THƯƠNG MẠI THANH HẢI', legal_name: 'Công ty TNHH Sản xuất và Thương mại Thanh Hải',
-    address: 'Số 41B Giang Cao, Xã Bát Tràng, Huyện Gia Lâm, Thành phố Hà Nội', phone: '0913.381.021', email: 'gshaithanh@gmail.com', website: 'www.gomsuxaydung.com',
-    tax_code: '0101716287', representative: 'Vũ Mạnh Hải', rep_title: 'Giám đốc', bank_line: '1027833793 - Vietcombank Hưng Yên', logo: '' },
   { id: 'mai_hieu', name: 'HỘ KINH DOANH GỐM SỨ MAI HIẾU', legal_name: 'Hộ kinh doanh Gốm sứ Mai Hiếu',
     address: 'Số 18 Thôn 2 Giang Cao - Xã Bát Tràng - Hà Nội', phone: '0966.55.8808', email: 'vtmai88@gmail.com', website: '',
     tax_code: '', representative: '', rep_title: 'Người đại diện hộ kinh doanh', bank_line: '1106738888 - Vietcombank Hưng Yên', logo: '' },
+  { id: 'thanh_hai', name: 'CÔNG TY TNHH SẢN XUẤT VÀ THƯƠNG MẠI THANH HẢI', legal_name: 'Công ty TNHH Sản xuất và Thương mại Thanh Hải',
+    address: 'Số 41B Giang Cao, Xã Bát Tràng, Huyện Gia Lâm, Thành phố Hà Nội', phone: '0913.381.021', email: 'gshaithanh@gmail.com', website: 'www.gomsuxaydung.com',
+    tax_code: '0101716287', representative: 'Vũ Mạnh Hải', rep_title: 'Giám đốc', bank_line: '1027833793 - Vietcombank Hưng Yên', logo: '' },
 ];
 
-// Hóa đơn bán lẻ của Thanh Hải đứng tên Mai Hiếu; các chứng từ còn lại mặc định đứng tên công ty
-export const defaultDocs = (variant) => ({ profiles: LEGAL_ENTITIES, types: variant === 'TH' ? { hoa_don: { profile: 'mai_hieu' } } : {} });
+export const defaultDocs = () => ({ profiles: LEGAL_ENTITIES, types: {} });
 
 // Hồ sơ sổ theo ngành hàng. packaging: hàng đóng hộp/thùng (in quy cách, tính số hộp). hide_fields: trường hàng hóa sổ không dùng.
 export const DEFAULT_CHANNELS = ['Google Ads', 'SEO', 'TikTok', 'Facebook', 'Bán tại cửa hàng'];
@@ -41,7 +41,7 @@ export function defaultSettings(variant) {
     vat_rate: 0.01,
     pit_rate: 0.17,
     ...(VARIANTS[variant] || VARIANTS.TH),
-    docs: defaultDocs(variant),
+    docs: defaultDocs(),
     units: ['Cái', 'Viên', 'Cặp', 'Bộ', 'Đôi', 'Chiếc', 'm²', 'Thùng'],
     // Khách lẻ CK: chuyển khoản, có hóa đơn VAT; Khách lẻ CK-HKD: chuyển khoản hộ kinh doanh, không hóa đơn VAT
     customer_groups: ['Công ty', 'Khách lẻ CK', 'Khách lẻ TM', 'Khách lẻ CK-HKD'],

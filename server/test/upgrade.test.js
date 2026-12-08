@@ -74,7 +74,7 @@ C('Đã sao lưu trước khi nâng cấp', fs.existsSync(`${file}.truoc-nang-ca
 const bak = new Database(`${file}.truoc-nang-cap-v1.bak`, { readonly: true });
 C('Bản sao lưu còn cấu trúc cũ', bak.prepare(`select 1 from pragma_table_info('products') where name = 'price4'`).get(), undefined);
 bak.close();
-C('Lên phiên bản mới', db.pragma('user_version', { simple: true }), 18);
+C('Lên phiên bản mới', db.pragma('user_version', { simple: true }), 19);
 C('Thông tin chứng từ nhận thêm bảng đối chiếu theo khách', /'customer'/.test(db.prepare(`select sql from sqlite_master where name = 'doc_info'`).get().sql), true);
 C('Đơn nhập kho ngay lúc lập thành phiếu nhập, đơn đặt giữ nguyên', db.prepare(`select id, mode from purchase_orders order by id`).all(), [{ id: 'po1', mode: 'nhap' }, { id: 'po2', mode: 'dat' }]);
 C('Giá trước giảm giá của dòng cũ bằng giá nhập', db.prepare(`select unit_price, discount from purchase_order_lines where id = 'pl2'`).get(), { unit_price: 120, discount: 0 });
@@ -120,8 +120,7 @@ C('View hàng hóa có cột mới', ['price4', 'price5'].every((k) => Object.ke
 C('Nhật ký sửa khách hàng hoạt động lại', db.prepare(`select count(*) n from sqlite_master where type = 'trigger' and tbl_name = 'customers'`).get().n, 3);
 
 const upgraded = (id) => JSON.parse(db.prepare(`select settings from books where id = ?`).get(id).settings);
-C('Sổ cũ có đủ 2 pháp nhân', upgraded('vg').docs.profiles.map((x) => x.id), ['thanh_hai', 'mai_hieu']);
-C('Hóa đơn Thanh Hải mặc định đứng tên Mai Hiếu', upgraded('th').docs.types.hoa_don.profile, 'mai_hieu');
+C('Sổ cũ có đủ 2 pháp nhân, Mai Hiếu đứng đầu', upgraded('vg').docs.profiles.map((x) => x.id), ['mai_hieu', 'thanh_hai']);
 C('Có thêm sổ Anamtile cho chủ sổ Thanh Hải', db.prepare(`select count(*) n from books where short_name = 'AN'`).get().n, 1);
 
 G('Mở lại lần sau');
@@ -154,6 +153,23 @@ C('Khách loại Công ty chưa có nhóm vào nhóm Công ty, khách đã có n
   v14.prepare(`select id, kind from customers order by id`).all(), [{ id: 'k1', kind: 'Công ty' }, { id: 'k2', kind: 'Đại lý' }, { id: 'k3', kind: null }]);
 C('Bỏ trường loại khách cũ, giữ thông tin khác', v14.prepare(`select extra from customers where id = 'k1'`).get().extra, '{"email":"a@x.vn"}');
 v14.close();
+
+G('Mọi chứng từ mặc định đứng tên Mai Hiếu');
+const f3 = path.join(dir, 'so3.db');
+const v18 = openDb(f3);
+const ent = (id) => ({ id, name: id, legal_name: id });
+v18.prepare(`insert into books (id, name, short_name, settings, created_at) values ('b1', 'Sổ', 'TH', ?, ?)`).run(JSON.stringify({
+  docs: { profiles: [ent('thanh_hai'), ent('mai_hieu')], font: 'Tinos', types: { hoa_don: { profile: 'mai_hieu', sep: ',' }, bao_gia: { profile: 'thanh_hai', sep: '.' } } } }), ts);
+v18.prepare(`insert into books (id, name, short_name, settings, created_at) values ('b2', 'Sổ riêng', 'VG', ?, ?)`).run(JSON.stringify({
+  docs: { profiles: [ent('rieng')], types: { bao_gia: { profile: 'rieng' } } } }), ts);
+v18.pragma('user_version = 18');
+v18.close();
+const v19 = openDb(f3);
+const d19 = (id) => JSON.parse(v19.prepare(`select settings from books where id = ?`).get(id).settings).docs;
+C('Mai Hiếu lên đầu danh sách đơn vị', d19('b1').profiles.map((x) => x.id), ['mai_hieu', 'thanh_hai']);
+C('Loại chứng từ đang đứng tên công ty chuyển sang Mai Hiếu, giữ cài đặt khác', d19('b1').types, { hoa_don: { profile: 'mai_hieu', sep: ',' }, bao_gia: { profile: 'mai_hieu', sep: '.' } });
+C('Sổ không có Mai Hiếu giữ nguyên', d19('b2'), { profiles: [ent('rieng')], types: { bao_gia: { profile: 'rieng' } } });
+v19.close();
 
 fs.rmSync(dir, { recursive: true, force: true });
 finish('Nâng cấp CSDL');
