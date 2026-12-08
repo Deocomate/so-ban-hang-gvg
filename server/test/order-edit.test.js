@@ -176,4 +176,29 @@ G('Quy cách đóng gói sửa tay theo từng dòng');
 await edit(oD, [{ id: lD[0].id, product_id: P, qty: 2, unit_price: 1000, pack_note: ' 1 thùng x 2 cái ' }, { id: lD[1].id, product_id: Q, qty: 1, unit_price: 380, pack_note: '' }]);
 lD = await lines(oD);
 C('Lưu quy cách sửa tay, trống thì để tự tính', lD.map((l) => l.pack_note), ['1 thùng x 2 cái', null]);
+G('Đơn bán hủy rồi lập lại (mã .01): đơn đặt xưởng theo sang bản mới, giao đủ thì hết "chưa giao"');
+{
+  const { relinkReplacedOrders } = await import('../src/db/index.js');
+  const { ctx } = await import('../src/lib/context.js');
+  const X = (await api.call('save_party', { book_id: TH, type: 'ncc', name: 'Xưởng Thanh Hải' })).id;
+  const s0 = (await api.call('save_sales_order', { book_id: TH, request_id: rid(), customer_id: B, kind: 'dat_hang', status: 'xac_nhan', order_date: D(2), lines: [{ product_id: P, qty: 5, unit_price: 1000 }] })).id;
+  const po = (await api.call('save_purchase_order', { book_id: TH, request_id: rid(), kind: 'dat_sx', supplier_id: X, order_date: D(2), expected_date: D(-3),
+    sales_order_id: s0, status: 'xac_nhan', lines: [{ product_id: P, qty: 5, unit_cost: 500, sales_order_line_id: (await lines(s0))[0].id }] })).id;
+  await api.call('cancel_sales_order', { id: s0, reason: 'sửa đơn' });
+  const code0 = (await order(s0)).code;
+  // Bản lập lại mang mã nối đuôi như KiotViet (nạp từ KiotViet); đơn của khách khác trùng tiền tố không được tính
+  const s1 = (await api.call('save_sales_order', { book_id: TH, request_id: rid(), customer_id: B, kind: 'dat_hang', status: 'xac_nhan', order_date: D(2), lines: [{ product_id: P, qty: 5, unit_price: 1000 }] })).id;
+  await api.sql(`update sales_orders set code = ? where id = ?`, [code0 + '.01', s1]);
+  const sOther = (await api.call('save_sales_order', { book_id: TH, request_id: rid(), customer_id: A, kind: 'dat_hang', status: 'xac_nhan', order_date: D(2), lines: [{ product_id: P, qty: 1, unit_price: 1000 }] })).id;
+  await api.sql(`update sales_orders set code = ? where id = ?`, [code0 + '.02', sOther]);
+  await api.call('deliver', { order_id: s1, request_id: rid(), date: D(0), lines: [{ order_line_id: (await lines(s1))[0].id, qty: 5 }] });
+  const poRow = async () => api.one('purchase_orders', TH, [['id', 'eq', po]]);
+  C('Trước khi nối lại: đơn đặt còn gắn đơn đã hủy, chưa giao 5', [(await poRow()).sales_order_id, (await poRow()).open_qty], [s0, 5]);
+  relinkReplacedOrders(ctx.db);
+  const r = await poRow();
+  C('Nối sang bản .01 cùng khách: đã giao đủ, không còn trong danh sách chưa giao', [r.sales_order_id, r.sales_order_code, r.sent_qty, r.open_qty], [s1, code0 + '.01', 5, 0]);
+  relinkReplacedOrders(ctx.db);
+  C('Chạy lại không đổi gì', (await poRow()).sales_order_id, s1);
+}
+
 finish('Sửa đơn đã giao · hủy đợt giao · lịch sử đơn');

@@ -9,7 +9,7 @@
 // Chạy (khi dịch vụ đã dừng): node scripts/kiotviet-add-docs.js <mã sổ, vd. TH> <tệp phát sinh.json> <tệp ghép mã.json> [--thu]
 //   --thu: chạy thử trên CSDL rồi hoàn tác, in kết quả, không sao lưu.
 import fs from 'node:fs';
-import { openDb } from '../src/db/index.js';
+import { openDb, relinkReplacedOrders } from '../src/db/index.js';
 import { config } from '../src/config.js';
 import { ctx, nowIso } from '../src/lib/context.js';
 import { callRpc } from '../src/domain/rpc.js';
@@ -366,6 +366,8 @@ try {
       return `${code} ${vnd(bal.get(customerOf(code)) ?? 0)}${expected[code] != null ? ` (KiotViet ${vnd(expected[code])}${own ? `, đã thu thêm trên sổ mới ${vnd(own)}` : ''})` : ''}`;
     }).join('\n  '));
     if (mismatch.length) throw new Error('Công nợ chưa khớp KiotViet: ' + mismatch.join('; '));
+    // Đơn bán nạp vào là bản lập lại (mã .01) của đơn đã hủy: đơn đặt xưởng còn gắn đơn cũ chuyển sang bản mới
+    relinkReplacedOrders(db);
     if (dry) throw Object.assign(new Error('chạy thử'), { dry: true });
   })();
   console.log('Đã ghi vào CSDL.');

@@ -312,6 +312,19 @@ function syncEmployeeCodes(db) {
         and lower(o.code) = (select lower(u.email) from users u where u.id = employees.user_id))`);
 }
 
+// Đơn bán bị hủy rồi lập lại thành bản mới mã nối đuôi (DH000068 → DH000068.01 → DH000068.01.01, như KiotViet): đơn đặt NCC / xưởng
+// còn gắn với đơn đã hủy thì chuyển sang bản còn hiệu lực mới nhất của cùng khách, để phần đã giao cho khách tính vào tiến độ đơn đặt
+// (đơn đã giao đủ không còn nằm trong danh sách "chưa giao" gửi xưởng). Chạy lại mỗi lần khởi động, không đổi gì nếu đã đúng.
+export function relinkReplacedOrders(db) {
+  db.exec(`update purchase_orders set sales_order_id = (
+      select s.id from sales_orders o join sales_orders s on s.book_id = o.book_id and s.customer_id is o.customer_id and s.status <> 'huy'
+        and s.code > o.code || '.' and s.code < o.code || '/'
+      where o.id = purchase_orders.sales_order_id order by s.created_at desc, s.code desc limit 1)
+    where status <> 'huy' and sales_order_id in (select id from sales_orders where status = 'huy')
+      and exists (select 1 from sales_orders o join sales_orders s on s.book_id = o.book_id and s.customer_id is o.customer_id and s.status <> 'huy'
+        and s.code > o.code || '.' and s.code < o.code || '/' where o.id = purchase_orders.sales_order_id)`);
+}
+
 function migrate(db, from) {
   dropAuditTriggers(db);
   for (const [t, c, def] of ADDED_COLUMNS) {
@@ -335,6 +348,7 @@ function migrate(db, from) {
   if (from > 0 && from < 19) defaultToHousehold(db);
   dropEmptyStaffRevenues(db);
   syncEmployeeCodes(db);
+  relinkReplacedOrders(db);
   db.exec(`create unique index if not exists products_barcode_uq on products (book_id, barcode) where barcode is not null and barcode <> ''`);
   db.exec(`create unique index if not exists expenses_recur_uq on expenses (recur_id, recur_month) where recur_id is not null;
     create index if not exists expenses_split_of_idx on expenses (split_of) where split_of is not null;`);
