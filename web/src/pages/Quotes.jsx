@@ -6,7 +6,7 @@ import { money, qty as fq, dmy, match, norm, todayVN, searchRank, specText } fro
 import { ProductSearch } from './OrderPos.jsx';
 import { useProducts, useCustomers, priceOf, usePriceBooks, booksFor, autoBookFor, priceSourceOptions, parsePriceSource, priceSourceValue, levelTier, priceChoices } from '../lib/lookups.js';
 import { DealPriceButton } from '../components/DealPrice.jsx';
-import { docSettings, DEFAULT_TEXTS, weightOf, productSpec, liveQuoteBody } from '../lib/docs/model.js';
+import { docSettings, DEFAULT_TEXTS, weightOf, productSpec, liveQuoteBody, prodTime, withProdTime } from '../lib/docs/model.js';
 import { exportXlsx } from '../lib/excel.js';
 import { Btn, Icon, Pill, Input, TextArea, Select, DateInput, NumInput, Check, Search, ErrorBox, Loading, Note, Table, Modal, Picker, KV, ListPage, FilterBox, RadioList } from '../components/ui.jsx';
 import { useTimeFilter, TimeFilter } from '../components/DocFilters.jsx';
@@ -336,6 +336,8 @@ export function QuoteForm({ id, onClose, onSaved }) {
           {!mosaic && <Check checked={f.show_norm} onChange={(v) => set('show_norm', v)}>Hiện cột định mức khi xuất báo giá</Check>}
           <button className="link-btn pos-charge" onClick={() => setShowTerms(true)}>Lưu ý cuối báo giá ›</button>
           <div className="small muted qterms">{String(f.terms || '').split('\n')[0]}</div>
+          {prodTime(f.terms) !== null && <label className="row gap-s"><span className="small strong nowrap">Thời gian sản xuất</span>
+            <Input value={prodTime(f.terms)} onChange={(v) => set('terms', withProdTime(f.terms, v))} placeholder="VD: 20 ngày" aria-label="Thời gian sản xuất" /></label>}
 
           <span className="grow" />
           <div className="pos-actions">

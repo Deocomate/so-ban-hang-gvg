@@ -2,7 +2,7 @@
 // - Mẫu mặc định của từng loại chứng từ dựng lại đúng bố cục bản cũ, kèm nội dung ghi chú đã tùy chỉnh trong cài đặt.
 // - Mẫu riêng lưu ở settings.docs.templates[loại] = [{ id, name, html, paper, orient, margin, sep, is_default }].
 // - renderTemplate(): lặp dòng hàng hóa, ẩn dòng có biến trống, thay biến bằng dữ liệu.
-import { DOC_TYPES, DEFAULT_TEXTS } from './model.js';
+import { DOC_TYPES, DEFAULT_TEXTS, quoteForPrint } from './model.js';
 import { ALL_TOKENS, ITEM_TOKENS, PAY_TOKENS, NOTE_ST, esc, richText, tokenValues } from './tokens.js';
 import { fitColumns, colKey } from './col-fit.js';
 
@@ -544,6 +544,7 @@ const FILE_PREFIX = { hoa_don: 'hoa-don', don_dat_hang: 'don-dat-hang', bien_ban
   yeu_cau_vat: 'yeu-cau-xuat-hoa-don', cn_xuat_xuong: 'chung-nhan-xuat-xuong', phieu_dong_hang: 'phieu-dong-hang' };
 // Dựng chứng từ theo mẫu: { html, font, paper, orient, margin, filename, title, code, tplId }
 export function buildPrintDoc(type, data, ds, info, tplId) {
+  data = quoteForPrint(data, info);
   const tpl = pickTemplate(ds, type, tplId);
   const sep = tpl.sep === '.' || tpl.sep === ',' ? tpl.sep : (ds.types[type]?.sep || DOC_TYPES[type].sep);
   const vals = tokenValues(type, data, ds, info, sep);

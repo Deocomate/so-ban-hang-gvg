@@ -56,6 +56,26 @@ export const DEFAULT_TEXTS = {
   form_xuat: 'Mẫu số 02 - VT\n(Ban hành kèm theo Thông tư số 88/2021/TT-BTC\nngày 11 tháng 10 năm 2021 của Bộ trưởng Bộ Tài chính)',
 };
 
+// Thời gian sản xuất trong lưu ý báo giá: dòng "- Thời gian sản xuất: <...> kể từ ...". Phần <...> sửa được ở form báo giá
+// và ở hộp in (ô "Thời gian sản xuất"); để trống thì in chỗ trống "_____" để viết tay.
+const PROD_TIME_RE = /^([ \t]*-?[ \t]*Thời gian sản xuất:[ \t]*)(.*?)((?: kể từ.*)?)\r?$/m;
+const BLANK_RE = /^[_.\s…]*$/;
+// null: lưu ý không có dòng thời gian sản xuất; '': dòng đang để trống. Giữ nguyên dấu cách cuối để gõ trong ô không mất cách.
+export function prodTime(terms) {
+  const m = PROD_TIME_RE.exec(String(terms || '')); if (!m) return null;
+  return BLANK_RE.test(m[2]) ? '' : m[2];
+}
+export function withProdTime(terms, val) {
+  const t = String(terms || ''); const v = String(val ?? '').replace(/[\r\n]+/g, ' ');
+  return PROD_TIME_RE.test(t) ? t.replace(PROD_TIME_RE, (_, a, b, c) => `${a}${v.trim() ? v : '_____'}${c}`) : t;
+}
+// Báo giá đưa vào dựng chứng từ: thời gian sản xuất điền ở hộp in (prod_time) thay vào lưu ý; trống = giữ theo báo giá
+export function quoteForPrint(data, info) {
+  const v = String(info?.prod_time || '').trim();
+  if (data?.kind !== 'quote' || !v || !data.q?.body) return data;
+  return { ...data, q: { ...data.q, body: { ...data.q.body, terms: withProdTime(data.q.body.terms, v) } } };
+}
+
 // ---------- Cài đặt mẫu chứng từ (settings.docs) ----------
 export function profileFromBook(book, settings) {
   const b = settings?.bank;
@@ -401,6 +421,10 @@ function packFields(type, data) {
   return goodsLines(type, data).map((l) => ({ key: l.key, label: `Quy cách: ${l.name}`, wide: true, placeholder: l.autoPack || 'Trống = không ghi quy cách' }));
 }
 export function editableFields(type, data, info) { return [...baseFields(type, data, info), ...packFields(type, data)]; }
+function quoteFields(data) {
+  const cur = prodTime(data.q?.body?.terms);
+  return cur === null ? [] : [{ key: 'prod_time', label: 'Thời gian sản xuất', placeholder: cur || 'VD: 20 ngày', hint: 'Điền vào dòng "Thời gian sản xuất" ở phần Lưu ý; để trống thì giữ như báo giá.' }];
+}
 function baseFields(type, data, info) {
   const dateKey = type === 'phieu_thu' ? 'doc_date' : `date_${type}`;
   const D = { key: dateKey, label: 'Ngày trên chứng từ', kind: 'date' };
@@ -421,7 +445,7 @@ function baseFields(type, data, info) {
       { key: 'pay_ratio', label: 'Theo tiến độ: mỗi chuyến đến hạn (%)', kind: 'num', placeholder: String(data.payBase.ratio) },
       ...(data.payBase.term === 'don_lon' && (info?.pay_term || 'don_lon') === 'don_lon' ? [{ key: OFFSET_KEY, label: 'Tiền cọc cấn trừ đợt này (đ)', kind: 'money', blank: true, hint: depositHint(data, info) }] : []), NOTE];
   }
-  if (data.kind === 'contract' || type === 'bao_gia' || RECONCILE.includes(type)) return type === 'bao_gia' ? [] : data.o ? [D, NOTE] : [D];
+  if (data.kind === 'contract' || type === 'bao_gia' || RECONCILE.includes(type)) return type === 'bao_gia' ? quoteFields(data) : data.o ? [D, NOTE] : [D];
   if (type === 'don_dat_hang') return [D, { key: 'recv_phone', label: 'SĐT nhận hàng' }, { key: 'recv_address', label: 'Địa chỉ nhận hàng', wide: true }, NOTE];
   if (type === 'bien_ban') return [D, { key: 'place', label: 'Nơi lập biên bản', wide: true }, { key: 'handover_rep', label: 'Đại diện bên giao' },
     { key: 'driver_name', label: 'Bên vận chuyển / lái xe', kind: 'driver' }, { key: 'driver_phone', label: 'SĐT lái xe' }, { key: 'recv_party', label: 'Bên nhận hàng', wide: true },
@@ -546,6 +570,7 @@ function headerLines(prof, opt = {}) {
 }
 
 export function buildDoc(type, data, ds, info) {
+  data = quoteForPrint(data, info);
   if (['hd_van_chuyen', 'de_nghi_tam_ung', 'doi_chieu_sl', 'doi_chieu_tt', 'de_nghi_tt', 'bao_gia'].includes(type)) return buildExtraDoc(type, data, ds, info);
   const prof = profileFor(ds, type, info); const cfg = ds.types[type]; const sep = cfg.sep;
   const N = (v) => fmtNum(v, sep);
