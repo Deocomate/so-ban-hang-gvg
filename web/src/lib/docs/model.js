@@ -473,7 +473,9 @@ export function defaults(type, data, ds) {
   if (data.kind === 'quote') return { profile_bao_gia: data.q.profile_id || undefined };
   if (data.kind === 'contract' || RECONCILE.includes(type) || type === 'de_nghi_tt') {
     const today = new Date(Date.now() + 7 * 3600e3).toISOString().slice(0, 10);
-    return { [`date_${type}`]: today, [`profile_${type}`]: data.k?.profile_id || undefined, ...(type === 'de_nghi_tt' ? { date_doi_chieu_tt: today } : {}),
+    // Đề nghị thanh toán: đơn vị đứng tên mặc định theo đơn vị đã chọn trên bảng đối chiếu công nợ
+    const recProf = type === 'de_nghi_tt' ? currentInfo('doi_chieu_tt', data)?.profile_doi_chieu_tt : null;
+    return { [`date_${type}`]: today, [`profile_${type}`]: recProf || data.k?.profile_id || undefined, ...(type === 'de_nghi_tt' ? { date_doi_chieu_tt: today } : {}),
       ...(data.o ? { note: data.o.note || '' } : {}) };
   }
   if (data.kind === 'payment') {

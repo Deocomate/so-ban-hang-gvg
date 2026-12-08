@@ -654,6 +654,7 @@ export function DocDialog({ kind, id, keys, type: type0, pay, page, onClose }) {
               <div className="small muted">Lập giấy đề nghị khách thanh toán số tiền còn nợ theo bảng đối chiếu này{info.date_doi_chieu_tt ? ` (chốt ngày ${dmy(info.date_doi_chieu_tt)})` : ''}.</div>
               <div className="row"><Btn icon="cash" onClick={() => {
                 carry.current = Object.fromEntries(['date_doi_chieu_tt', 'pay_term', 'pay_ratio'].filter((k) => edit[k] !== undefined).map((k) => [k, edit[k]]));
+                if (edit.profile_doi_chieu_tt) carry.current.profile_de_nghi_tt = edit.profile_doi_chieu_tt;
                 setType('de_nghi_tt');
               }}>Lập đề nghị thanh toán{doc?.due !== undefined ? ` · ${money(doc.due)} đ` : ''}</Btn></div>
             </div>}
