@@ -7,9 +7,10 @@ import { DOC_TYPES, isCompany } from '../lib/docs/model.js';
 import { Btn, Icon } from './ui.jsx';
 
 const ICONS = { hoa_don: 'invoice', don_dat_hang: 'order', yeu_cau_vat: 'tax', phieu_dong_hang: 'box', bien_ban: 'print', phieu_xuat_kho: 'out',
-  hd_van_chuyen: 'truck', cn_xuat_xuong: 'kiln', doi_chieu_tt: 'cash', doi_chieu_sl: 'quote' };
+  hd_van_chuyen: 'truck', cn_xuat_xuong: 'kiln', doi_chieu_tt: 'cash', doi_chieu_sl: 'quote', de_nghi_tam_ung: 'cash' };
 
 // Nhóm chứng từ của đơn d (dòng sales_orders). Phiếu yêu cầu xuất VAT chỉ cho khách công ty; đối chiếu chỉ khi đã giao.
+// Đề nghị tạm ứng: đơn đặt hàng của khách công ty (đơn có hợp đồng thì lập theo hợp đồng).
 export function useOrderDocGroups(d) {
   const { settings } = useApp();
   const cust = useQ('customers', [['id', 'eq', d.customer_id]], undefined, 1, !!d.customer_id);
@@ -19,7 +20,8 @@ export function useOrderDocGroups(d) {
   const k = contract.data?.[0];
   const item = (type, params = { kind: 'order', id: d.id, type }) => ({ type, label: DOC_TYPES[type].label, icon: ICONS[type], params });
   return [
-    { label: 'Bán hàng', items: [(!isDat || delivered) && item('hoa_don'), isDat && item('don_dat_hang'), company && item('yeu_cau_vat')] },
+    { label: 'Bán hàng', items: [(!isDat || delivered) && item('hoa_don'), isDat && item('don_dat_hang'), company && item('yeu_cau_vat'),
+      isDat && company && item('de_nghi_tam_ung', k ? { kind: 'contract', id: k.id, type: 'de_nghi_tam_ung' } : undefined)] },
     { label: 'Đóng & giao hàng', items: ['phieu_dong_hang', 'bien_ban', 'phieu_xuat_kho', 'hd_van_chuyen', 'cn_xuat_xuong'].map((t) => item(t)) },
     delivered && { label: 'Đối chiếu sau giao hàng', items: ['doi_chieu_tt', 'doi_chieu_sl'].map((t) => item(t, k ? { kind: 'contract', id: k.id, type: t } : undefined)) },
   ].filter(Boolean).map((g) => ({ ...g, items: g.items.filter(Boolean) })).filter((g) => g.items.length);

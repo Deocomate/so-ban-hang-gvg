@@ -4,7 +4,7 @@
 import { freshDb, makeApi, suite, finish, rid, daysAgo as D } from './harness.js';
 import { progressStatement, invoiceMoney, tripDue } from '../../web/src/lib/pay-term.js';
 import { tokenValues } from '../../web/src/lib/docs/tokens.js';
-import { docSettings, defaults } from '../../web/src/lib/docs/model.js';
+import { docSettings, defaults, fmtNum } from '../../web/src/lib/docs/model.js';
 
 freshDb();
 const api = makeApi();
@@ -106,6 +106,12 @@ C('Cuối bảng có dòng bằng chữ của số còn thanh toán', /Bằng ch
 const req = tokenValues('de_nghi_tt', docData, ds, { date_doi_chieu_tt: D(0), date_de_nghi_tt: D(0) }).v;
 C('Đề nghị thanh toán theo bảng đối chiếu: còn lại 160.000.000, bằng chữ khớp', [req.Con_Lai_Can_TT, req.So_Tien_De_Nghi_Bang_Chu], ['160,000,000', 'Một trăm sáu mươi triệu đồng chẵn']);
 C('Đề nghị thanh toán: (1) − (2) = còn lại, căn cứ bảng đối chiếu công nợ', [Number(req.Gia_Tri_Da_Giao.replace(/,/g, '')) - Number(req.Da_Tam_Ung.replace(/,/g, '')), /Bảng đối chiếu công nợ ngày/.test(req.Can_Cu_De_Nghi.h)], [160000000, true]);
+// Giấy đề nghị tạm ứng theo đơn đặt hàng (chưa có hợp đồng): căn cứ đơn đặt hàng, mặc định 30% giá trị đơn; nhập tay số tiền thì theo số đó
+const adv = tokenValues('de_nghi_tam_ung', docData, ds, { date_de_nghi_tam_ung: D(0) }).v;
+C('Đề nghị tạm ứng theo đơn: căn cứ đơn đặt hàng, 30% giá trị đơn', [new RegExp(`Đơn đặt hàng số <strong>${od.code}`).test(adv.Can_Cu_De_Nghi.h), adv.Theo_De_Nghi, adv.So_Tien_Tam_Ung, adv.Noi_Dung_Tam_Ung],
+  [true, 'đơn đặt hàng', fmtNum(Math.round(od.order_total * 0.3)), ' (30% giá trị đơn hàng)']);
+const adv2 = tokenValues('de_nghi_tam_ung', docData, ds, { adv_pct: '50', adv_amount: '123000000' }).v;
+C('Đề nghị tạm ứng theo đơn: số tiền nhập tay, bằng chữ khớp', [adv2.So_Tien_Tam_Ung, adv2.Noi_Dung_Tam_Ung, adv2.So_Tien_De_Nghi_Bang_Chu], ['123,000,000', '', 'Một trăm hai mươi ba triệu đồng chẵn']);
 const before = tokenValues('doi_chieu_tt', docData, ds, { date_doi_chieu_tt: D(6) }).v.Bang_Doi_Chieu_Cong_No.h;
 C('Ngày chốt trước khi cấn trừ: cấn trừ 0, còn 260 triệu', [/khấu trừ đợt này \(3\)/.test(before) && !/các đợt trước/.test(before), before.includes('260,000,000')], [true, true]);
 

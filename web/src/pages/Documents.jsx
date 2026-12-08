@@ -18,12 +18,12 @@ import { SignatureLibrary, SignLayers, SIGN_DRAG } from '../components/Signature
 
 // Thẻ xếp theo trình tự công việc: bán hàng → đóng & giao hàng → đối chiếu sau giao
 const TYPES_FOR = { quote: ['bao_gia'], contract: ['de_nghi_tam_ung', 'doi_chieu_sl', 'doi_chieu_tt', 'de_nghi_tt'],
-  order: ['hoa_don', 'don_dat_hang', 'yeu_cau_vat', 'phieu_dong_hang', 'bien_ban', 'phieu_xuat_kho', 'hd_van_chuyen', 'cn_xuat_xuong', 'doi_chieu_tt', 'doi_chieu_sl', 'de_nghi_tt'],
+  order: ['hoa_don', 'don_dat_hang', 'yeu_cau_vat', 'de_nghi_tam_ung', 'phieu_dong_hang', 'bien_ban', 'phieu_xuat_kho', 'hd_van_chuyen', 'cn_xuat_xuong', 'doi_chieu_tt', 'doi_chieu_sl', 'de_nghi_tt'],
   delivery: ['hoa_don', 'yeu_cau_vat', 'phieu_dong_hang', 'bien_ban', 'phieu_xuat_kho', 'hd_van_chuyen', 'cn_xuat_xuong'], payment: ['phieu_thu'],
   invoices: ['doi_chieu_tt', 'doi_chieu_sl', 'de_nghi_tt'] };
 // Giai đoạn của từng loại chứng từ: thẻ khác giai đoạn được tách bằng một vạch ngăn
 const TAB_STAGE = { hoa_don: 'ban', don_dat_hang: 'ban', yeu_cau_vat: 'ban', bao_gia: 'ban', phieu_thu: 'thu', phieu_dong_hang: 'giao', bien_ban: 'giao', phieu_xuat_kho: 'giao', hd_van_chuyen: 'giao',
-  cn_xuat_xuong: 'giao', doi_chieu_tt: 'doi_chieu', doi_chieu_sl: 'doi_chieu', de_nghi_tam_ung: 'hop_dong', de_nghi_tt: 'doi_chieu' };
+  cn_xuat_xuong: 'giao', doi_chieu_tt: 'doi_chieu', doi_chieu_sl: 'doi_chieu', de_nghi_tam_ung: 'ban', de_nghi_tt: 'doi_chieu' };
 const STAGE_LABEL = { ban: 'Bán hàng', thu: 'Sổ quỹ', giao: 'Đóng & giao hàng', doi_chieu: 'Đối chiếu sau giao hàng', hop_dong: 'Hợp đồng' };
 // Chứng từ không lập theo một đơn / phiếu giao (không đổi được "Lập theo")
 const STANDALONE = ['payment', 'contract', 'quote', 'invoices'];
@@ -525,7 +525,8 @@ export function DocDialog({ kind, id, keys, type: type0, pay, page, onClose }) {
   const company = !!data?.o && data.kind !== 'invoices' && isCompany(data.cust, settings);
   // Bảng đối chiếu chỉ lập khi đơn đã có ít nhất một đợt giao
   const delivered = (data?.dels || []).length > 0;
-  const tabTypes = types.filter((t) => (t !== 'de_nghi_tt' || (data?.kind === 'contract' ? !!data.k?.reconciled_at : data?.kind === 'invoices' || delivered)) && (t !== 'yeu_cau_vat' || company) && (!RECONCILE.includes(t) || ['contract', 'invoices'].includes(data?.kind) || delivered));
+  // Đề nghị tạm ứng theo đơn: chỉ đơn đặt hàng của khách công ty
+  const tabTypes = types.filter((t) => (t !== 'de_nghi_tam_ung' || data?.kind !== 'order' || (company && data.o.kind === 'dat_hang')) && (t !== 'de_nghi_tt' || (data?.kind === 'contract' ? !!data.k?.reconciled_at : data?.kind === 'invoices' || delivered)) && (t !== 'yeu_cau_vat' || company) && (!RECONCILE.includes(t) || ['contract', 'invoices'].includes(data?.kind) || delivered));
   // In / tải xong biên bản giao hàng của khách công ty → nhắc bước xuất hóa đơn VAT
   const afterExport = (done) => { if (company && done.includes('bien_ban')) setRemindVat(true); };
   // Chỉ dựng khi dữ liệu đã nạp khớp với thẻ đang chọn (đổi thẻ Phiếu thu ↔ Biên bản phải chờ nạp lại)
@@ -741,7 +742,7 @@ const TYPE_GROUPS = [
   ['Bán hàng', ['hoa_don', 'don_dat_hang', 'bao_gia', 'yeu_cau_vat']],
   ['Giao hàng', ['phieu_dong_hang', 'bien_ban', 'phieu_xuat_kho', 'hd_van_chuyen', 'cn_xuat_xuong']],
   ['Đối chiếu sau giao hàng', ['doi_chieu_tt', 'doi_chieu_sl', 'de_nghi_tt']],
-  ['Hợp đồng', ['de_nghi_tam_ung']],
+  ['Tạm ứng (hợp đồng / đơn đặt hàng)', ['de_nghi_tam_ung']],
   ['Sổ quỹ', ['phieu_thu']],
 ];
 const QUOTE_TEXTS = [['quote_ngoi', 'Lưu ý mặc định - báo giá mẫu ngói', 8], ['quote_mosaic', 'Lưu ý mặc định - báo giá tranh mosaic', 8]];

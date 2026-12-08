@@ -329,7 +329,7 @@ function requestTpl(isAdv) {
   const LH = 'line-height:1.85'; const s = `font-size:13pt; ${LH}`;
   const para = (h, st = '') => P(h, `${s}${st ? '; ' + st : ''}`);
   const ind = (h, st = '') => para(h, `text-indent:2em${st ? '; ' + st : ''}`);
-  const rows = isAdv ? [['Tổng giá trị hợp đồng', '{Tong_Gia_Tri_Hop_Dong}'], ['Số tiền đề nghị tạm ứng{Noi_Dung_Tam_Ung}', '{So_Tien_Tam_Ung}']]
+  const rows = isAdv ? [['{Nhan_Gia_Tri_De_Nghi}', '{Tong_Gia_Tri_Hop_Dong}'], ['{Nhan_Tam_Ung}', '{So_Tien_Tam_Ung}']]
     : [['{Nhan_Gia_Tri_De_Nghi}', '{Gia_Tri_Da_Giao}'], ['Số tiền đã tạm ứng / thanh toán', '{Da_Tam_Ung}'], ['Số tiền còn lại cần thanh toán', '{Con_Lai_Can_TT}']];
   const cell = (h, st = '') => ({ h: P(h, `font-size:13pt; line-height:1.7${st ? '; ' + st : ''}`) });
   const bank = 'font-size:13pt; line-height:2.05';
@@ -337,9 +337,9 @@ function requestTpl(isAdv) {
     + P(`<span style="font-size:20pt">${B(isAdv ? 'GIẤY ĐỀ NGHỊ TẠM ỨNG' : 'GIẤY ĐỀ NGHỊ THANH TOÁN')}</span>`, `${center}; font-size:20pt; line-height:1.2; margin-top:0.55em; margin-bottom:1em`)
     + para(`<u>${B('Kính gửi:')}</u> ${B('{Khach_Hang_In_Hoa}')}`, center) + para('Địa chỉ: {Dia_Chi_Khach_Hang}', `${center}; margin-bottom:1.35em`)
     + ind('Lời đầu tiên, {Ten_Phap_Ly} xin trân trọng cảm ơn sự hợp tác và tin cậy của Quý khách hàng trong thời gian vừa qua.')
-    // Đề nghị thanh toán: căn cứ hợp đồng (nếu có) và bảng đối chiếu công nợ; số tiền lấy đúng theo bảng đối chiếu
-    + ind(isAdv ? `Căn cứ theo Hợp đồng số ${B('{So_Hop_Dong}')} ký ngày {Ngay_Ky_Hop_Dong} giữa {Khach_Hang} và {Ten_Phap_Ly}.` : '{Can_Cu_De_Nghi}')
-    + ind(`Chúng tôi kính đề nghị Quý khách hàng ${isAdv ? 'tạm ứng số tiền theo hợp đồng' : 'thanh toán số tiền theo {Theo_De_Nghi}'} là:`)
+    // Căn cứ: tạm ứng theo hợp đồng hoặc đơn đặt hàng; thanh toán theo hợp đồng (nếu có) và bảng đối chiếu công nợ (số tiền lấy đúng theo bảng đối chiếu)
+    + ind('{Can_Cu_De_Nghi}')
+    + ind(`Chúng tôi kính đề nghị Quý khách hàng ${isAdv ? 'tạm ứng' : 'thanh toán'} số tiền theo {Theo_De_Nghi} là:`)
     + table([24, '*', 122, 140], rows.map(([l, tk]) => [cell(''), cell(`- ${l}:`), cell(`${tk}&nbsp;đồng`, right), cell('')]), { border: false, size: 13 })
     + ind(I('(Bằng chữ: {So_Tien_De_Nghi_Bang_Chu})'))
     + para('Quý khách hàng thanh toán cho chúng tôi bằng chuyển khoản theo thông tin sau:')

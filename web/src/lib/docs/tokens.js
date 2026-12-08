@@ -4,7 +4,7 @@
 // { h, block: true } là khối lớn (bảng) — đặt riêng một dòng trong mẫu thì thay luôn cả dòng đó.
 import { addDays } from '../format.js';
 import { invoiceMoney } from '../pay-term.js';
-import { fmtNum, phoneFmt, dateLine, moneyWords, profileFor, goodsLines, packLabel, boxText, totalKg, fmtKg, weightPerUnit, DEFAULT_TEXTS, runsOf, PER_DELIVERY, RECONCILE, qtyFigures, invoiceReturned, invoiceVat, progressRound } from './model.js';
+import { fmtNum, phoneFmt, dateLine, moneyWords, profileFor, goodsLines, packLabel, boxText, totalKg, fmtKg, weightPerUnit, DEFAULT_TEXTS, runsOf, PER_DELIVERY, RECONCILE, qtyFigures, invoiceReturned, invoiceVat, progressRound, orderAdvance } from './model.js';
 import { quoteGrid } from './quote-table.js';
 
 const T = (k, label, desc) => ({ k, label, desc: desc || label });
@@ -84,11 +84,11 @@ export const TOKEN_GROUPS = [
   ] },
   { id: 'hop_dong', label: 'Hợp đồng', icon: 'contract', tokens: [
     T('So_Hop_Dong', 'Số hợp đồng'), T('Can_Cu_Doi_Chieu', 'Căn cứ đối chiếu', '"THEO HỢP ĐỒNG SỐ: …" hoặc "THEO ĐƠN HÀNG SỐ: …" khi đơn chưa có hợp đồng'), T('Ngay_Ky_Hop_Dong', 'Ngày ký hợp đồng'), T('Tong_Gia_Tri_Hop_Dong', 'Tổng giá trị hợp đồng'),
-    T('So_Tien_Tam_Ung', 'Số tiền đề nghị tạm ứng'), T('Noi_Dung_Tam_Ung', 'Nội dung tạm ứng', '" (30% giá trị hợp đồng)" nếu có ghi chú'),
+    T('So_Tien_Tam_Ung', 'Số tiền đề nghị tạm ứng'), T('Noi_Dung_Tam_Ung', 'Nội dung tạm ứng', '" (30% giá trị hợp đồng)" nếu có ghi chú'), T('Nhan_Tam_Ung', 'Nhãn dòng tạm ứng', '"Số tiền đề nghị tạm ứng (30% giá trị hợp đồng)" — không ghi chú thì bỏ phần trong ngoặc'),
     T('Gia_Tri_Da_Giao', 'Tổng giá trị hàng đã giao'), T('Da_Tam_Ung', 'Đã tạm ứng / thanh toán'), T('Con_Lai_Can_TT', 'Còn lại cần thanh toán'),
     T('So_Tien_De_Nghi_Bang_Chu', 'Số tiền đề nghị bằng chữ'),
-    T('Can_Cu_De_Nghi', 'Căn cứ đề nghị thanh toán', 'Câu "Căn cứ theo Hợp đồng số … / Bảng đối chiếu công nợ ngày …"'), T('Theo_De_Nghi', 'Đề nghị theo', '"hợp đồng" / "bảng đối chiếu công nợ"'),
-    T('Ngay_Doi_Chieu', 'Ngày chốt đối chiếu công nợ'), T('Nhan_Gia_Tri_De_Nghi', 'Nhãn dòng giá trị đề nghị', '"Tổng giá trị hàng đã giao" hoặc số tiền đến hạn theo tiến độ'),
+    T('Can_Cu_De_Nghi', 'Căn cứ đề nghị', 'Câu "Căn cứ theo Hợp đồng số … / Đơn đặt hàng số … / Bảng đối chiếu công nợ ngày …"'), T('Theo_De_Nghi', 'Đề nghị theo', '"hợp đồng" / "đơn đặt hàng" / "bảng đối chiếu công nợ"'),
+    T('Ngay_Doi_Chieu', 'Ngày chốt đối chiếu công nợ'), T('Nhan_Gia_Tri_De_Nghi', 'Nhãn dòng giá trị đề nghị', 'Tạm ứng: "Tổng giá trị hợp đồng / đơn hàng"; thanh toán: "Tổng giá trị hàng đã giao" hoặc số tiền đến hạn theo tiến độ'),
     T('Bang_Doi_Chieu_So_Luong', 'Bảng đối chiếu số lượng', 'Bảng dựng sẵn: mỗi ngày giao một hàng, mỗi mặt hàng một cột'),
     T('Bang_Doi_Chieu_Cong_No', 'Bảng đối chiếu công nợ', 'Bảng dựng sẵn: từng đợt giao, VAT, các lần thanh toán, còn phải thanh toán và dòng bằng chữ'),
     T('Con_No_Doi_Chieu_Bang_Chu', 'Còn nợ đối chiếu bằng chữ'),
@@ -211,7 +211,7 @@ export function tokenValues(type, data, ds, info, sep = ',') {
     Cong_No_Hien_Tai: c.balance !== undefined && c.balance !== null ? N(c.balance) : '',
   });
 
-  if (data.kind === 'contract' || RECONCILE.includes(type) || type === 'de_nghi_tt') {
+  if (data.kind === 'contract' || RECONCILE.includes(type) || type === 'de_nghi_tt' || type === 'de_nghi_tam_ung') {
     const k = data.k; const remain = Math.max(Number(o.delivered_value) - Number(o.paid_net), 0); const isAdv = type === 'de_nghi_tam_ung';
     if (k) {
       Object.assign(v, {
@@ -219,6 +219,19 @@ export function tokenValues(type, data, ds, info, sep = ',') {
         Noi_Dung_Tam_Ung: k.advance_note ? ` (${k.advance_note})` : '', Gia_Tri_Da_Giao: N(o.delivered_value), Da_Tam_Ung: N(o.paid_net), Con_Lai_Can_TT: N(remain),
         So_Tien_De_Nghi_Bang_Chu: moneyWords(isAdv ? k.advance_amount : remain),
       });
+    }
+    // Đề nghị tạm ứng: căn cứ hợp đồng; đơn đặt hàng chưa có hợp đồng thì căn cứ đơn đặt hàng, số tiền theo tỷ lệ / số nhập trên hộp in
+    if (isAdv) {
+      if (k) Object.assign(v, { Can_Cu_De_Nghi: { h: `Căn cứ theo Hợp đồng số <strong>${esc(k.code)}</strong> ký ngày ${esc(dmy(k.sign_date))} giữa ${esc(o.customer_name)} và ${esc(legal)}.` },
+        Theo_De_Nghi: 'hợp đồng', Nhan_Gia_Tri_De_Nghi: 'Tổng giá trị hợp đồng' });
+      else {
+        const a = orderAdvance(o, info);
+        Object.assign(v, { Can_Cu_De_Nghi: { h: `Căn cứ theo Đơn đặt hàng số <strong>${esc(o.code)}</strong> ngày ${esc(dmy(o.order_date))} giữa ${esc(o.customer_name)} và ${esc(legal)}.` },
+          Theo_De_Nghi: 'đơn đặt hàng', Nhan_Gia_Tri_De_Nghi: 'Tổng giá trị đơn hàng', Tong_Gia_Tri_Hop_Dong: N(o.order_total), So_Tien_Tam_Ung: N(a.amount),
+          Noi_Dung_Tam_Ung: a.note ? ` (${a.note})` : '', So_Tien_De_Nghi_Bang_Chu: moneyWords(a.amount) });
+      }
+      // Nhãn dòng tạm ứng đầy đủ: diễn giải trống thì dòng vẫn giữ nhãn (ô chỉ có biến trống bị ẩn)
+      v.Nhan_Tam_Ung = `Số tiền đề nghị tạm ứng${v.Noi_Dung_Tam_Ung || ''}`;
     }
     if (type === 'de_nghi_tt') Object.assign(v, requestFromReconcile(data, N, info, legal));
     // Bảng đối chiếu công nợ (mọi cách thanh toán, cùng mẫu gửi khách): chỉ có tiêu đề, không có dòng căn cứ;

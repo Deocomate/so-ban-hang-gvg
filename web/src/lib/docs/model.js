@@ -13,7 +13,7 @@ export const DOC_TYPES = {
   phieu_xuat_kho: { label: 'Phiếu xuất kho', from: ['order', 'delivery'], font: 'Tinos', sep: '.' },
   phieu_thu: { label: 'Phiếu thu / chi', from: ['payment'], font: 'Tinos', sep: '.' },
   hd_van_chuyen: { label: 'Hợp đồng vận chuyển', from: ['order', 'delivery'], font: 'Tinos', sep: '.' },
-  de_nghi_tam_ung: { label: 'Đề nghị tạm ứng', from: ['contract'], font: 'Tinos', sep: '.' },
+  de_nghi_tam_ung: { label: 'Đề nghị tạm ứng', from: ['contract', 'order'], font: 'Tinos', sep: '.' },
   doi_chieu_sl: { label: 'Đối chiếu số lượng', from: ['contract', 'order'], font: 'Tinos', sep: '.' },
   doi_chieu_tt: { label: 'Đối chiếu công nợ', from: ['contract', 'order'], font: 'Tinos', sep: '.' },
   de_nghi_tt: { label: 'Đề nghị thanh toán', from: ['contract', 'order'], font: 'Tinos', sep: '.' },
@@ -396,6 +396,14 @@ function depositHint(data, info) {
 // Tiền cọc cấn trừ nhập ở bảng đối chiếu công nợ (theo tiến độ): chỉ xem trước cho tới khi bấm "Lưu thông tin",
 // (chỉ hiện khi chính đơn thanh toán theo tiến độ, vì chỉ đơn đó mới ghi được cấn trừ), lúc đó ghi thành một khoản cấn trừ cọc của đơn vào ngày chốt (ngày chốt ở tương lai thì lấy hôm nay) rồi ô trở về trống.
 export const OFFSET_KEY = 'deposit_offset';
+// Đề nghị tạm ứng theo đơn đặt hàng (chưa có hợp đồng): tỷ lệ % giá trị đơn (mặc định 30%), số tiền (trống = theo tỷ lệ) và diễn giải
+export const advancePct = (info) => { const x = Number(String(info?.adv_pct ?? '').replace(',', '.')); return x > 0 && x <= 100 ? x : 30; };
+export function orderAdvance(o, info) {
+  const pct = advancePct(info); const typed = String(info?.adv_amount ?? '').trim();
+  const amount = typed !== '' ? Math.max(Math.round(Number(typed) || 0), 0) : Math.round(Number(o.order_total || 0) * pct / 100);
+  const note = String(info?.adv_note ?? '').trim() || (typed === '' ? `${fmtNum(pct)}% giá trị đơn hàng` : '');
+  return { amount, note };
+}
 export const pendingOffset = (info) => Math.max(Math.round(Number(info?.[OFFSET_KEY]) || 0), 0);
 export function offsetDate(info) {
   const today = new Date(Date.now() + 7 * 3600e3).toISOString().slice(0, 10);
@@ -445,6 +453,14 @@ function baseFields(type, data, info) {
       { key: 'pay_ratio', label: 'Theo tiến độ: mỗi chuyến đến hạn (%)', kind: 'num', placeholder: String(data.payBase.ratio) },
       ...(data.payBase.term === 'don_lon' && (info?.pay_term || 'don_lon') === 'don_lon' ? [{ key: OFFSET_KEY, label: 'Tiền cọc cấn trừ đợt này (đ)', kind: 'money', blank: true, hint: depositHint(data, info) }] : []), NOTE];
   }
+  // Đề nghị tạm ứng theo đơn đặt hàng chưa có hợp đồng: số tiền theo tỷ lệ giá trị đơn hoặc nhập tay
+  if (type === 'de_nghi_tam_ung' && data.kind === 'order' && !data.k) {
+    const pct = advancePct(info);
+    return [D, { key: 'adv_pct', label: 'Tỷ lệ tạm ứng (% giá trị đơn hàng)', kind: 'num', placeholder: '30' },
+      { key: 'adv_amount', label: 'Số tiền đề nghị tạm ứng (đ)', kind: 'money', blank: true,
+        hint: `Để trống thì lấy ${fmtNum(pct)}% tổng giá trị đơn hàng (${fmtNum(data.o.order_total)} đ) = ${fmtNum(Math.round(Number(data.o.order_total || 0) * pct / 100))} đ.` },
+      { key: 'adv_note', label: 'Diễn giải tạm ứng', wide: true, placeholder: `${fmtNum(pct)}% giá trị đơn hàng` }];
+  }
   // Đề nghị thanh toán lập từ bảng đối chiếu công nợ: chọn ngày chốt của bảng đối chiếu (số tiền đề nghị theo đúng bảng đó)
   if (type === 'de_nghi_tt') return [D, { key: 'date_doi_chieu_tt', label: 'Theo bảng đối chiếu công nợ chốt ngày', kind: 'date', hint: 'Số tiền đề nghị lấy đúng số "còn thanh toán" của bảng đối chiếu công nợ chốt đến hết ngày này.' }];
   if (data.kind === 'contract' || type === 'bao_gia' || RECONCILE.includes(type)) return type === 'bao_gia' ? quoteFields(data) : data.o ? [D, NOTE] : [D];
@@ -471,10 +487,12 @@ function baseFields(type, data, info) {
 export function defaults(type, data, ds) {
   const prof = profileFor(ds, type);
   if (data.kind === 'quote') return { profile_bao_gia: data.q.profile_id || undefined };
-  if (data.kind === 'contract' || RECONCILE.includes(type) || type === 'de_nghi_tt') {
+  if (data.kind === 'contract' || RECONCILE.includes(type) || type === 'de_nghi_tt' || type === 'de_nghi_tam_ung') {
     const today = new Date(Date.now() + 7 * 3600e3).toISOString().slice(0, 10);
     // Đề nghị thanh toán: đơn vị đứng tên mặc định theo đơn vị đã chọn trên bảng đối chiếu công nợ
-    const recProf = type === 'de_nghi_tt' ? currentInfo('doi_chieu_tt', data)?.profile_doi_chieu_tt : null;
+    // Đề nghị tạm ứng theo đơn đặt hàng (khách công ty, chưa có hợp đồng): mặc định Công ty đứng tên
+    const recProf = type === 'de_nghi_tt' ? currentInfo('doi_chieu_tt', data)?.profile_doi_chieu_tt
+      : type === 'de_nghi_tam_ung' && data.kind === 'order' && !data.k ? ds.profiles.find((p) => /^công ty/i.test(String(p.legal_name || p.name || '').trim()))?.id : null;
     return { [`date_${type}`]: today, [`profile_${type}`]: recProf || data.k?.profile_id || undefined, ...(type === 'de_nghi_tt' ? { date_doi_chieu_tt: today } : {}),
       ...(data.o ? { note: data.o.note || '' } : {}) };
   }
