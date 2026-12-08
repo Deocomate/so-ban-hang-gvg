@@ -1,5 +1,7 @@
 // Kiểm thử sửa đơn đã giao / đã thu, hủy đợt giao và lịch sử đơn — chạy: node test/order-edit.test.js
 import { freshDb, makeApi, suite, finish, rid, daysAgo as D } from './harness.js';
+import { tokenValues } from '../../web/src/lib/docs/tokens.js';
+import { docSettings } from '../../web/src/lib/docs/model.js';
 
 freshDb();
 const api = makeApi();
@@ -163,6 +165,12 @@ C('Mỗi hóa đơn có phí vận chuyển riêng', invS.map((x) => [x.shipping
 C('Đơn: tổng phí = tổng các đợt', [(await order(oS)).ship_billed, (await order(oS)).delivered_value], [700, 4700]);
 await edit(oS, [{ id: lS[0].id, product_id: P, qty: 4, unit_price: 1000 }], { shipping_fee: 700, note: 'x' });
 C('Sửa đơn sau đó không dồn lại phí các đợt', (await api.q('order_invoices', TH, [['order_id', 'eq', oS]], 'code')).map((x) => x.shipping_fee), [350, 350]);
+const vS = await order(oS);
+const recS = tokenValues('doi_chieu_tt', { kind: 'order', o: vS, lines: [], prods: {}, cust: {}, dels: await api.q('deliveries', TH, [['order_id', 'eq', oS]]),
+  allDl: await api.q('delivery_lines', TH, [['order_id', 'eq', oS]], 'delivery_date'), pays: [] }, docSettings(books.find((b) => b.id === TH), {}), { date_doi_chieu_tt: D(0) });
+const txtS = recS.v.Bang_Doi_Chieu_Cong_No.h.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
+C('Đối chiếu công nợ: dòng Vận chuyển ngay dưới hàng từng đợt, tổng mỗi đợt gồm cước', [(txtS.match(/Vận chuyển 1 chuyến 350 350/g) || []).length, (txtS.match(/ 2,350 /g) || []).length,
+  /Tổng giá trị hàng đã giao \(1\) 4,700/.test(txtS), /TIỀN VẬN CHUYỂN|THEO /.test(txtS + recS.v.Can_Cu_Doi_Chieu)], [2, 2, true, false]);
 
 G('Quy cách đóng gói sửa tay theo từng dòng');
 await edit(oD, [{ id: lD[0].id, product_id: P, qty: 2, unit_price: 1000, pack_note: ' 1 thùng x 2 cái ' }, { id: lD[1].id, product_id: Q, qty: 1, unit_price: 380, pack_note: '' }]);
