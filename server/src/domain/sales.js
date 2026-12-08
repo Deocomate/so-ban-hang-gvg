@@ -344,6 +344,19 @@ export function save_sales_order(p) {
         delivered = true;
       } else notices.push(`Đã tự hủy phiếu giao ${redo.codes.join(', ')} — hàng đã nhập lại kho`);
     }
+    // Phí vận chuyển riêng từng đợt giao (mỗi hóa đơn HD một chuyến): ghi thẳng vào phiếu giao; phí cả đơn (shipping_fee) là tổng các đợt
+    if (delivered && !redo && Array.isArray(p.delivery_ships)) {
+      for (const x of p.delivery_ships) {
+        const dd = one(`select * from deliveries where id = ? and order_id = ?`, x.id, o.id);
+        if (!dd) continue;
+        const fee = rnd(num(x.shipping_fee) ?? 0);
+        if (fee < 0) fail('Phí vận chuyển không được âm');
+        if (fee === dd.shipping_fee) continue;
+        checkDate(b, dd.delivery_date);
+        run(`update deliveries set shipping_fee = ? where id = ?`, fee, dd.id);
+        notices.push(`Phí vận chuyển hóa đơn ${dd.code}: ${vnd(dd.shipping_fee)} → ${vnd(fee)}`);
+      }
+    }
     if (delivered) repriceDelivered(o.id);
     const checks = prev ? linkedDocNotices(o, prev, droppedPo) : [];
     if (before) {

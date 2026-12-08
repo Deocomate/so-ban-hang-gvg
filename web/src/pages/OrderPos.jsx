@@ -122,6 +122,8 @@ export function OrderPos({ id, copy_id, copy_delivery_id, kind: kind0, customer_
   const [armClose, setArmClose] = useState(false);
   const editBase = useRef(null); // {stamp, f}: bản đơn vừa tải từ máy chủ (sửa đơn)
   const [showCharges, setShowCharges] = useState(false);
+  // Sửa đơn đã giao: các đợt giao (hóa đơn HD) để nhập phí vận chuyển riêng từng chuyến
+  const [rounds, setRounds] = useState([]);
   const [promos, setPromos] = useState([]); const [showPromo, setShowPromo] = useState(false); const [ask, setAsk] = useState(null);
   // Đơn đặt: chọn luôn nơi sản xuất / mua, tạo đơn nhập ngay khi xác nhận đơn
   const [source, setSource] = useState(draft?.source || { kind: '', supplier_id: '', expected_date: '' });
@@ -168,6 +170,8 @@ export function OrderPos({ id, copy_id, copy_delivery_id, kind: kind0, customer_
       const ls = await rpc('q', { view: 'sales_order_lines', filters: [['order_id', 'eq', id]], order: 'line_no' });
       const trip = (await rpc('q', { view: 'driver_trips', filters: [['order_id', 'eq', id]] })).find((t) => !t.delivery_id && !t.shipment_id);
       const op = await rpc('order_promos', { order_id: id });
+      const dls = await rpc('q', { view: 'deliveries', filters: [['order_id', 'eq', id]], order: 'created_at', limit: 500 });
+      setRounds(dls.map((x) => ({ id: x.id, code: x.code, date: x.delivery_date, fee: Number(x.shipping_fee) || 0 })));
       setPromos(op.map((x) => (x.kind === 'promo' ? { kind: 'promo', id: x.ref_id } : x.kind === 'points' ? { kind: 'points', points: x.points } : { kind: x.kind, code: x.code })));
       const promoSum = op.reduce((t, x) => t + x.amount, 0);
       const stamp = JSON.stringify([o.status, o.order_total, o.delivery_count, ls.map((l) => [l.id, l.qty, l.cancelled_qty, l.unit_price, l.discount_pct, l.delivered_qty, l.note || '', l.pack_note || ''])]);
@@ -361,6 +365,7 @@ export function OrderPos({ id, copy_id, copy_delivery_id, kind: kind0, customer_
     const p = {
       id: id || null, kind: f.kind, customer_id: f.customer_id, channel: f.channel, order_date: f.order_date, due_date: f.due_date || null, staff: f.staff,
       note: f.note, discount: Number(f.discount) || 0, ...(promoOn ? { promos } : {}), shipping_fee: Number(f.shipping_fee) || 0, vat_rate: Number(f.vat_rate) || 0, transport: f.transport, quote_id: quote_id || null,
+      ...(f.ship_split ? { delivery_ships: Object.entries(f.ship_split).map(([k, v]) => ({ id: k, shipping_fee: Number(v) || 0 })) } : {}),
       price_book_id: f.price_book_id || null, price_level: f.price_level || null,
       ...(f.kind === 'dat_hang' ? { pay_term: f.pay_term, pay_ratio: Number(f.pay_ratio) || 70 } : {}),
       status: mode === 'draft' ? 'nhap' : 'xac_nhan', deliver_now: mode === 'deliver',
@@ -413,7 +418,8 @@ export function OrderPos({ id, copy_id, copy_delivery_id, kind: kind0, customer_
       </div>
 
       {showCharges && <ChargesDialog goods={goods} vatRate={f.vat_rate} shippingFee={f.shipping_fee} transport={f.transport} onClose={() => setShowCharges(false)}
-        onApply={(r) => setF((s) => ({ ...s, vat_rate: r.vat_rate, shipping_fee: r.shipping_fee, transport: r.transport }))} />}
+        rounds={rounds.map((x) => ({ ...x, fee: f.ship_split?.[x.id] ?? x.fee }))} allDelivered={f.lines.every((l) => baseQty(l) <= (l.delivered || 0) + 1e-9)}
+        onApply={(r) => setF((s) => ({ ...s, vat_rate: r.vat_rate, shipping_fee: r.shipping_fee, transport: r.transport, ship_split: r.ship_split || undefined }))} />}
       {showPromo && <PromoDialog promos={promos} setPromos={setPromos} quote={quote} date={f.order_date} customer={cust} onClose={() => setShowPromo(false)} />}
       {upd && <Modal title="Cập nhật hóa đơn" size="sm" onClose={() => setUpd(null)}
         footer={<><Btn onClick={() => setUpd(null)}>Bỏ qua</Btn><Btn kind="primary" busy={busy} onClick={() => { const u = upd; setUpd(null); submit(u.mode, u.print, u.confirmed, true); }}>Đồng ý</Btn></>}>
@@ -562,7 +568,8 @@ export function OrderPos({ id, copy_id, copy_delivery_id, kind: kind0, customer_
               <b className={`r${quote.error && promos.length ? ' bad' : ''}`}>{quote.error && promos.length ? 'lỗi' : promoAmt ? '−' + money(promoAmt) : '0'}</b></>}
             <button className="link-btn pos-charge" onClick={() => setShowCharges(true)}>Thu khác ›</button><b className="r">{money(vatAmt + (Number(f.shipping_fee) || 0))}</b>
             {f.vat_rate > 0 && <><span className="muted small">VAT {fq(f.vat_rate)}%</span><span className="r muted small">{money(vatAmt)}</span></>}
-            {Number(f.shipping_fee) > 0 && <><span className="muted small">Tiền vận chuyển</span><span className="r muted small">{money(f.shipping_fee)}</span></>}
+            {Number(f.shipping_fee) > 0 && <><span className="muted small">Tiền vận chuyển</span><span className="r muted small">{money(f.shipping_fee)}</span>
+              {rounds.length > 1 && rounds.map((x) => <React.Fragment key={x.id}><span className="muted small">&nbsp;&nbsp;· {x.code}</span><span className="r muted small">{money(f.ship_split?.[x.id] ?? x.fee)}</span></React.Fragment>)}</>}
             <b>Khách cần trả</b><b className="r pos-due-amt">{money(total)}</b>
           </div>
 

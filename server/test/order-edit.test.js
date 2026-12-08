@@ -151,6 +151,19 @@ await edit(oD, [{ id: lD[0].id, product_id: P, qty: 2, unit_price: 1000, custom_
 lD = await lines(oD);
 C('Sửa đơn: bỏ giá riêng dòng 1, đặt giá riêng dòng 2', lD.map((l) => [l.unit_price, l.custom_price]), [[1000, 0], [380, 1]]);
 
+G('Phí vận chuyển riêng từng đợt giao (mỗi hóa đơn một chuyến)');
+const oS = (await api.call('save_sales_order', { book_id: TH, request_id: rid(), customer_id: A, kind: 'dat_hang', status: 'xac_nhan', order_date: D(0),
+  lines: [{ product_id: P, qty: 4, unit_price: 1000 }] })).id;
+const lS = await lines(oS);
+const dS1 = await api.call('deliver', { book_id: TH, request_id: rid(), order_id: oS, date: D(0), lines: [{ order_line_id: lS[0].id, qty: 2 }] });
+const dS2 = await api.call('deliver', { book_id: TH, request_id: rid(), order_id: oS, date: D(0), lines: [{ order_line_id: lS[0].id, qty: 2 }] });
+await edit(oS, [{ id: lS[0].id, product_id: P, qty: 4, unit_price: 1000 }], { shipping_fee: 700, delivery_ships: [{ id: dS1.id, shipping_fee: 350 }, { id: dS2.id, shipping_fee: 350 }] });
+const invS = await api.q('order_invoices', TH, [['order_id', 'eq', oS]], 'code');
+C('Mỗi hóa đơn có phí vận chuyển riêng', invS.map((x) => [x.shipping_fee, x.total]), [[350, 2350], [350, 2350]]);
+C('Đơn: tổng phí = tổng các đợt', [(await order(oS)).ship_billed, (await order(oS)).delivered_value], [700, 4700]);
+await edit(oS, [{ id: lS[0].id, product_id: P, qty: 4, unit_price: 1000 }], { shipping_fee: 700, note: 'x' });
+C('Sửa đơn sau đó không dồn lại phí các đợt', (await api.q('order_invoices', TH, [['order_id', 'eq', oS]], 'code')).map((x) => x.shipping_fee), [350, 350]);
+
 G('Quy cách đóng gói sửa tay theo từng dòng');
 await edit(oD, [{ id: lD[0].id, product_id: P, qty: 2, unit_price: 1000, pack_note: ' 1 thùng x 2 cái ' }, { id: lD[1].id, product_id: Q, qty: 1, unit_price: 380, pack_note: '' }]);
 lD = await lines(oD);
