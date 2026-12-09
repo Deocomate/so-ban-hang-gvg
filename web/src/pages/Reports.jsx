@@ -12,6 +12,7 @@ import { StaffReport } from './Staff.jsx';
 import { BreakEvenReport, BrandsReport } from './BreakEven.jsx';
 import { PnlReport } from './PnlReport.jsx';
 import { HoverCard } from '../components/HoverCard.jsx';
+import { useProgressDebts } from '../lib/kh-debts.js';
 import { DebtQuickPay, overdueDays, agingText } from './DebtQuickPay.jsx';
 
 // Danh mục báo cáo theo nhóm như menu Báo cáo: Lãi lỗ & tài chính → Bán hàng → Mua hàng & kho
@@ -224,11 +225,14 @@ function DebtReport() {
   // Khách hàng: tiền khách đã trả mà chưa gắn hóa đơn (tiền cọc / trả theo đơn, phiếu thu chung) trừ vào hóa đơn cũ nhất trước (v_kh_debts)
   const q = useQ(isKh ? 'kh_debts' : 'open_docs', [['party_type', 'eq', type]], 'doc_date desc', isKh ? 10000 : 2000);
   const parties = useQ(isKh ? 'customers' : 'suppliers', [], 'name', 5000);
+  // Đơn thanh toán theo tiến độ: tính như bảng đối chiếu công nợ (mỗi chuyến đến hạn theo tỷ lệ, tiền cọc giữ lại đến cuối đơn)
+  const pg = useProgressDebts(isKh);
+  const khRows = (q.data || []).filter((d) => !pg.orderIds.has(d.doc_type === 'don_ban' ? d.doc_id : d.order_id)).concat(pg.rows);
   const names = Object.fromEntries((parties.data || []).map((c) => [c.id, c.name]));
   // Chỉ phần ĐÃ giao/nhận mà chưa trả mới là nợ (phần chưa giao không phải nợ)
   // Xếp theo ngày chứng từ (mới nhất trước theo lựa chọn ở cột trái)
   const newest = useNewestFirst();
-  const rows = byTime((q.data || []).map((d) => (isKh ? { ...d, paid_net: d.paid_all, remaining_due: d.debt_left } : d))
+  const rows = byTime((isKh ? khRows : q.data || []).map((d) => (isKh ? { ...d, paid_net: d.paid_all, remaining_due: d.debt_left } : d))
     .filter((d) => d.remaining_due > 0.5 && d.status !== 'huy').map((d) => ({ ...d, party_name: names[d.party_id] || '' })), ['doc_date', 'code'], newest);
   const sum = (k) => rows.reduce((s, x) => s + Number(x[k] || 0), 0);
   const t = todayVN();
@@ -257,8 +261,9 @@ function DebtReport() {
           { key: 'paid_net', label: 'Đã trả' }, { key: 'remaining_due', label: 'Còn nợ' }, { key: 'due_date', label: 'Hạn trả' }, { key: 'b', label: 'Tuổi nợ', get: bucket }] }])}>Xuất Excel</Btn>
       </div>
       <div className="kpis">{buckets.map((x, i) => <div key={x.b} className={`kpi ${i > 0 && x.v > 0 ? 'alertk' : ''}`}><span className="kpi-label">{x.b}</span><span className="kpi-value">{money(x.v)}</span></div>)}</div>
-      <ErrorBox error={q.error} />
-      <Table key={type} dense rows={q.data ? groups : null} rowKey="party_id" empty="Không còn công nợ" foot={{ r: money(sum('remaining_due')) }}
+      <ErrorBox error={q.error || (isKh && pg.error)} />
+      {isKh && pg.rows.length > 0 && <div className="muted small">Đơn thanh toán theo tiến độ giao hàng tính như bảng đối chiếu công nợ của đơn: mỗi chuyến chỉ tính phần đến hạn theo tỷ lệ, tiền cọc giữ lại đến cuối đơn (chỉ trừ phần đã cấn trừ).</div>}
+      <Table key={type} dense rows={q.data && (!isKh || pg.ready) ? groups : null} rowKey="party_id" empty="Không còn công nợ" foot={{ r: money(sum('remaining_due')) }}
         rowClass={(g) => (g.max_days > 0 ? 'row-late' : '')} expand={(g) => <DebtDocList g={g} t={t} quick={quick} bucket={bucket} isKh={isKh} />} columns={[
           { key: 'p', label: isKh ? 'Khách hàng' : 'Nhà cung cấp', render: (g) => <a href="#" onClick={(e) => e.preventDefault()}><b>{g.party_name}</b></a> },
           { key: 'n', label: isKh ? 'Số hóa đơn nợ' : 'Số chứng từ', align: 'right', render: (g) => g.docs },
@@ -280,8 +285,8 @@ function DebtDocList({ g, t, quick, bucket, isKh = true }) {
     <Table dense rows={g.list} rowKey="doc_id" foot={{ r: money(g.remaining_due) }}
         onRow={(d) => (d.doc_type === 'don_ban' ? open('order', { id: d.doc_id }) : d.doc_type === 'don_mua' ? open('po', { id: d.doc_id }) : d.doc_type === 'chi_phi' ? open('expense', { id: d.doc_id }) : open('party-detail', { type, id: d.party_id }))}
         rowClass={(d) => (d.due_date && d.due_date < t ? 'row-late' : '')} columns={[
-          { key: 'c', label: 'Chứng từ', render: (d) => <>{d.code}<div className="cell-sub">{dmy(d.doc_date)}</div></> },
-          { key: 't', label: isKh ? 'Đã giao' : 'Đã nhận', align: 'right', render: (d) => money(d.due_now) },
+          { key: 'c', label: 'Chứng từ', render: (d) => <>{d.code}<div className="cell-sub">{dmy(d.doc_date)}{d.progress ? ` · đơn ${d.order_code} theo tiến độ ${d.ratio}%` : ''}</div></> },
+          { key: 't', label: isKh ? 'Đã giao' : 'Đã nhận', align: 'right', render: (d) => (d.progress ? <>{money(d.due_now)}<div className="cell-sub">đến hạn {d.ratio}% của {money(d.total)}</div></> : money(d.due_now)) },
           { key: 'pd', label: 'Đã trả', align: 'right', render: (d) => money(d.paid_net) },
           { key: 'r', label: 'Còn nợ', align: 'right', render: (d) => quick(d, <b className="dq-amt">{money(d.remaining_due)}</b>) },
           { key: 'h', label: 'Hạn trả', render: (d) => (d.due_date ? dmy(d.due_date) : '—') },
