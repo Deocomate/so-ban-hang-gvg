@@ -27,7 +27,7 @@ export const FIELD_GROUPS = [
     F('a_ten', 'Tên bên mua', ALL, { wide: true }), F('a_dai_dien', 'Người đại diện', ALL, { hint: 'Ghi cả "Ông / Bà"' }), F('a_chuc_vu', 'Chức vụ', ALL),
     F('a_dia_chi', 'Địa chỉ', ALL, { wide: true }), F('a_dien_thoai', 'Điện thoại', ['ca_nhan', 'nguyen_tac']), F('a_mst', 'Mã số thuế', ['kinh_te', 'nguyen_tac']),
     F('a_cccd', 'Số CCCD', ['ca_nhan']), F('a_cccd_cap', 'Nơi cấp, ngày cấp CCCD', ['ca_nhan'], { wide: true }), F('a_theo_doi', 'Người theo dõi hợp đồng', ['ca_nhan']),
-    F('a_tai_khoan', 'Tài khoản', ['nguyen_tac'], { type: 'area', rows: 2, hint: 'Mỗi dòng một tài khoản, ghi kèm ngân hàng — vd. 9368299999 – Ngân hàng MB – Chi nhánh Tây Hà Nội' }),
+    F('a_tai_khoan', 'Số tài khoản', ['nguyen_tac']), F('a_chu_tk', 'Chủ tài khoản', ['nguyen_tac']), F('a_ngan_hang', 'Ngân hàng', ['nguyen_tac'], { wide: true }),
   ] },
   { id: 'ben_b', label: 'Bên bán (bên mình)', fields: [
     F('b_ten', 'Tên bên bán', ALL, { wide: true }), F('b_dai_dien', 'Người đại diện', ALL), F('b_chuc_vu', 'Chức vụ', ALL), F('b_dia_chi', 'Địa chỉ', ALL, { wide: true }),
@@ -44,7 +44,7 @@ export const FIELD_GROUPS = [
     F('trach_nhiem', 'Điều 6. Trách nhiệm hai bên', SALE, { type: 'area', rows: 6 }), F('cam_ket', 'Điều 7. Cam kết chung', SALE, { type: 'area', rows: 4 }),
     F('hieu_luc', 'Điều 8. Hiệu lực hợp đồng', SALE, { type: 'area', rows: 3 }),
     F('thoi_han', 'Thời hạn hợp đồng', ['nguyen_tac'], { hint: 'vd. 12 tháng' }), F('so_ban', 'Số bản lập', ['nguyen_tac']),
-    F('dieu_khoan', 'Các điều khoản (Điều 1 – 8)', ['nguyen_tac'], { type: 'area', rows: 18, hint: '"# " tên điều, "1. " khoản đánh số, "- " gạch đầu dòng, "* " gạch đầu dòng ngang hàng khoản; {thoi_han}, {so_ban}, {moi_ben} tự điền' }),
+    F('dieu_khoan', 'Các điều khoản (1 – 9)', ['nguyen_tac'], { type: 'area', rows: 18 }),
   ] },
 ];
 export const fieldsFor = (kind) => FIELD_GROUPS.map((g) => ({ ...g, fields: g.fields.filter((f) => f.kinds.includes(kind)) })).filter((g) => g.fields.length);
@@ -62,58 +62,71 @@ const T = {
   kt_chat_luong: '- Đảm bảo chất lượng đúng chủng loại như viên mẫu đã thống nhất giữa hai bên ký hợp đồng.\n- Do đặc tính thủ công nên sản phẩm sẽ có những tính chất đặc biệt như sau:\n+ Màu sắc có thể bị ảnh hưởng nhiều bởi nhiệt độ lò đun thủ công nên cũng sẽ có sự chênh lệch màu sắc 7-10.\n+ Bề mặt sản phẩm sẽ có những khuyết tật thủ công: Chấm lỗ.\n+ Sản phẩm sẽ có độ cong vênh nhất định do ảnh hưởng bởi nhiệt độ cao trong lò (Nhiệt độ lên tới hơn 1300 độ C).',
   kt_doi_tra: 'Do sản phẩm được sản xuất riêng theo yêu cầu của khách hàng, Quý khách vui lòng cân nhắc và xác nhận kỹ số lượng, quy cách trước khi đặt hàng. Sau khi số lượng trong hợp đồng đã được xác nhận và đưa vào sản xuất, Công ty không nhận đổi hoặc trả hàng do khách hàng thay đổi nhu cầu hoặc đặt dư số lượng. Trường hợp hàng hóa không đúng với nội dung đã thỏa thuận trong hợp đồng, hai bên sẽ kiểm tra và xử lý theo các điều khoản của hợp đồng.',
   kt_trach_nhiem: '# 1. Trách nhiệm bên bán:\n- Đáp ứng đủ kịp thời cho bên mua theo ngày như đã ký.\n- Đảm bảo đúng tiến độ giao hàng.\n- Điều chỉnh giá: Trong thời gian thực hiện hợp đồng, nếu nguồn cung hoặc giá nguyên vật liệu, đặc biệt là nhiên liệu phục vụ sản xuất, biến động làm thay đổi đáng kể chi phí sản xuất, bên bán có quyền đề xuất điều chỉnh đơn giá và cung cấp căn cứ cho bên mua. Giá điều chỉnh chỉ áp dụng cho phần hàng chưa sản xuất sau khi hai bên thống nhất bằng văn bản hoặc phụ lục hợp đồng; nếu chưa thống nhất, đơn giá đã ký tiếp tục được áp dụng.\n# 2. Trách nhiệm bên mua:\n- Có trách nhiệm kiểm tra số lượng, quy cách, chất lượng hàng hóa do bên B giao.\n- Thanh toán đầy đủ đúng hạn như quy định.',
-  // Hợp đồng nguyên tắc: theo mẫu "HDNT" (12/2026). "# " tên điều, "1. " khoản đánh số, "- " gạch đầu dòng
-  nguyen_tac: `# ĐIỀU 1. MỤC ĐÍCH HỢP ĐỒNG
-Hợp đồng nguyên tắc này được ký kết nhằm xác lập các nguyên tắc chung cho việc Bên B cung cấp các sản phẩm ngói âm dương cho Bên A trong quá trình hợp tác lâu dài.
-Hợp đồng này là cơ sở pháp lý để Hai Bên ký kết các hợp đồng kinh tế, đơn đặt hàng, phụ lục hợp đồng cho từng dự án, từng đợt mua bán cụ thể.
-# ĐIỀU 2. PHẠM VI VÀ NỘI DUNG HỢP TÁC
-1. Bên B cung cấp cho Bên A các sản phẩm gốm xây dựng do Bên B sản xuất hoặc phân phối, bao gồm nhưng không giới hạn:
-- Ngói âm – ngói dương
-- Diềm âm – diềm dương
-- Phụ kiện gốm
-- Các sản phẩm gốm xây dựng khác theo thỏa thuận.
-Chủng loại, quy cách, số lượng, đơn giá, thời gian giao hàng sẽ được quy định cụ thể tại từng hợp đồng hoặc phụ lục ký sau.
-# ĐIỀU 3. CHẤT LƯỢNG SẢN PHẨM
-1. Sản phẩm do Bên B cung cấp phải đúng chủng loại, mẫu mã đã được Hai Bên thống nhất.
-2. Hai Bên thống nhất chấp nhận đặc tính của sản phẩm gốm thủ công:
-- Kích thước chênh lệch 8-10%.
-- Màu sắc ảnh hưởng nhiều bởi nhiệt độ lò đun thủ công cũng sẽ có sự chênh lệch màu sắc 9-10.
-- Sản phẩm sẽ có độ cong vênh nhất định do ảnh hưởng bởi nhiệt độ cao trong lò (Nhiệt độ lên tới hơn 1300 độ C).
-- Bề mặt ngói sẽ có những khuyết tật thủ công: Chấm lỗ trên bề mặt (không nhiều).
-# ĐIỀU 4. GIÁ CẢ – THANH TOÁN
-1. Đơn giá sản phẩm sẽ được thỏa thuận cụ thể trong từng đơn hàng cụ thể.
-2. Hình thức thanh toán: chuyển khoản hoặc tiền mặt theo quy định pháp luật.
-3. Hồ sơ thanh toán gồm:
-- Đề nghị thanh toán;
-- Biên bản giao nhận hàng hóa;
-- Hóa đơn giá trị gia tăng hợp lệ.
-# ĐIỀU 5. GIAO HÀNG – ĐỔI TRẢ
-1. Địa điểm và thời gian giao hàng được quy định tại từng đơn hàng cụ thể.
-2. Điều kiện đổi trả:
-- Hàng trả: Bên bán chỉ nhận lại hàng trả lại khi hàng còn nguyên đai nguyên kiện, không bị sứt mẻ và dính bẩn, không nhận lại các viên lẻ không đủ hộp.
-- Số lượng hàng trả lại không vượt quá 10% tổng số lượng hàng đã mua.
-- Hàng được đổi trả trong vòng 30 ngày kể từ ngày mua hàng. Quá 30 ngày, hàng đổi trả được nhận lại trừ 10% giá trị đơn hàng.
-- Quá 45 ngày, hàng đổi trả được nhận lại trừ 20% giá trị đơn hàng. Quá 60 ngày, Công ty không nhận lại hàng đổi trả.
-- Chi phí vận chuyển đến kho do khách hàng chịu.
-# ĐIỀU 6. QUYỀN VÀ NGHĨA VỤ CỦA CÁC BÊN
-1. Bên B:
-- Cung cấp hàng hóa đúng chất lượng, tiến độ;
-- Phối hợp xử lý các vấn đề phát sinh liên quan đến sản phẩm.
-2. Bên A:
-- Kiểm tra hàng hóa khi nhận;
-- Thanh toán đúng hạn theo thỏa thuận;
-- Phối hợp với Bên B trong quá trình thực hiện hợp đồng.
-# ĐIỀU 7. GIẢI QUYẾT TRANH CHẤP
-* Trong trường hợp xảy ra tranh chấp, hai Bên cố gắng cùng nhau bàn bạc các biện pháp giải quyết trên tinh thần hòa giải, có thiện chí và hợp tác. Nếu vẫn không thống nhất cách giải quyết thì hai Bên sẽ đưa vụ việc ra Tòa án Kinh tế, toàn bộ chi phí xét xử do Bên thua chịu.
-* Hai Bên cam kết thực hiện đúng những điều ghi trên Hợp đồng này.
-* Nếu một trong hai Bên cố ý vi phạm các điều khoản của Hợp đồng này sẽ phải chịu trách nhiệm tài sản về các hành vi vi phạm đó.
-* Quyết định của Tòa án sẽ mang tính chung thẩm và có giá trị ràng buộc các Bên thi hành.
-* Trong thời gian Tòa án thụ lý và chưa đưa ra phán quyết, các Bên vẫn phải tiếp tục thi hành nghĩa vụ và trách nhiệm của mình theo quy định của Hợp đồng này.
-# ĐIỀU 8. HIỆU LỰC
-* Hợp đồng này chỉ chính thức hết hiệu lực khi hai Bên đã quyết toán xong toàn bộ hàng hóa và công nợ.
-* Hợp đồng nguyên tắc này có giá trị {thoi_han} kể từ ngày ký kết. Hết thời hạn trên, nếu hai Bên không có ý kiến gì thì Hợp đồng được tự động kéo dài {thoi_han} tiếp theo và tối đa không quá 2 năm.
-* Văn bản được lập thành {so_ban} bản, mỗi bên giữ {moi_ben} bản có giá trị pháp lý như nhau.
-* Các Hợp đồng bán hàng, Đơn đặt hàng cũng như các sửa đổi, bổ sung được coi như các phụ lục và là một phần không thể tách rời của Hợp đồng này.`,
+  nguyen_tac: `# 1. Các điều khoản chung:
+- Hai Bên cùng có quan hệ mua bán với nhau theo quan hệ Bạn hàng trên cơ sở hai Bên cùng có lợi.
+- Trong khuôn khổ Hợp đồng này, hai Bên sẽ ký tiếp các Hợp đồng mua bán hoặc Đơn đặt hàng (Bằng văn bản, điện thoại và thư điện tử) đối với từng lô hàng cụ thể.
+- Chi tiết hàng hóa, số lượng, giá cả, giao hàng, phương thức thanh toán và các điều khoản khác (nếu có) sẽ được chỉ rõ trong các Hợp đồng mua bán, Đơn đặt hàng tương ứng.
+- Thứ tự ưu tiên thực hiện là các bản sửa đổi bổ sung của Đơn đặt hàng – Hợp đồng mua bán – Hợp đồng nguyên tắc.
+- Điều khoản nào trong Hợp đồng mua bán/ Đơn đặt hàng mâu thuẫn với các điều khoản trong Hợp đồng này thì sẽ thực hiện theo các điều khoản được quy định trong Hợp đồng này.
+# 2. Hàng hóa
+- Hàng hóa do bên Bán cung cấp đảm bảo đúng chủng loại, chất lượng và các thông số kỹ thuật của Nhà sản xuất.
+- Chi tiết về hàng hóa sẽ được các Bên chỉ rõ trong các Hợp đồng mua bán/ Đơn đặt hàng trong khuôn khổ của Hợp đồng này.
+# 3. Giao nhận hàng hóa
+- Số lượng hàng hóa, địa điểm giao nhận, chi phí vận chuyển được quy định cụ thể trong các Hợp đồng mua bán hoặc Đơn đặt hàng.
+- Hàng hóa có thể giao một lần hay nhiều lần tùy theo hai Bên thỏa thuận. Bằng chứng giao hàng gồm có:
++ Hóa đơn bán hàng hợp lệ
++ Biên bản giao nhận hoặc Phiếu xuất kho: ghi rõ số lượng hàng, số hóa đơn bán hàng, số kg/số kiện.
+# 4. Giá cả và phương thức thanh toán
+- Giá cả được hai bên thống nhất theo Bảng báo giá điều chỉnh được gửi gần nhất.
+- Phương thức thanh toán và thời hạn thanh toán được quy định cụ thể trong từng Hợp đồng mua bán/ Đơn đặt hàng.
+- Đơn giá, tổng trị giá hàng hóa, thuế VAT, sẽ được ghi cụ thể trong Hợp đồng mua bán/ Đơn đặt hàng được ký kết bởi hai Bên.
+- Thanh toán bằng tiền VND bằng hình thức tiền mặt hoặc chuyển khoản.
+# 5. Trách nhiệm của các Bên
+# 5.1 Bên bán:
+- Định kỳ cung cấp cho Bên mua các thông tin về sản phẩm như: Danh mục và Catalogue sản phẩm hiện có, giá cả sản phẩm, dịch vụ đối với khách hàng…vv.
+- Đảm bảo cung cấp hàng hóa đúng chủng loại, chất lượng và tiêu chuẩn kỹ thuật của Nhà sản xuất.
+- Đào tạo, giới thiệu sản phẩm mới (nếu có).
+- Tư vấn cho Bên mua về sản phẩm và dịch vụ của Nhà sản xuất.
+- Thực hiện đúng các cam kết được ghi trong Hợp đồng nguyên tắc.
+# 5.2 Bên mua:
+- Thực hiện nghiêm chỉnh các quy định của Pháp luật Việt nam về quản lý và lưu thông hàng hóa. Bên bán không chịu trách nhiệm về các vi phạm pháp luật này của bên mua.
+- Đảm bảo thanh toán đúng thời hạn đã thỏa thuận trong Hợp đồng nguyên tắc này cũng như trong Thỏa thuận tín dụng.
+- Thực hiện đúng các cam kết được ghi trong Hợp đồng.
+# 6. Cung cấp và trao đổi thông tin giữa hai Bên
+# 6.1 Để lập hồ sơ Bạn hàng, hai bên cung cấp cho nhau các thông tin sau:
+- Địa chỉ giao dịch chính thức
+- Tên doanh nghiệp
+- Vốn
+- Tên tài khoản, Số tài khoản, Tên ngân hàng
+- Giấy phép đăng ký kinh doanh
+- Quyết định thành lập doanh nghiệp
+- Người được cử là Đại diện giao dịch trực tiếp của hai Bên (họ tên, chức vụ, chữ ký) và Bên mua cung cấp thêm cho Bên bán các giấy tờ công chứng sau:
++ Quyết định ủy quyền ký thay Giám đốc và hoặc Kế toán trưởng (nếu có);
++ Quyết định bổ nhiệm Kế toán trưởng và giám đốc.
+# 6.2 Hai bên thống nhất trao đổi thông tin thông qua các Đại diện liên lạc.
+- Trong trường hợp nhân viên được ủy quyền giao dịch được ghi trên không được quyền tiếp tục đại diện trong việc giao dịch với Bên kia, hai bên cần có thông báo kịp thời, chính thức bằng văn bản/email/fax, gửi người đại diện liên lạc bên kia ngay lập tức và phải được đại diện liên lạc Bên kia xác nhận đã nhận được thông báo đó.
+- Nếu không, Bên gây thiệt hại phải chịu hoàn toàn trách nhiệm bồi hoàn chi phí thiệt hại cho Bên kia do việc chậm thông báo trên gây ra.
+# 6.3 Thay đổi thông tin giao dịch
+- Trong trường hợp có sự thay đổi về những thông tin liên quan đến quá trình giao dịch giữa hai Bên như: thay đổi trụ sở làm việc, thay đổi mã số thuế, thay đổi tài khoản… hai Bên phải có trách nhiệm thông báo bằng văn bản cho nhau trước khi phát sinh việc mua bán mới.
+# 7. Dừng giao hàng hoặc hủy bỏ Hợp đồng trước thời hạn
+- Bên bán có quyền dừng giao hàng khi Bên mua chưa hoàn thành nghĩa vụ thanh toán các khoản nợ quá hạn giữa hai Bên.
+- Trong trường hợp này, Bên mua có trách nhiệm thanh toán ngay theo quy định và chỉ khi Bên bán xác nhận việc thanh toán trên thì Hợp đồng mới được tiếp tục thực hiện.
+- Nếu Bên nào muốn chấm dứt Hợp đồng trước thời hạn thì phải thông báo trước cho Bên kia và hai Bên phải có xác nhận bằng văn bản, đồng thời hai bên tiến hành quyết toán hàng hóa và công nợ.
+- Biên bản thanh lý Hợp đồng của các Bên mới là văn bản chính thức cho phép Hợp đồng này được chấm dứt.
+- Nếu Bên nào đơn phương hủy bỏ Hợp đồng nguyên tắc làm thiệt hại đến quyền lợi kinh tế của Bên kia thì bên đó phải hoàn toàn chịu trách nhiệm bồi thường thiệt hại cho bên kia.
+# 8. Cam kết chung
+- Không Bên nào được sử dụng một tên gọi nào đó mà có thể bao hàm rằng trụ sở chính của Bên kia là trụ sở của mình.
+- Bên Mua là Bạn hàng của Bên Bán và không Bên nào được thay mặt hay mang danh nghĩa của Bên kia giao dịch với khách hàng.
+- Trong trường hợp xảy ra tranh chấp, hai Bên cố gắng cùng nhau bàn bạc các biện pháp giải quyết trên tinh thần hòa giải, có thiện chí và hợp tác. Nếu vẫn không thống nhất cách giải quyết thì hai Bên sẽ đưa vụ việc ra Tòa án Kinh tế, toàn bộ chi phí xét xử do Bên thua chịu.
+- Hai Bên cam kết thực hiện đúng những điều ghi trên Hợp đồng này.
+- Nếu một trong hai Bên cố ý vi phạm các điều khoản của Hợp đồng này sẽ phải chịu trách nhiệm tài sản về các hành vi vi phạm đó.
+- Quyết định của Tòa án sẽ mang tính chung thẩm và có giá trị ràng buộc các Bên thi hành.
+- Trong thời gian Tòa án thụ lý và chưa đưa ra phán quyết, các Bên vẫn phải tiếp tục thi hành nghĩa vụ và trách nhiệm của mình theo quy định của Hợp đồng này.
+# 9. Hiệu lực của Hợp đồng
+- Hợp đồng này chỉ chính thức hết hiệu lực khi hai Bên đã quyết toán xong toàn bộ hàng hóa và công nợ.
+- Hợp đồng nguyên tắc này có giá trị {thoi_han} kể từ ngày ký kết. Hết thời hạn trên, nếu hai Bên không có ý kiến gì thì Hợp đồng được tự động kéo dài {thoi_han} tiếp theo và tối đa không quá 2 năm.
+- Văn bản được lập thành {so_ban} bản, mỗi bên giữ một nửa số bản có giá trị pháp lý như nhau.
+- Các Hợp đồng bán hàng, Đơn đặt hàng cũng như các sửa đổi, bổ sung được coi như các phụ lục và là một phần không thể tách rời của Hợp đồng này.`,
 };
 
 // Đơn vị đứng tên hợp đồng (bên bán): chọn trên trình soạn (fields.b_profile), không thì theo hợp đồng, không thì đơn vị đầu tiên
@@ -138,7 +151,7 @@ export function contractDefaults(kind, data, ds, pick) {
     b_ten: upper(prof.legal_name || prof.name), b_dai_dien: prof.representative || '', b_chuc_vu: prof.rep_title || '', b_dia_chi: prof.address || '', b_mst: prof.tax_code || '',
     b_dien_thoai: prof.phone || '', b_tai_khoan: bank.length ? acct.trim() : String(prof.bank_line || ''), b_chu_tk: prof.legal_name || '', b_ngan_hang: bank.join(' - ').trim(),
   };
-  if (kind === 'nguyen_tac') return { ...base, dia_diem_ky: `Văn phòng ${prof.legal_name || prof.name || ''}`, thoi_han: '12 tháng', so_ban: '04', dieu_khoan: T.nguyen_tac };
+  if (kind === 'nguyen_tac') return { ...base, thoi_han: '12 tháng', so_ban: '04', dieu_khoan: T.nguyen_tac };
   const names = goodsLines('don_dat_hang', data).map((l) => l.name).filter(Boolean);
   if (kind === 'kinh_te') {
     // Thuế theo đơn nếu đơn có tính thuế, không thì mặc định 8%
@@ -170,9 +183,9 @@ export function contractDefaults(kind, data, ds, pick) {
 // ---------- Dựng HTML ----------
 const S = 'font-size:12pt';
 const P = (inner, st = '') => `<p style="${S}; line-height:1.5${st ? '; ' + st : ''}">${inner}</p>`;
-export const B = (s) => `<strong>${s}</strong>`;
-export const I = (s) => `<em>${s}</em>`;
-export const center = 'text-align:center';
+const B = (s) => `<strong>${s}</strong>`;
+const I = (s) => `<em>${s}</em>`;
+const center = 'text-align:center';
 // Văn bản nhiều dòng: "# " tiêu đề đậm, "- " gạch đầu dòng, "+ " ý con
 function block(txt, vals = {}) {
   const fill = (s) => s.replace(/\{([a-z_]+)\}/g, (m, k) => (vals[k] !== undefined ? vals[k] : m));
@@ -199,7 +212,7 @@ function party(title, f, p, kind) {
   h += line('Tài khoản', f[`${p}_tai_khoan`]) + line('Chủ tài khoản', f[`${p}_chu_tk`]) + line('Ngân hàng', f[`${p}_ngan_hang`]);
   return h;
 }
-export function dateParts(iso) { const [y, m, d] = String(iso || '').slice(0, 10).split('-'); return y ? { d, m, y } : null; }
+function dateParts(iso) { const [y, m, d] = String(iso || '').slice(0, 10).split('-'); return y ? { d, m, y } : null; }
 
 // Bảng Điều 1: khối lượng, đơn giá theo hàng trong đơn; VAT, vận chuyển lấy từ đơn
 function goodsTable(data) {
@@ -225,12 +238,12 @@ const bareName = (s) => upper(String(s || '').replace(/^(ông|bà|anh|chị)\s+/
 // ---------- Hợp đồng kinh tế (công ty): dựng theo mẫu Word của công ty ----------
 // Times 13, giãn dòng 1,5; khoảng cách tính theo cỡ chữ (em) để in "chữ 80%" vẫn đúng tỷ lệ.
 // Gạch đầu dòng thụt treo: dấu "-"/"+" cộng vài dấu cách cứng đúng bằng phần thụt, các dòng sau thẳng hàng với chữ.
-export const KS = 'font-size:13pt';
-export const KP = (inner, st = '', lh = 1.5) => `<p style="${KS}; line-height:${lh}${st ? '; ' + st : ''}">${inner}</p>`;
+const KS = 'font-size:13pt';
+const KP = (inner, st = '', lh = 1.5) => `<p style="${KS}; line-height:${lh}${st ? '; ' + st : ''}">${inner}</p>`;
 // Chữ trong ô nhiều dòng: **đậm**, *nghiêng*
-export const rich = (s) => esc(s).replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>').replace(/\*(.+?)\*/g, '<em>$1</em>');
+const rich = (s) => esc(s).replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>').replace(/\*(.+?)\*/g, '<em>$1</em>');
 const GLYPH = { '-': 0.333, '+': 0.564 }; // độ rộng dấu theo em (Times / Tinos), dấu cách cứng 0,25 em
-export function li(mark, text, left, n, st = '') {
+function li(mark, text, left, n, st = '') {
   const hang = (GLYPH[mark] + n * 0.25).toFixed(3);
   return KP(`${mark}${'&nbsp;'.repeat(n)}${rich(text)}`, `margin-left:${left}em; text-indent:-${hang}em; text-align:justify${st ? '; ' + st : ''}`);
 }
@@ -305,76 +318,27 @@ function contractHtmlKT(f, data) {
     + articleKT('Điều 8. HIỆU LỰC HỢP ĐỒNG:', blockKT(f.hieu_luc, 'hep'))
     + `<table data-border="0" style="margin-top:12pt"><colgroup><col><col></colgroup><tbody><tr>${signCell('ĐẠI DIỆN BÊN A', bareName(f.a_dai_dien))}${signCell('ĐẠI DIỆN BÊN B', bareName(f.b_dai_dien))}</tr></tbody></table>`;
 }
-// ---------- Hợp đồng nguyên tắc: dựng theo mẫu "HDNT" của công ty ----------
-// Cùng chữ Times 13, giãn dòng 1,5, lề như hợp đồng kinh tế. Thông tin hai bên là bảng không viền: nhãn | ":" | nội dung (như cột tab của mẫu Word).
-const NTC = `${KS}; line-height:1.5`;
-const ntRow = (label, html) => `<tr><td><p style="${NTC}">${label ? esc(label) : ''}</p></td><td><p style="${NTC}">:</p></td><td><p style="${NTC}">${html}</p></td></tr>`;
-const ntLines = (v) => String(v || '').split('\n').map((x) => x.trim()).filter(Boolean);
-// Bên mua (a): để trống vẫn giữ nhãn để ghi tay; bên bán (b): đại diện và chức vụ chung một dòng như mẫu
-export function partyNT(title, f, p) {
-  const keep = p === 'a'; const rows = [];
-  const add = (label, v, bold) => { const t = String(v || '').trim(); if (t || keep) rows.push(ntRow(label, bold ? B(esc(t)) : esc(t))); };
-  const rep = String(f[`${p}_dai_dien`] || '').trim(); const role = String(f[`${p}_chuc_vu`] || '').trim();
-  if (p === 'b') { if (rep || role) rows.push(ntRow('Đại diện', `${B(esc(rep))}${role ? `${'&nbsp;'.repeat(8)}Chức vụ: ${esc(role)}` : ''}`)); }
-  else { add('Đại diện', rep, true); add('Chức vụ', role); }
-  add('Địa chỉ', f[`${p}_dia_chi`]);
-  if (p === 'a') { add('Điện thoại', f.a_dien_thoai); add('Mã số thuế', f.a_mst); } else { add('Mã số thuế', f.b_mst); add('Điện thoại', f.b_dien_thoai); }
-  const acc = ntLines(f[`${p}_tai_khoan`]);
-  if (acc.length) acc.forEach((x, i) => rows.push(ntRow(i ? '' : 'Tài khoản', esc(x)))); else add('Tài khoản', '');
-  // Chủ tài khoản, ngân hàng: chỉ in khi có (bên bán luôn có; hợp đồng cũ có thể đã ghi cho bên mua)
-  const owner = String(f[`${p}_chu_tk`] || '').trim(); const bank = String(f[`${p}_ngan_hang`] || '').trim();
-  if (owner) rows.push(`<tr><td colspan="3"><p style="${NTC}">Chủ tài khoản: ${esc(owner)}</p></td></tr>`);
-  if (bank) rows.push(ntRow('Ngân hàng', esc(bank)));
-  return KP(B(`${esc(title)}: ${esc(f[`${p}_ten`] || '')}`), 'margin-top:6pt')
-    + `<table data-border="0"><colgroup><col style="width:112px"><col style="width:14px"><col></colgroup><tbody>${rows.join('')}</tbody></table>`;
-}
-// Điều khoản: "# " tên điều (đậm), "1. " khoản đánh số, "- " / "+ " gạch đầu dòng, "* " gạch đầu dòng ngang hàng khoản; dòng thường canh đều
-export function blockNT(txt, vals = {}) {
-  const fill = (x) => x.replace(/\{([a-z_]+)\}/g, (m, k) => (vals[k] !== undefined ? vals[k] : m));
-  return String(txt || '').split('\n').map((ln) => {
-    const s0 = fill(ln.trim());
-    if (!s0) return '';
-    if (s0.startsWith('# ')) return KP(B(rich(s0.slice(2))), 'margin-top:6pt; text-align:justify');
-    const num = /^(\d+(?:\.\d+)*\.)\s+(.*)$/.exec(s0);
-    if (num) return KP(`${num[1]}${'&nbsp;'.repeat(3)}${rich(num[2])}`, `margin-left:1.6em; text-indent:-${(num[1].length * 0.38 + 0.75).toFixed(2)}em; text-align:justify`);
-    if (s0.startsWith('* ')) return li('-', s0.slice(2).trim(), 1.6, 5);
-    if (s0.startsWith('- ')) return li('-', s0.slice(2).trim(), 2.1, 7);
-    if (s0.startsWith('+ ')) return li('+', s0.slice(2).trim(), 2.9, 4);
-    return KP(rich(s0), 'text-align:justify');
-  }).join('');
-}
-// Bảng ký hai bên: tên bên (đậm), ghi chú nghiêng, chỗ ký; tên người ký nếu có
-export function signNT(left, right) {
-  const cell = ([t, n, name]) => `<td><p style="${KS}; ${center}">${B(t)}</p>${n ? `<p style="${KS}; ${center}">${I(n)}</p>` : ''}<p style="${KS}">&nbsp;</p><p style="${KS}">&nbsp;</p><p style="${KS}">&nbsp;</p><p style="${KS}">&nbsp;</p>${name ? `<p style="${KS}; ${center}">${B(esc(name))}</p>` : ''}</td>`;
-  return `<table data-border="0" style="margin-top:14pt"><colgroup><col><col></colgroup><tbody><tr>${cell(left)}${cell(right)}</tr></tbody></table>`;
-}
-export const nationalNT = () => KP(B('CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM'), center) + KP(B('Độc lập – Tự do – Hạnh phúc'), center) + KP(B('---------------'), center);
-function contractHtmlNT(f) {
-  const dp = dateParts(f.ngay_ky); const at = String(f.dia_diem_ky || '').trim();
-  const so = String(f.so_ban || '04').trim(); const half = Number(so) > 0 ? String(Math.floor(Number(so) / 2)).padStart(so.length, '0') : '....';
-  const can = (x) => KP(`–&nbsp;&nbsp;${I(x)}`, 'text-align:justify');
-  return nationalNT()
-    + `<p style="font-size:18pt; line-height:1.3; ${center}; margin-top:14pt">${B('HỢP ĐỒNG NGUYÊN TẮC MUA BÁN HÀNG HÓA')}</p>`
-    + KP(B(`Số: ${esc(f.so_hd || '....../HĐNT')}`), `${center}; margin-bottom:10pt`)
-    + can('Căn cứ theo Luật Thương mại năm 2006;') + can('Căn cứ nhu cầu, khả năng và sự thỏa thuận của hai Bên.')
-    + KP(`${dp ? `Hôm nay, ngày ${dp.d} tháng ${dp.m} năm ${dp.y}` : 'Hôm nay, ngày ...... tháng ...... năm ........'}${at ? ` tại ${esc(at)}` : ''}, chúng tôi gồm:`, 'margin-top:4pt; text-align:justify')
-    + partyNT('BÊN A ( Bên mua )', f, 'a') + partyNT('BÊN B ( Bên bán )', f, 'b')
-    + KP('Hai Bên cùng đồng ý ký kết Hợp đồng nguyên tắc mua bán hàng hóa với các điều khoản sau:', 'margin-top:8pt; text-align:justify')
-    + blockNT(f.dieu_khoan, { thoi_han: esc(f.thoi_han || '12 tháng'), so_ban: esc(so), moi_ben: half })
-    + signNT(['BÊN BÁN', '(Đại diện bên bán ký và đóng dấu)'], ['BÊN MUA', '(Đại diện bên mua ký và đóng dấu)']);
-}
 // Lề trang (mm): hợp đồng công ty theo lề mẫu Word (trên 1,75 cm, dưới 1,7 cm, trái phải 2,54 cm)
-export const contractMargin = (kind) => (kind === 'kinh_te' || kind === 'nguyen_tac' ? { top: 17.5, right: 25.4, bottom: 17, left: 25.4 } : { top: 15, right: 15, bottom: 15, left: 20 });
+export const contractMargin = (kind) => (kind === 'kinh_te' ? { top: 17.5, right: 25.4, bottom: 17, left: 25.4 } : { top: 15, right: 15, bottom: 15, left: 20 });
 
 export function contractHtml(kind, f, data) {
   if (kind === 'kinh_te') return contractHtmlKT(f, data);
-  if (kind === 'nguyen_tac') return contractHtmlNT(f);
   const dp = dateParts(f.ngay_ky);
   const dateTxt = dp ? `${esc(f.noi_ky || 'Hà Nội')}, ngày ${dp.d} tháng ${dp.m} năm ${dp.y}` : `${esc(f.noi_ky || 'Hà Nội')}, ngày ...... tháng ...... năm ........`;
   let h = P(B('CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM'), center) + P(B('Độc lập – Tự do – Hạnh phúc'), center) + P('---------------', center)
     + P(I(B(dateTxt)), 'text-align:right; margin-top:4pt');
   const at = String(f.dia_diem_ky || '').trim();
   const today = dp ? `Hôm nay, ngày ${dp.d}/${dp.m}/${dp.y}` : 'Hôm nay, ngày ..... tháng ..... năm ......';
+  if (kind === 'nguyen_tac') {
+    h += P(`<span style="font-size:16pt">${B('HỢP ĐỒNG NGUYÊN TẮC MUA BÁN HÀNG HÓA')}</span>`, `${center}; margin-top:8pt`) + P(B(`Số: ${esc(f.so_hd || '....../HĐNT')}`), center)
+      + P(I('– Căn cứ theo Luật Thương mại năm 2006;'), 'margin-top:6pt') + P(I('– Căn cứ nhu cầu, khả năng và sự thỏa thuận của hai Bên.'))
+      + P(`${today}${at ? `, tại ${esc(at)}` : ''}, chúng tôi gồm:`, 'margin-top:4pt')
+      + party('Bên bán', f, 'b', kind) + party('Bên mua', f, 'a', kind)
+      + P(I(B('Hai Bên cùng đồng ý ký kết Hợp đồng nguyên tắc mua bán hàng hóa với các điều khoản sau:')), 'margin-top:6pt')
+      + block(f.dieu_khoan, { thoi_han: esc(f.thoi_han || '12 tháng'), so_ban: esc(f.so_ban || '04') })
+      + signs('BÊN BÁN', 'BÊN MUA', '(Đại diện bên bán ký và đóng dấu)', '(Đại diện bên mua ký và đóng dấu)', bareName(f.b_dai_dien), bareName(f.a_dai_dien));
+    return h;
+  }
   h += P(`<span style="font-size:16pt">${B('HỢP ĐỒNG KINH TẾ')}</span>`, `${center}; margin-top:8pt`) + P(B(`Số: ${esc(f.so_hd || '')}`), center)
     + P(I('- Căn cứ pháp lệnh HĐKT ngày 25/9/1989 của hội đồng nhà nước và các văn bản hướng dẫn thi hành của các cấp các ngành.'), 'margin-top:6pt; text-align:justify')
     + P(I('- Căn cứ nghị định số 17/HĐBT ngày 16/01/1990 của chính phủ quy định chi tiết thi hành pháp lệnh hợp đồng kinh tế.'), 'text-align:justify')

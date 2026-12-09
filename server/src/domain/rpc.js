@@ -71,7 +71,7 @@ export const RPC = {
   ...pick(contracts, ['save_contract', 'set_contract_reconciled', 'upload_attachment', 'get_attachment', 'delete_attachment']),
   ...pick(tax, ['save_tax_invoice', 'void_tax_invoice', 'rpt_tax']),
   ...pick(customerFiles, ['customer_files', 'create_customer_folder', 'upload_customer_file', 'add_customer_link', 'update_customer_item', 'move_customer_items',
-    'delete_customer_items', 'get_customer_file', 'set_customer_drive', 'get_customer_doc', 'save_customer_doc']),
+    'delete_customer_items', 'get_customer_file', 'set_customer_drive']),
   ...pick(reminders, ['vat_invoice_todo']),
   ...pick(orderDocs, ['order_docs_board', 'order_docs', 'set_order_docs_track', 'set_order_doc_skip', 'set_order_docs_need', 'upload_order_doc', 'add_order_doc_link', 'mark_order_doc_paper',
     'delete_order_doc', 'get_order_doc', 'save_contract_doc', 'get_contract_doc']),
