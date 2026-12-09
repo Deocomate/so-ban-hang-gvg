@@ -34,6 +34,9 @@ export function OrderProcess({ id, onClose }) {
   const ls = useQ('sales_order_lines', [['order_id', 'eq', id]], 'line_no');
   const customers = useCustomers();
   const products = useProducts();
+  // Hàng trong đơn đã ngừng kinh doanh không có trong danh sách trên: tải riêng để vẫn tính được cân
+  const lineIds = [...new Set((ls.data || []).map((l) => l.product_id).filter(Boolean))];
+  const lineProds = useQ('products', [['id', 'in', lineIds]], undefined, undefined, lineIds.length > 0);
   const priceBooks = usePriceBooks();
   const canPay = can('thu_tien');
   const funds = useFunds(canPay);
@@ -95,7 +98,7 @@ export function OrderProcess({ id, onClose }) {
   const total = goods + vat + shipAmt;
   const qtySum = rows.reduce((t, r) => t + (Number(r.qty) || 0), 0);
   // Trọng lượng đợt này (như màn hình bán hàng): kg từng dòng theo khai báo hàng hóa, tổng quy ra tấn để gọi xe
-  const pmap = Object.fromEntries(products.data.map((p) => [p.id, p]));
+  const pmap = Object.fromEntries([...(lineProds.data || []), ...products.data].map((p) => [p.id, p]));
   const wRows = rows.map((r) => weightOf((Number(r.qty) || 0) * (r.conv || 1), pmap[r.product_id]));
   const weightSum = wRows.reduce((t, w) => t + (w || 0), 0);
   const noWeight = rows.filter((r, i) => wRows[i] === null && Number(r.qty) > 0).length;
