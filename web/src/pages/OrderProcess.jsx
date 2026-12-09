@@ -13,6 +13,7 @@ import { Btn, Icon, Select, DateInput, NumInput, Loading, ErrorBox, Modal } from
 import { PosMenu } from '../components/PosMenu.jsx';
 import { ProductSearch } from './OrderPos.jsx';
 import { QUICK_FUND_KEY, readFund } from './Sales.jsx';
+import { weightOf, fmtKg } from '../lib/docs/model.js';
 
 const METHODS = ['Tiền mặt', 'Chuyển khoản', 'Thẻ', 'Ví'];
 let seq = 0;
@@ -93,6 +94,11 @@ export function OrderProcess({ id, onClose }) {
   const shipAmt = Number(ship) || 0;
   const total = goods + vat + shipAmt;
   const qtySum = rows.reduce((t, r) => t + (Number(r.qty) || 0), 0);
+  // Trọng lượng đợt này (như màn hình bán hàng): kg từng dòng theo khai báo hàng hóa, tổng quy ra tấn để gọi xe
+  const pmap = Object.fromEntries(products.data.map((p) => [p.id, p]));
+  const wRows = rows.map((r) => weightOf((Number(r.qty) || 0) * (r.conv || 1), pmap[r.product_id]));
+  const weightSum = wRows.reduce((t, w) => t + (w || 0), 0);
+  const noWeight = rows.filter((r, i) => wRows[i] === null && Number(r.qty) > 0).length;
   // Đơn thanh toán trên hóa đơn giao một lần (đợt này lấy hết, chưa có hóa đơn nào): hóa đơn trừ thẳng tiền cọc và các khoản khách đã trả cho đơn.
   // Còn lại tiền của đơn ghi riêng, không trừ vào hóa đơn này: khách cần trả đủ giá trị hóa đơn.
   const single = !isProgress(d) && !d.delivery_count && rows.every((r) => r.isNew || (Number(r.qty) || 0) >= r.rem - 1e-9);
@@ -216,6 +222,7 @@ export function OrderProcess({ id, onClose }) {
                     {r.isNew ? <div className="small accent">Hàng thêm mới — khi lưu sẽ thêm vào đơn đặt hàng</div>
                       : <div className={`small ${v > r.rem ? 'warn' : 'muted'}`}>Đặt {fq(r.ordered)} · đã giao {fq(r.delivered)} · còn {fq(r.rem)} {r.unit}{v > r.rem ? ` — lấy thêm ${fq(v - r.rem)}, đơn tăng theo` : ''}</div>}
                     {r.note && <div className="small muted">{r.note}</div>}
+                    {wRows[i] !== null && <span className="pos-kg">{fmtKg(wRows[i])}</span>}
                   </div>
                   <div className="pos-qty">
                     <button onClick={() => setRow(r.key, { qty: Math.max(0, v - 1) })} aria-label="Bớt 1">−</button>
@@ -251,6 +258,9 @@ export function OrderProcess({ id, onClose }) {
             {cust?.receivable > 0 && <div className="small bad">Nợ: {money(cust.receivable)}</div>}
           </div>
           <div className="pos-sum">
+            {weightSum > 0 && <><span>Tổng trọng lượng</span>
+              <b className="r">{(weightSum / 1000).toLocaleString('en-US', { maximumFractionDigits: 3 })} tấn <span className="muted small" style={{ fontWeight: 400 }}>({fmtKg(weightSum)})</span>
+                {noWeight > 0 && <div className="small muted" style={{ fontWeight: 400 }}>thiếu {noWeight} mặt hàng chưa khai</div>}</b></>}
             <span>Tổng tiền hàng <span className="pos-count">{fq(qtySum)}</span></span><b className="r">{money(gross)}</b>
             <span>Giảm giá</span><b className="r">{money(discount)}</b>
             {vat > 0 && <><span>VAT {fq(d.vat_rate)}%</span><b className="r">{money(vat)}</b></>}
