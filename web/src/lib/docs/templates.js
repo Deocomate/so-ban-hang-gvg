@@ -155,25 +155,39 @@ const BUILDERS = {
       ], { size: 9.5 })
       + noteHtml + sign([{ title: 'Người mua hàng' }, { title: 'Người bán hàng' }], { size: 9.5, space: 2, mt: 10 });
   },
-  don_dat_hang(ds) {
-    const s = 'font-size:10pt';
-    const sumRow = (label, tok) => ['', { h: B(label), span: 4, pst: right }, { h: B(tok), pst: right }];
-    const ft = textOf(ds, 'don_dat_hang', 'order_footer');
-    return letterhead({ size: 9, gap: 2 })
-      + P(`<span style="font-size:18pt">${B('ĐƠN ĐẶT HÀNG')}</span>`, `${center}; margin-top:8pt; margin-bottom:2pt`)
-      + P('{Ngay_Thang_Nam}', `${center}; font-size:9.5pt; margin-bottom:10pt`)
-      + P(B('Bên đặt hàng (Bên A): {Khach_Hang}'), s) + P('Địa chỉ: {Dia_Chi_Nhan_Hang}', s) + P('SĐT: {SDT_Nhan_Hang}', s)
-      + P(B('Bên nhận đặt hàng (Bên B): {Ten_Phap_Ly}'), s) + P('Địa chỉ: {Dia_Chi_Don_Vi}', s) + P('Người đại diện: {Nguoi_Dai_Dien}', s) + P('SĐT: {Dien_Thoai_Don_Vi}', s)
-      + P(B('I. TÊN HÀNG, SỐ LƯỢNG VÀ ĐƠN GIÁ'), `${s}; margin-top:6pt; margin-bottom:4pt`)
-      + table([36, '*', 44, 44, 72, 82], [
+  // Đơn đặt hàng theo mẫu Word "Đơn đặt hàng" của công ty: logo + tên, địa chỉ, điện thoại, email; số đơn; thông tin bên A / bên B;
+  // bảng hàng có Tổng tiền hàng → VAT → Tổng thanh toán, dòng bằng chữ; ghi chú đơn giá; điều khoản giao nhận, thanh toán; ngày và chữ ký hai bên
+  don_dat_hang() {
+    const LH = 'line-height:1.5'; const s = `font-size:13pt; ${LH}`;
+    const ln = (h, st = '') => P(h, `${s}${st ? '; ' + st : ''}`);
+    const two = (l, r) => table(['*', '*'], [[{ h: ln(l), st: 'padding:0' }, { h: ln(r), st: 'padding:0' }]], { border: false });
+    const hl = (h) => P(h, 'font-size:12pt; line-height:1.6');
+    const sumRow = (label, tok) => ['', { h: B(label), span: 4, pst: right, st: 'vertical-align:middle' }, R(B(tok))];
+    return table([110, '*'], [[{ h: P('{Logo_Don_Vi}') }, { h: hl(B('{Ten_Phap_Ly_In_Hoa}')) + hl('Địa chỉ: {Dia_Chi_Don_Vi}') + hl('Điện thoại: {Dien_Thoai_Don_Vi}') + hl('Email: {Email_Don_Vi}') }]], { border: false })
+      + P(`<span style="font-size:20pt">${B('ĐƠN ĐẶT HÀNG')}</span>`, `${center}; margin-top:12pt; line-height:1.3`)
+      + ln('Số: {So_Don_Dat_Hang}', `${center}; margin-bottom:6pt`)
+      + ln(B('Bên đặt hàng (Bên A): {Ben_A_Ten}'))
+      + two('Đại diện: {Ben_A_Dai_Dien}', 'Chức vụ: {Ben_A_Chuc_Vu}')
+      + ln('Địa chỉ: {Ben_A_Dia_Chi}') + ln('Mã số thuế: {Ben_A_MST}') + ln('Điện thoại: {Ben_A_Dien_Thoai}') + ln('Tài khoản: {Ben_A_Tai_Khoan}')
+      + ln(B('Bên nhận đặt hàng (Bên B): {Ten_Phap_Ly_In_Hoa}'))
+      + two('Đại diện: {Ben_B_Dai_Dien}', 'Chức vụ: {Chuc_Danh_Dai_Dien}')
+      + ln('Địa chỉ: {Dia_Chi_Don_Vi}') + ln('Mã số thuế: {Ma_So_Thue_Don_Vi}') + ln('Điện thoại: {Dien_Thoai_Don_Vi}') + ln('Tài khoản: {So_TK_Don_Vi}')
+      + ln('Chủ tài khoản: {Ten_Phap_Ly}') + ln('Ngân hàng: {Ngan_Hang_Don_Vi}', 'margin-bottom:6pt')
+      + table([40, '*', 62, 74, 70, 92], [
         head(['STT', 'Tên hàng', 'ĐVT', 'Số lượng', 'Đơn giá', 'Thành tiền']),
-        [C('{STT}'), L(`{Ten_Hang}<br>${I('{Quy_Cach_Ghi_Chu}')}`), C('{Don_Vi_Tinh}'), C('{So_Luong}'), R('{Don_Gia}'), R('{Thanh_Tien}')],
-        sumRow('Tổng tiền hàng:', '{Tong_Tien_Hang}'), sumRow('Chiết khấu:', '{Chiet_Khau}'), sumRow('{Ten_VAT}', '{Tien_VAT}'), sumRow('Tiền vận chuyển:', '{Phi_Van_Chuyen}'),
-        sumRow('Hàng trả lại:', '{Hang_Tra_Lai}'), sumRow('Đặt cọc:', '{Da_Thanh_Toan}'), sumRow('Còn thanh toán:', '{Con_Thanh_Toan}'),
-        [{ h: B(I('Bằng chữ: {Con_Thanh_Toan_Bang_Chu}.')), span: 6 }],
-        [{ h: B(I('Ghi chú: {Ghi_Chu}')), span: 6 }],
-      ], { size: 9.5 })
-      + (ft ? P(B(I(esc(ft))), `${center}; font-size:9.5pt; margin-top:18pt`) : '');
+        [C('{STT}'), L(`{Ten_Hang}<br>${I('{Quy_Cach_Ghi_Chu}')}`), C('{Don_Vi_Tinh}'), R('{So_Luong}'), R('{Don_Gia}'), R('{Thanh_Tien}')],
+        sumRow('Tổng tiền hàng', '{Tong_Tien_Hang}'), sumRow('Chiết khấu', '{Chiet_Khau}'), sumRow('Tiền vận chuyển', '{Phi_Van_Chuyen}'),
+        sumRow('{Ten_VAT}', '{Tien_VAT}'), sumRow('Tổng thanh toán', '{Tong_Thanh_Toan}'),
+        [{ h: B(I('Bằng chữ: {Tong_Thanh_Toan_Bang_Chu}.')), span: 6 }],
+      ], { size: 12.5 })
+      + ln(B('{Ghi_Chu_Don_Gia}'), 'margin-top:4pt') + ln(`${B('Ghi chú:')} {Ghi_Chu}`)
+      + ln(B('II. ĐIỀU KHOẢN GIAO NHẬN')) + P('{Dieu_Khoan_Giao_Nhan}')
+      + ln(B('III. ĐIỀU KHOẢN THANH TOÁN')) + P('{Dieu_Khoan_Thanh_Toan}')
+      + table(['*', '*'], [
+        ['', { h: ln(B(I('Hà Nội, {Ngay_Thang_Nam_Thuong}')), center) }],
+        [{ h: ln(B('Đại diện bên A'), center) + P('', s).repeat(4) + ln(B('{Ben_A_Ky_Ten}'), center) },
+          { h: ln(B('Đại diện bên B'), center) + P('', s).repeat(4) + ln(B('{Ben_B_Ky_Ten}'), center) }],
+      ], { border: false });
   },
   bien_ban(ds) {
     const s = 'font-size:11pt; margin-top:3pt';
@@ -390,7 +404,7 @@ export function suggestedTemplates(type) { return (SUGGESTED[type] || []).map((t
 
 // Mẫu mặc định (id 'default') của một loại chứng từ
 // Giấy đề nghị: lề như mẫu Word của công ty (khoảng 2 cm)
-const TYPE_MARGIN = { de_nghi_tam_ung: { top: 20, right: 20, bottom: 15, left: 19 }, de_nghi_tt: { top: 20, right: 20, bottom: 15, left: 19 } };
+const TYPE_MARGIN = { don_dat_hang: { top: 15, right: 18, bottom: 15, left: 20 }, de_nghi_tam_ung: { top: 20, right: 20, bottom: 15, left: 19 }, de_nghi_tt: { top: 20, right: 20, bottom: 15, left: 19 } };
 export function defaultTemplate(type, ds) {
   const cfg = ds?.types?.[type] || {};
   return { id: 'default', name: `Mẫu ${DOC_TYPES[type].label.toLowerCase()}`, html: withBaseSize(BUILDERS[type](ds), ds?.base ?? 0), paper: 'A4', orient: 'portrait', margin: { ...(TYPE_MARGIN[type] || DEFAULT_MARGIN) }, sep: cfg.sep || DOC_TYPES[type].sep, builtin: true };

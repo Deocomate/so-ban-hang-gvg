@@ -140,3 +140,35 @@ export function set_customer_drive(p) {
   run(`update customers set extra = ? where id = ?`, JSON.stringify(extra), c.id);
   return { drive_url: url || '' };
 }
+
+// ---------- Giấy tờ soạn theo khách (khách công ty) ----------
+// Hợp đồng nguyên tắc (hdnt), đề nghị thanh toán theo hợp đồng nguyên tắc (dntt), biên bản xác nhận công nợ (xncn):
+// mỗi loại giữ bản soạn gần nhất của khách — các trường đã điền và nội dung sửa trực tiếp.
+const DOC_TYPES = ['hdnt', 'dntt', 'xncn'];
+const MAX_DOC_BODY = 3 * 1024 * 1024;
+const docType = (t) => { if (!DOC_TYPES.includes(t)) fail('Loại giấy tờ không hợp lệ'); return t; };
+
+// p = {book_id, customer_id, type} → {fields, body_html, updated_at} (chưa soạn: fields rỗng)
+export function get_customer_doc(p) {
+  const b = p.book_id;
+  requirePerm(b, null);
+  const c = customerOf(b, p.customer_id); const t = docType(p.type);
+  const d = one(`select fields, body_html, updated_at from customer_docs where customer_id = ? and type = ?`, c.id, t);
+  return { fields: json(d?.fields), body_html: d?.body_html || null, updated_at: d?.updated_at || null };
+}
+
+// p = {book_id, customer_id, type, fields, body_html (null = dựng lại từ mẫu)}
+export function save_customer_doc(p) {
+  const b = p.book_id;
+  requirePerm(b, EDIT);
+  const c = customerOf(b, p.customer_id); const t = docType(p.type);
+  const fields = p.fields && typeof p.fields === 'object' && !Array.isArray(p.fields)
+    ? Object.fromEntries(Object.entries(p.fields).slice(0, 200).map(([k, v]) => [String(k).slice(0, 60), v == null ? '' : String(v).slice(0, 8000)])) : {};
+  const body = p.body_html == null || p.body_html === '' ? null : String(p.body_html);
+  if (body && body.length > MAX_DOC_BODY) fail('Nội dung quá dài (tối đa 3 MB) — hãy bớt ảnh chèn vào');
+  const now = nowIso();
+  run(`insert into customer_docs (id, book_id, customer_id, type, fields, body_html, updated_by, updated_at) values (?, ?, ?, ?, ?, ?, ?, ?)
+    on conflict (customer_id, type) do update set fields = excluded.fields, body_html = excluded.body_html, updated_by = excluded.updated_by, updated_at = excluded.updated_at`,
+  uuid(), b, c.id, t, JSON.stringify(fields), body, ctx.uid, now);
+  return { ok: true, updated_at: now };
+}

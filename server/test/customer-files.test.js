@@ -76,4 +76,20 @@ C('Đánh dấu không cần xuất → hết nhắc', (await api.call('vat_invo
 await api.call('save_doc_info', { book_id: TH, ref_type: 'order', ref_id: o3.id, data: { vat_buyer: 'Chị Lan', vat_rate: '8', vat_pay_method: 'TM/CK' } });
 C('Lưu thông tin phiếu yêu cầu xuất hóa đơn', (await api.call('get_doc_info', { book_id: TH, ref_type: 'order', ref_id: o3.id })).vat_pay_method, 'TM/CK');
 
+G('5. Giấy tờ soạn theo khách công ty (HĐNT, đề nghị thanh toán, xác nhận công nợ)');
+C('Chưa soạn → trường rỗng', await api.call('get_customer_doc', { book_id: TH, customer_id: kh, type: 'hdnt' }), { fields: {}, body_html: null, updated_at: null });
+await api.call('save_customer_doc', { book_id: TH, customer_id: kh, type: 'hdnt', fields: { so_hd: '2912/2025/HĐNT', a_dai_dien: 'Ông Ngữ' }, body_html: null });
+await api.call('save_customer_doc', { book_id: TH, customer_id: kh, type: 'hdnt', fields: { so_hd: '0101/2026/HĐNT' }, body_html: '<p>Sửa tay</p>' });
+let cd = await api.call('get_customer_doc', { book_id: TH, customer_id: kh, type: 'hdnt' });
+C('Lưu lại ghi đè bản cũ của cùng loại', [cd.fields, cd.body_html], [{ so_hd: '0101/2026/HĐNT' }, '<p>Sửa tay</p>']);
+await api.call('save_customer_doc', { book_id: TH, customer_id: kh, type: 'xncn', fields: { dau_ky: '0' } });
+C('Mỗi loại lưu riêng', (await api.call('get_customer_doc', { book_id: TH, customer_id: kh, type: 'xncn' })).fields, { dau_ky: '0' });
+C('Khách khác không thấy', (await api.call('get_customer_doc', { book_id: TH, customer_id: kh2, type: 'hdnt' })).fields, {});
+await E('Loại lạ bị chặn', () => api.call('save_customer_doc', { book_id: TH, customer_id: kh, type: 'abc', fields: {} }), 'không hợp lệ');
+await E('Khách không thuộc sổ', () => api.call('get_customer_doc', { book_id: VG, customer_id: kh, type: 'hdnt' }), '');
+api.as(viewer);
+C('Người chỉ xem vẫn đọc được', (await api.call('get_customer_doc', { book_id: TH, customer_id: kh, type: 'hdnt' })).fields.so_hd, '0101/2026/HĐNT');
+await E('Người chỉ xem không lưu được', () => api.call('save_customer_doc', { book_id: TH, customer_id: kh, type: 'hdnt', fields: {} }), '');
+api.as(owner);
+
 finish('Tài liệu khách hàng & nhắc hóa đơn VAT');

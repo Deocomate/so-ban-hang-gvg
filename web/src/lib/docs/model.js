@@ -8,7 +8,7 @@ import { specText, qty as fq } from '../format.js';
 
 export const DOC_TYPES = {
   hoa_don: { label: 'Hóa đơn bán hàng', from: ['order'], font: 'Arimo', sep: ',' },
-  don_dat_hang: { label: 'Đơn đặt hàng', from: ['order'], font: 'Arimo', sep: ',' },
+  don_dat_hang: { label: 'Đơn đặt hàng', from: ['order'], font: 'Tinos', sep: '.' },
   bien_ban: { label: 'Biên bản bàn giao', from: ['order', 'delivery'], font: 'Tinos', sep: '.' },
   phieu_xuat_kho: { label: 'Phiếu xuất kho', from: ['order', 'delivery'], font: 'Tinos', sep: '.' },
   phieu_thu: { label: 'Phiếu thu / chi', from: ['payment'], font: 'Tinos', sep: '.' },
@@ -48,7 +48,7 @@ export const DEFAULT_TEXTS = {
     '**  * 3.6. Chi phí vận chuyển đến kho và bốc dỡ hàng hóa xuống xe do khách hàng chịu.**',
     'Cửa hàng luôn nỗ lực mang đến dịch vụ tối ưu, mong Quý khách hàng thông cảm và hợp tác để đảm bảo quyền lợi chung!',
   ].join('\n'),
-  order_footer: 'Đơn giá trên chưa bao gồm thuế GTGT và chưa bao gồm vận chuyển.',
+  order_footer: 'Đơn giá trên đã bao gồm thuế GTGT và phí vận chuyển.',
   handover_closing: 'Bên giao đã bàn giao cho bên nhận đầy đủ số lượng hàng chi tiết như trên, bên nhận đã nhận và đồng ý ký vào biên bản bàn giao này.\nBiên bản được lập thành 02 bản, mỗi bên giữ 01 bản và có giá trị pháp lý như nhau.',
   goods_condition: 'Hàng nguyên kiện, không sứt vỡ',
   form_thu: 'Mẫu số 01 - TT\n(Ban hành kèm theo Thông tư số 88/2021/TT-BTC\nngày 11 tháng 10 năm 2021 của Bộ trưởng Bộ Tài chính)',
@@ -464,7 +464,16 @@ function baseFields(type, data, info) {
   // Đề nghị thanh toán lập từ bảng đối chiếu công nợ: chọn ngày chốt của bảng đối chiếu (số tiền đề nghị theo đúng bảng đó)
   if (type === 'de_nghi_tt') return [D, { key: 'date_doi_chieu_tt', label: 'Theo bảng đối chiếu công nợ chốt ngày', kind: 'date', hint: 'Số tiền đề nghị lấy đúng số "còn thanh toán" của bảng đối chiếu công nợ chốt đến hết ngày này.' }];
   if (data.kind === 'contract' || type === 'bao_gia' || RECONCILE.includes(type)) return type === 'bao_gia' ? quoteFields(data) : data.o ? [D, NOTE] : [D];
-  if (type === 'don_dat_hang') return [D, { key: 'recv_phone', label: 'SĐT nhận hàng' }, { key: 'recv_address', label: 'Địa chỉ nhận hàng', wide: true }, NOTE];
+  // Đơn đặt hàng theo mẫu Word của công ty: số đơn, thông tin bên A, thuế VAT, số tiền thanh toán trước và các điều khoản
+  if (type === 'don_dat_hang') return [D, { key: 'ddh_so', label: 'Số đơn đặt hàng' }, { key: 'ddh_a_ten', label: 'Bên đặt hàng (bên A)', wide: true },
+    { key: 'ddh_a_dai_dien', label: 'Đại diện bên A', hint: 'Ghi cả "Ông / Bà", ví dụ: Ông Đặng Trần Ngữ' }, { key: 'ddh_a_chuc_vu', label: 'Chức vụ bên A' },
+    { key: 'ddh_a_dia_chi', label: 'Địa chỉ bên A', wide: true }, { key: 'ddh_a_mst', label: 'Mã số thuế bên A' }, { key: 'ddh_a_dien_thoai', label: 'Điện thoại bên A' },
+    { key: 'ddh_a_tai_khoan', label: 'Tài khoản bên A', wide: true, placeholder: 'VD: 9368299999 – Ngân hàng MB – Chi nhánh Tây Hà Nội' },
+    { key: 'ddh_b_dai_dien', label: 'Đại diện bên B', hint: 'Ghi cả "Ông / Bà"' },
+    { key: 'ddh_vat', label: 'Thuế VAT (%)', kind: 'num', placeholder: '0', hint: 'Ghi 0 hoặc để trống thì không có dòng VAT.' },
+    { key: 'ddh_tra_truoc', label: 'Thanh toán ngay sau khi chấp thuận đơn (đ)', kind: 'money', blank: true, hint: 'Để trống thì in chỗ chấm để ghi tay.' },
+    { key: 'ddh_giao_nhan', label: 'II. Điều khoản giao nhận', kind: 'area', wide: true, hint: 'Mỗi ý một dòng, bắt đầu bằng "- "; ý con bắt đầu bằng "+ ".' },
+    { key: 'ddh_thanh_toan', label: 'III. Điều khoản thanh toán (sau dòng số tiền thanh toán trước)', kind: 'area', wide: true }, NOTE];
   if (type === 'bien_ban') return [D, { key: 'place', label: 'Nơi lập biên bản', wide: true }, { key: 'handover_rep', label: 'Đại diện bên giao' },
     { key: 'driver_name', label: 'Bên vận chuyển / lái xe', kind: 'driver' }, { key: 'driver_phone', label: 'SĐT lái xe' }, { key: 'recv_party', label: 'Bên nhận hàng', wide: true },
     { key: 'recv_address', label: 'Địa chỉ giao hàng', wide: true }, { key: 'recv_phone', label: 'SĐT nhận hàng' }, { key: 'recv_name', label: 'Người nhận hàng' },
@@ -522,13 +531,46 @@ export function defaults(type, data, ds) {
   // Giấy chứng nhận xuất xưởng: đơn vị mua theo thông tin xuất hóa đơn của khách, địa điểm là nơi giao hàng
   const cert = type === 'cn_xuat_xuong' ? { cert_buyer: String(x.tax_name || o.customer_name || '').toUpperCase(), cert_address: x.tax_address || c.address || o.customer_address || '',
     cert_project: '', cert_site: data.orderInfo?.recv_address || o.customer_address || '', cert_result: 'Sản phẩm đủ tiêu chuẩn xuất xưởng.' } : {};
-  return { ...vat, ...cert,
+  return { ...vat, ...cert, ...(type === 'don_dat_hang' ? orderFormDefaults(data, prof, docDate) : {}),
     [`date_${type}`]: docDate, recv_phone: o.customer_phone || '', recv_address: o.customer_address || '', recv_name: o.customer_name || '', recv_party: o.customer_name || '',
     box_total: '', old_debt: String(Math.round(oldDebt)), note: o.note || '',
     place: type === 'phieu_xuat_kho' ? 'Kho hàng' : `kho hàng thuộc ${prof.legal_name || prof.name}`, handover_rep: prof.representative || '',
     driver_name: data.driver?.name || '', driver_phone: data.driver?.phone || '', vehicle: data.driver?.plate || '', id_no: data.driver?.id_no || '', goods_condition: DEFAULT_TEXTS.goods_condition, attach: '',
     // Hợp đồng vận chuyển: SĐT đại diện bên giao, thời gian vận chuyển (từ ngày chứng từ, tối đa 04 ngày), dòng thu cước dưới bảng hàng
     handover_phone: prof.phone || '', transit_from: docDate, transit_days: '04', freight_collect: 'THU VẬN CHUYỂN KHÁCH HÀNG',
+  };
+}
+
+// Đơn đặt hàng: điều khoản mặc định theo mẫu Word "Đơn đặt hàng" của công ty
+export const DDH_GIAO_NHAN = '- Hàng có sẵn tại kho và sẽ được giao ngay sau khi nhận đủ tiền đặt cọc.\n- Địa chỉ nhận hàng: Theo yêu cầu bên A\n- Bên B có trách nhiệm bốc hàng lên, bên A có trách nhiệm hạ hàng xuống.';
+export const DDH_THANH_TOAN = '- Số tiền còn lại thanh toán sau khi giao hàng (có thể chia làm nhiều đợt thanh toán).\n- Thanh toán: Chuyển khoản hoặc Tiền mặt.\n- Hồ sơ thanh toán bao gồm:\n+ Biên bản giao nhận hàng hóa có chữ ký của hai bên\n+ Giấy đề nghị thanh toán\n+ Hóa đơn giá trị gia tăng';
+// Chữ cái đầu không dấu: "TRƯỜNG XUÂN" → "TX"
+const initials = (s) => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[đĐ]/g, 'D').split(/\s+/).filter(Boolean).map((w) => w[0].toUpperCase()).join('');
+// Ký hiệu khách trong số đơn: công ty lấy hai chữ cuối của tên ("…THƯƠNG MẠI TRƯỜNG XUÂN" → TX), cá nhân bỏ "Anh / Chị / Ông / Bà"
+function custMark(name) {
+  const n = String(name || '').trim().replace(/^(anh|chị|ông|bà|cô|chú)\s+/i, '');
+  const w = n.split(/\s+/).filter(Boolean);
+  return initials((/^công ty/i.test(n) ? w.slice(-2) : w.slice(-3)).join(' '));
+}
+// Giá trị mặc định của đơn đặt hàng: bên A theo thông tin xuất hóa đơn của khách (hoặc hợp đồng của đơn), bên B theo đơn vị đứng tên
+function orderFormDefaults(data, prof, docDate) {
+  const o = data.o; const c = data.cust || {}; const x = custExtra(c); const k = data.k;
+  const [y, m, d] = String(docDate || '').slice(0, 10).split('-');
+  const legal = String(prof.legal_name || prof.name || '');
+  const unit = String(legal.split(/\s+/).pop()).slice(0, 2).toUpperCase() === 'HẢ' ? 'TH' : '';
+  const name = String(x.tax_name || o.customer_name || '').trim(); const mark = custMark(name);
+  const recv = String(data.orderInfo?.recv_address || '').trim();
+  return {
+    ddh_so: y ? `${d}${m}/${y}/ĐĐH${unit}${mark ? `-${mark}` : ''}` : '', ddh_a_ten: name.toUpperCase(),
+    ddh_a_dai_dien: k?.rep_name || x.tax_buyer || c.contact || '', ddh_a_chuc_vu: k?.rep_title || '',
+    ddh_a_dia_chi: x.tax_address || c.address || o.customer_address || '', ddh_a_mst: k?.tax_code || x.tax_code || '', ddh_a_dien_thoai: phoneFmt(o.customer_phone || c.phone),
+    ddh_a_tai_khoan: '', ddh_b_dai_dien: prof.representative || '',
+    // Thuế theo đơn; đơn chưa tính thuế: khách công ty (có mã số thuế) mặc định 8%
+    ddh_vat: String(Number(o.vat_rate) > 0 ? Number(o.vat_rate) : x.tax_code ? 8 : 0),
+    ddh_tra_truoc: Number(o.paid_net) > 0 ? String(Math.round(Number(o.paid_net))) : '',
+    // Địa chỉ nhận hàng đã sửa riêng cho đơn thì ghi vào điều khoản, không thì "Theo yêu cầu bên A" như mẫu
+    ddh_giao_nhan: recv && recv !== String(o.customer_address || '').trim() ? DDH_GIAO_NHAN.replace('Theo yêu cầu bên A', recv) : DDH_GIAO_NHAN,
+    ddh_thanh_toan: DDH_THANH_TOAN,
   };
 }
 

@@ -71,6 +71,15 @@ export const TOKEN_GROUPS = [
     T('Tong_Thanh_Toan', 'Tổng thanh toán', 'Tổng giá trị hóa đơn'), T('Tien_Coc_Da_Nhan', 'Tiền cọc đã nhận', 'Hóa đơn bán hàng: tiền cọc trừ trên hóa đơn — trống khi không có (dòng tự ẩn)'),
     T('Nhan_Da_Thanh_Toan', 'Nhãn đã thanh toán', '"Đã thanh toán"'), T('Da_Thanh_Toan', 'Đã thanh toán / đặt cọc', 'Hóa đơn: tiền cọc + các đợt thanh toán; đơn đặt hàng: tiền đã đặt cọc'),
     T('Con_Thanh_Toan', 'Còn thanh toán'), T('Con_Thanh_Toan_Bang_Chu', 'Còn thanh toán bằng chữ'),
+    T('Tong_Thanh_Toan_Bang_Chu', 'Tổng thanh toán bằng chữ'),
+  ] },
+  { id: 'don_dat_hang', label: 'Đơn đặt hàng', icon: 'order', tokens: [
+    T('So_Don_Dat_Hang', 'Số đơn đặt hàng', '"0912/2026/ĐĐHTH-TX"'), T('Ben_A_Ten', 'Tên bên A (bên đặt hàng)'),
+    T('Ben_A_Dai_Dien', 'Đại diện bên A', '"Ông ĐẶNG TRẦN NGỮ"'), T('Ben_A_Ky_Ten', 'Tên ký bên A', '"Đặng Trần Ngữ"'), T('Ben_A_Chuc_Vu', 'Chức vụ bên A'),
+    T('Ben_A_Dia_Chi', 'Địa chỉ bên A'), T('Ben_A_MST', 'Mã số thuế bên A'), T('Ben_A_Dien_Thoai', 'Điện thoại bên A'), T('Ben_A_Tai_Khoan', 'Tài khoản bên A'),
+    T('Ben_B_Dai_Dien', 'Đại diện bên B', '"Ông VŨ MẠNH HẢI"'), T('Ben_B_Ky_Ten', 'Tên ký bên B', '"Vũ Mạnh Hải"'),
+    T('Ghi_Chu_Don_Gia', 'Ghi chú đơn giá', '"Đơn giá trên đã bao gồm thuế GTGT và phí vận chuyển." (Cài đặt → Mẫu in)'),
+    T('Dieu_Khoan_Giao_Nhan', 'Điều khoản giao nhận'), T('Dieu_Khoan_Thanh_Toan', 'Điều khoản thanh toán', 'Dòng số tiền thanh toán trước và các ý tiếp theo'),
   ] },
   { id: 'dot_tt', label: 'Các đợt thanh toán (từng dòng)', icon: 'cash', pay: true, tokens: [
     T('Nhan_Dot_Thanh_Toan', 'Tên đợt thanh toán', '"Thanh toán đợt 1 (12/11/2026)" — dòng bảng chứa biến này lặp lại cho từng đợt, không có đợt nào thì bỏ dòng'),
@@ -114,7 +123,7 @@ export const TOKEN_GROUPS = [
 // Nhóm biến dùng được cho từng loại chứng từ
 const GOODS = ['don_vi', 'chung_tu', 'khach_hang', 'giao_nhan', 'hang_hoa', 'tong'];
 export const GROUPS_FOR = {
-  hoa_don: [...GOODS, 'dot_tt'], don_dat_hang: GOODS, bien_ban: GOODS, phieu_xuat_kho: GOODS, hd_van_chuyen: GOODS, phieu_dong_hang: GOODS,
+  hoa_don: [...GOODS, 'dot_tt'], don_dat_hang: [...GOODS, 'don_dat_hang'], bien_ban: GOODS, phieu_xuat_kho: GOODS, hd_van_chuyen: GOODS, phieu_dong_hang: GOODS,
   phieu_thu: ['don_vi', 'chung_tu', 'phieu'],
   de_nghi_tam_ung: ['don_vi', 'chung_tu', 'khach_hang', 'hop_dong'], de_nghi_tt: ['don_vi', 'chung_tu', 'khach_hang', 'hop_dong'],
   doi_chieu_sl: ['don_vi', 'chung_tu', 'khach_hang', 'hop_dong'], doi_chieu_tt: ['don_vi', 'chung_tu', 'khach_hang', 'hop_dong', 'tong'],
@@ -284,17 +293,65 @@ export function tokenValues(type, data, ds, info, sep = ',') {
   const money = isInv ? invoiceMoney(data.pays, { whole, deliveryId: data.d?.id }) : null;
   const paid = money ? money.total : Number(o.paid_net || 0);
   const old = isInv ? Number(info.old_debt || 0) : 0;
-  const total = goods - disc + old + ship + vat - ret; const due = total - paid;
+  const ddh = type === 'don_dat_hang' ? orderForm(data, info, N, legal, goods - disc, vat, ds) : null;
+  const vatX = ddh ? ddh.vat : vat;
+  const total = goods - disc + old + ship + vatX - ret; const due = total - paid;
   const pays = (money?.payments || []).map((p, i, ls) => ({ Nhan_Dot_Thanh_Toan: `${p.amount < 0 ? 'Hoàn tiền' : `Thanh toán đợt ${i + 1}`} (${dmy(p.date)})`,
     Ngay_Dot_Thanh_Toan: dmy(p.date), Tien_Dot_Thanh_Toan: N(p.amount) }));
   Object.assign(v, {
     Tong_Tien_Hang: N(goods), Tong_Tien_Hang_Bang_Chu: moneyWords(goods), Chiet_Khau: disc > 0 ? N(-disc) : '', No_Cu: N(old),
     Ten_VAT: Number(o.vat_rate) > 0 ? `VAT ${fmtNum(o.vat_rate)}%` : '', Tien_VAT: Number(o.vat_rate) > 0 ? N(vat) : '', Phi_Van_Chuyen: N(ship),
-    Hang_Tra_Lai: ret > 0 ? N(-ret) : '', Tong_Thanh_Toan: N(total), Nhan_Da_Thanh_Toan: 'Đã thanh toán', Da_Thanh_Toan: N(paid),
+    Hang_Tra_Lai: ret > 0 ? N(-ret) : '', Tong_Thanh_Toan: N(total), Tong_Thanh_Toan_Bang_Chu: moneyWords(total), Nhan_Da_Thanh_Toan: 'Đã thanh toán', Da_Thanh_Toan: N(paid),
     Tien_Coc_Da_Nhan: money?.deposit ? N(money.deposit) : '',
     Con_Thanh_Toan: N(due), Con_Thanh_Toan_Bang_Chu: moneyWords(due),
   });
+  // Đơn đặt hàng: dòng VAT theo thuế suất trên hộp in; tiền vận chuyển bằng 0 thì ẩn dòng
+  if (ddh) Object.assign(v, ddh.v, { Ten_VAT: ddh.rate ? `VAT ${fmtNum(ddh.rate)}%` : '', Tien_VAT: ddh.rate ? N(ddh.vat) : '', Phi_Van_Chuyen: ship > 0 ? N(ship) : '' });
   return { v, items, pays, due };
+}
+
+// ---------- Đơn đặt hàng (theo mẫu Word của công ty) ----------
+// "Ông Đặng Trần Ngữ" → đầu đơn "Ông ĐẶNG TRẦN NGỮ", chỗ ký "Đặng Trần Ngữ"
+const REP_RE = /^(ông|bà|anh|chị)\s+/i;
+const titleCase = (s) => String(s || '').toLowerCase().replace(/(^|\s)(\S)/g, (m, a, b) => a + b.toUpperCase());
+function repNames(raw) {
+  const t = String(raw || '').trim(); const m = t.match(REP_RE);
+  const name = t.replace(REP_RE, '').trim();
+  return { head: name ? `${m ? titleCase(m[1]) + ' ' : ''}${upper(name)}` : '', sign: titleCase(name) };
+}
+// Điều khoản nhiều dòng: "- " gạch đầu dòng, "+ " ý con thụt vào; **đậm**, *nghiêng*
+const DDH_P = 'font-size:13pt; line-height:1.5';
+function ddhTerms(lines) {
+  const rich = (x) => esc(x).replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>').replace(/\*(.+?)\*/g, '<em>$1</em>');
+  const html = lines.map((ln) => String(ln || '').trimEnd()).filter((ln) => ln.trim()).map((ln) => {
+    const t = ln.trim();
+    if (t.startsWith('+ ')) return `<p style="${DDH_P}; margin-left:1.2em; text-align:justify">+ ${rich(t.slice(2))}</p>`;
+    return `<p style="${DDH_P}; text-align:justify">${rich(t)}</p>`;
+  }).join('');
+  return html ? { h: html, block: true } : '';
+}
+function orderForm(data, info, N, legal, net, orderVat, ds) {
+  const o = data.o; const c = data.cust || {};
+  const rate = (() => { const x = Number(String(info.ddh_vat ?? '').replace(',', '.')); return Number.isFinite(x) && x > 0 ? x : 0; })();
+  // Đơn đã tính thuế cùng mức thì lấy đúng số của đơn, không thì tính trên tiền hàng sau chiết khấu
+  const vat = !rate ? 0 : Number(o.vat_rate) === rate ? orderVat : Math.round((net * rate) / 100);
+  const a = repNames(info.ddh_a_dai_dien); const b = repNames(info.ddh_b_dai_dien);
+  // Khách công ty: ô bên A để trống vẫn giữ nhãn để ghi tay
+  const keep = !!String(info.ddh_a_mst || '').trim() || /^công ty/i.test(String(info.ddh_a_ten || '').trim());
+  const k = (x) => String(x ?? '').trim() || (keep ? ' ' : '');
+  const pre = String(info.ddh_tra_truoc ?? '').trim(); const amt = Math.round(Number(pre) || 0);
+  const first = pre !== '' && amt > 0 ? `- Thanh toán ${N(amt)} đồng (Bằng chữ: ${moneyWords(amt)}) ngay sau khi chấp thuận đơn đặt hàng.`
+    : '- Thanh toán .................... đồng (Bằng chữ: ..................................................) ngay sau khi chấp thuận đơn đặt hàng.';
+  const ft = ds?.types?.don_dat_hang?.text?.order_footer;
+  return { rate, vat, v: {
+    So_Don_Dat_Hang: String(info.ddh_so || '').trim() || o.code, Ben_A_Ten: upper(info.ddh_a_ten || o.customer_name),
+    Ben_A_Dai_Dien: k(a.head), Ben_A_Ky_Ten: a.sign, Ben_A_Chuc_Vu: k(info.ddh_a_chuc_vu), Ben_A_Dia_Chi: k(info.ddh_a_dia_chi ?? (c.address || o.customer_address)),
+    Ben_A_MST: k(info.ddh_a_mst), Ben_A_Dien_Thoai: k(info.ddh_a_dien_thoai ?? phoneFmt(o.customer_phone)), Ben_A_Tai_Khoan: k(info.ddh_a_tai_khoan),
+    Ben_B_Dai_Dien: b.head, Ben_B_Ky_Ten: b.sign,
+    Ghi_Chu_Don_Gia: ft !== undefined && ft !== null ? ft : DEFAULT_TEXTS.order_footer,
+    Dieu_Khoan_Giao_Nhan: ddhTerms(String(info.ddh_giao_nhan ?? '').split('\n')),
+    Dieu_Khoan_Thanh_Toan: ddhTerms([first, ...String(info.ddh_thanh_toan ?? '').split('\n')]),
+  } };
 }
 
 // Hợp đồng vận chuyển: SĐT hai bên, thời gian vận chuyển (đến ngày trống = từ ngày + số ngày tối đa), điều khoản dựng sẵn

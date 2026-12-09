@@ -684,6 +684,7 @@ export function DocDialog({ kind, id, keys, type: type0, pay, page, onClose }) {
                       : f.kind === 'date' ? <DateInput value={v || ''} onChange={set} />
                       : f.kind === 'money' ? <NumInput value={v === '' || v === undefined ? null : Number(v)} onChange={(x) => set(x === null ? (f.blank ? '' : '0') : String(x))} />
                       : f.kind === 'select' ? <Select value={v || ''} onChange={(x) => set(x || '')} options={f.options} aria-label={f.label} />
+                      : f.kind === 'area' ? <TextArea value={v} onChange={set} rows={6} maxLength={3000} />
                       : f.kind === 'num' ? <Input value={v} onChange={(x) => set(x.replace(/[^\d]/g, ''))} inputMode="numeric" placeholder={f.placeholder} />
                       : <Input value={v} onChange={set} maxLength={500} placeholder={f.placeholder} />}
                   </Field>
