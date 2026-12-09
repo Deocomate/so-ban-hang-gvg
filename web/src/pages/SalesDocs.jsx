@@ -237,11 +237,14 @@ function WeightCalc() {
   return (
     <section className="section">
       <div className="section-head"><h3>Tính trọng lượng hàng</h3><Btn small icon="refresh" onClick={clear}>Xóa số</Btn></div>
-      <div className="sd-total">
-        <div><span className="muted">Tổng số viên / cặp</span><b>{fx(total.q, 0)}</b></div>
-        <div><span className="muted">Tổng số thùng</span><b>{fx(total.boxes)}</b></div>
-        <div><span className="muted">Tổng số cân</span><b>{fx(total.kg, 1)} kg</b></div>
-        <div><span className="muted">Quy ra tấn</span><b>{fx(total.kg / 1000, 3)} tấn</b></div>
+      <div className="sd-sum">
+        <div className="sd-total">
+          <div><span className="muted">Tổng số viên / cặp</span><b>{fx(total.q, 0)}</b></div>
+          <div><span className="muted">Tổng số thùng</span><b>{fx(total.boxes)}</b></div>
+          <div><span className="muted">Tổng số cân</span><b>{fx(total.kg, 1)} kg</b></div>
+          <div><span className="muted">Quy ra tấn</span><b>{fx(total.kg / 1000, 3)} tấn</b></div>
+        </div>
+        <Drivers kg={total.kg} />
       </div>
       <Tabs tabs={KINDS.map((x) => ({ value: x.k, label: x.label }))} value={kind} onChange={setKind} />
       <div className="muted small">Nhập số viên từng loại (hoặc nhập diện tích mái và chiều dài diềm để tự tính số viên theo định mức). Số thùng = số viên ÷ viên/thùng; số cân = số thùng × kg/thùng.</div>
@@ -263,6 +266,31 @@ function WeightCalc() {
         <CalcTable rows={K.extra} sub={lines.filter((l) => l.size === 'extra')} n={n} setN={setN} k={(i) => key('extra', i)} /></div>}
       {kind !== 'gom-hn' && <Note>Ngói cỡ đại (XL, 15 cặp/m²) chưa có số cân trong bảng tính — hỏi xưởng khi cần.</Note>}
     </section>
+  );
+}
+
+// Lái xe hay chở hàng và loại xe; fits(kg): xe hợp với khối lượng đang tính (gợi ý, người bán tự quyết)
+const DRIVERS = [
+  { name: 'Nguyễn An Giang', phone: '0977.937.690', car: 'Xe 7 tấn', fits: (kg) => kg > 2500 && kg <= 7000 },
+  { name: 'Tâm Shipper', phone: '0335.895.555', car: 'Xe máy chở chuyến hoặc xe ghép Hà Nội', fits: (kg) => kg < 500 },
+  { name: 'Đào Trọng Thực', phone: '0989.672.271', car: 'Xe 5 tạ đến 2,5 tấn', fits: (kg) => kg >= 500 && kg <= 2500 },
+];
+function Drivers({ kg }) {
+  return (
+    <div className="sd-drivers">
+      <div className="sd-drivers-title">Lái xe</div>
+      {DRIVERS.map((d) => {
+        const hit = kg > 0 && d.fits(kg);
+        return (
+          <div key={d.name} className={`sd-driver${hit ? ' hit' : ''}`}>
+            <div className="grow"><b>{d.name}</b> <a className="muted small" href={`tel:${d.phone.replace(/\D/g, '')}`}>{d.phone}</a>
+              <div className="small">{d.car}</div></div>
+            {hit && <span className="sd-fit">Hợp xe</span>}
+          </div>
+        );
+      })}
+      {kg > 7000 && <div className="small muted">Hàng trên 7 tấn: chia nhiều chuyến.</div>}
+    </div>
   );
 }
 

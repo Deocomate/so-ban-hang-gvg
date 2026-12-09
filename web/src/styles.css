@@ -1817,3 +1817,13 @@ body { font-size: 13px; line-height: 1.45; }
 .sd-total > div { background: var(--accent-2); border-radius: var(--r); padding: 10px 12px; display: flex; flex-direction: column; gap: 2px; }
 .sd-total b { font-size: 18px; font-variant-numeric: tabular-nums; }
 @media (max-width: 900px) { .sd-info { grid-template-columns: minmax(0, 1fr); } .sd-total { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.sd-sum { display: grid; grid-template-columns: minmax(0, 3fr) minmax(260px, 2fr); gap: 8px; align-items: stretch; }
+.sd-sum .sd-total { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.sd-drivers { border: 1px solid var(--line); border-radius: var(--r); padding: 8px 10px; display: flex; flex-direction: column; gap: 4px; }
+.sd-drivers-title { font-weight: 600; color: var(--accent); }
+.sd-driver { display: flex; align-items: center; gap: 8px; padding: 5px 6px; border-radius: 7px; border-top: 1px solid var(--line); }
+.sd-driver:first-of-type { border-top: 0; }
+.sd-driver a { color: var(--muted); text-decoration: none; }
+.sd-driver.hit { background: var(--accent-2); border-top-color: transparent; }
+.sd-fit { flex: none; font-size: 12px; font-weight: 600; color: var(--action-ink); background: var(--action); border-radius: 99px; padding: 2px 8px; }
+@media (max-width: 900px) { .sd-sum { grid-template-columns: minmax(0, 1fr); } }
