@@ -237,6 +237,12 @@ function WeightCalc() {
   return (
     <section className="section">
       <div className="section-head"><h3>Tính trọng lượng hàng</h3><Btn small icon="refresh" onClick={clear}>Xóa số</Btn></div>
+      <div className="sd-total">
+        <div><span className="muted">Tổng số viên / cặp</span><b>{fx(total.q, 0)}</b></div>
+        <div><span className="muted">Tổng số thùng</span><b>{fx(total.boxes)}</b></div>
+        <div><span className="muted">Tổng số cân</span><b>{fx(total.kg, 1)} kg</b></div>
+        <div><span className="muted">Quy ra tấn</span><b>{fx(total.kg / 1000, 3)} tấn</b></div>
+      </div>
       <Tabs tabs={KINDS.map((x) => ({ value: x.k, label: x.label }))} value={kind} onChange={setKind} />
       <div className="muted small">Nhập số viên từng loại (hoặc nhập diện tích mái và chiều dài diềm để tự tính số viên theo định mức). Số thùng = số viên ÷ viên/thùng; số cân = số thùng × kg/thùng.</div>
       {Object.entries(K.sizes).map(([size, rows]) => {
@@ -255,12 +261,6 @@ function WeightCalc() {
       })}
       {K.extra && <div className="sd-calc"><div className="sd-calc-head"><b className="grow">Hàng khác</b></div>
         <CalcTable rows={K.extra} sub={lines.filter((l) => l.size === 'extra')} n={n} setN={setN} k={(i) => key('extra', i)} /></div>}
-      <div className="sd-total">
-        <div><span className="muted">Tổng số viên / cặp</span><b>{fx(total.q, 0)}</b></div>
-        <div><span className="muted">Tổng số thùng</span><b>{fx(total.boxes)}</b></div>
-        <div><span className="muted">Tổng số cân</span><b>{fx(total.kg, 1)} kg</b></div>
-        <div><span className="muted">Quy ra tấn</span><b>{fx(total.kg / 1000, 3)} tấn</b></div>
-      </div>
       {kind !== 'gom-hn' && <Note>Ngói cỡ đại (XL, 15 cặp/m²) chưa có số cân trong bảng tính — hỏi xưởng khi cần.</Note>}
     </section>
   );
