@@ -845,6 +845,19 @@ create table if not exists customer_files (
 );
 create index if not exists customer_files_idx on customer_files (customer_id, parent_id);
 
+-- ---------- GIẤY TỜ SOẠN THEO KHÁCH (khách công ty): hợp đồng nguyên tắc, đề nghị thanh toán, biên bản xác nhận công nợ ----------
+-- Mỗi khách giữ bản soạn gần nhất của từng loại: các trường đã điền và nội dung sửa trực tiếp (null = dựng từ mẫu)
+create table if not exists customer_docs (
+  id text primary key,
+  book_id text not null references books(id) on delete cascade,
+  customer_id text not null references customers(id) on delete cascade,
+  type text not null check (type in ('hdnt','dntt','xncn')),
+  fields text not null default '{}',
+  body_html text,
+  updated_by text, updated_at text not null,
+  unique (customer_id, type)
+);
+
 -- ---------- GIẤY TỜ THEO ĐƠN HÀNG (hợp đồng, biên bản giao hàng, CN xuất xưởng, hóa đơn VAT) ----------
 -- Mỗi dòng là một tệp tải lên, một link hoặc một dấu "đã có bản giấy" cho một giấy tờ của đơn, theo bên mình hoặc bản đối tác ký gửi lại
 create table if not exists order_doc_files (

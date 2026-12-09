@@ -181,7 +181,7 @@ export default function ContractWriter({ id: id0, order_id, onClose }) {
 }
 
 // Trình soạn văn bản chuẩn (TipTap) trên trang A4: sửa tự do mọi chữ, bảng, định dạng của hợp đồng
-function DirectEditor({ html, base, margin, onChange, readOnly, edited, onReset }) {
+export function DirectEditor({ html, base, margin, onChange, readOnly, edited, onReset }) {
   const { toast } = useApp();
   const [grid, setGrid] = useState(true);
   const [, repaint] = useReducer((x) => x + 1, 0);

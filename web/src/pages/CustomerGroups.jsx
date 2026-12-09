@@ -99,6 +99,8 @@ export function CustomerGroupsPage() {
           { key: 'g', label: 'Giấy tờ', render: (c) => (!c.docs ? <span className="muted small">—</span>
             : <button className="link-btn" onClick={(e) => { e.stopPropagation(); setDocsOf(c); }} title="Kiểm tra giấy tờ các đơn của khách">
               {c.docs.miss ? <Pill tone="bad">{c.docs.miss}/{c.docs.n} đơn thiếu</Pill> : <Pill tone="good">{c.docs.n} đơn đủ</Pill>}</button>) },
+          // Khách công ty: lập hợp đồng nguyên tắc, đề nghị thanh toán, biên bản xác nhận công nợ
+          ...(companies ? [{ key: 'hd', label: 'Hợp đồng công ty', render: (c) => (c.company ? <button className="link-btn small" onClick={(e) => { e.stopPropagation(); open('company-doc', { customer_id: c.id }); }}>HĐNT · Đề nghị TT · XN công nợ</button> : null) }] : []),
         ]} />}
       {docsOf && <Modal title={`Giấy tờ đơn hàng · ${docsOf.name}`} onClose={() => setDocsOf(null)} size="xl" footer={<Btn onClick={() => setDocsOf(null)}>Đóng</Btn>}>
         <DocsBoardMini params={{ customer_id: docsOf.id }} showCustomer={false} />

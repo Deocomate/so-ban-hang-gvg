@@ -33,6 +33,8 @@ import { OrderDocsDialog, DocFilePreview } from './OrderDocs.jsx';
 import { PickOrderDialog, EodDialog, KeysDialog } from '../components/PosMenu.jsx';
 const ContractWriterLazy = React.lazy(() => import('./ContractWriter.jsx'));
 // Trình soạn hợp đồng nạp riêng (kèm trình soạn văn bản) khi mở lần đầu
+const CompanyDocWriterLazy = React.lazy(() => import('./CompanyDocWriter.jsx'));
+const CompanyDocWriter = (p) => <Suspense fallback={<Modal title="Giấy tờ khách công ty" onClose={p.onClose}><Loading /></Modal>}><CompanyDocWriterLazy {...p} /></Suspense>;
 const ContractWriter = (p) => <Suspense fallback={<Modal title="Soạn hợp đồng" onClose={p.onClose}><Loading /></Modal>}><ContractWriterLazy {...p} /></Suspense>;
 import { orderTransferContent } from '../lib/vietqr.js';
 
@@ -48,7 +50,7 @@ const MAP = {
   'bank-txn': BankTxnDialog, 'bank-sim': BankSimDialog,
   driver: DriverForm, trip: TripForm, 'pay-driver': PayDriverDialog, 'quote-form': QuoteForm, quote: QuoteDetail,
   'contract-form': ContractForm, contract: ContractDetail, 'tax-invoice': TaxInvoiceForm,
-  'order-docs': OrderDocsDialog, 'doc-file': DocFilePreview, 'contract-writer': ContractWriter,
+  'order-docs': OrderDocsDialog, 'doc-file': DocFilePreview, 'contract-writer': ContractWriter, 'company-doc': CompanyDocWriter,
   'pos-pick-order': PickOrderDialog, 'pos-eod': EodDialog, 'pos-keys': KeysDialog,
 };
 

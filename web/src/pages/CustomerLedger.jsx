@@ -7,6 +7,7 @@ import { useKhCredits, withCredit } from '../lib/kh-debts.js';
 import { TIME_PRESETS, presetRange } from '../components/DocFilters.jsx';
 import { CustomerFiles } from './CustomerFiles.jsx';
 import { CustomerDocsWorkspace } from './OrderDocs.jsx';
+import { isCompany } from '../lib/docs/model.js';
 import { PaymentDetail } from './Cash.jsx';
 import { SaleDetail } from './OrderInvoice.jsx';
 import { SalesReturnDetail } from './SalesReturn.jsx';
@@ -55,6 +56,7 @@ export function CustomerDetail({ id, onClose }) {
         { value: 'info', label: 'Thông tin' },
         { value: 'orders', label: 'Lịch sử bán / trả hàng' },
         ...(seeLedger ? [{ value: 'ledger', label: 'Nợ cần thu từ khách' }] : []),
+        ...(isCompany(c, settings) ? [{ value: 'company', label: 'Hợp đồng công ty' }] : []),
         { value: 'docs', label: 'Giấy tờ đơn hàng' },
         { value: 'files', label: 'Tài liệu' },
       ]} />
@@ -99,6 +101,7 @@ export function CustomerDetail({ id, onClose }) {
       </>}
       {tab === 'orders' && <OrdersTab id={id} L={L} c={c} />}
       {tab === 'ledger' && <LedgerTab id={id} />}
+      {tab === 'company' && <CompanyDocsTab id={id} />}
       {tab === 'docs' && <CustomerDocsTab id={id} />}
       {tab === 'files' && <CustomerFiles customerId={id} customerName={c.name} />}
     </Modal>
@@ -235,6 +238,37 @@ function OrdersTab({ id, L, c }) {
       {L && iq.all && Math.abs(sumOwing - c.receivable) >= 1 && <Note>
         Còn nợ theo hóa đơn {money(sumOwing)}, nhưng nợ hiện tại của khách là {money(c.receivable)}. Chênh lệch do {why.length ? why.join(', ') : 'tiền thu chưa gắn vào hóa đơn'}.
       </Note>}
+    </div>
+  );
+}
+
+// ---------- Thẻ Hợp đồng công ty ----------
+// Giấy tờ theo khách công ty (không gắn một đơn): hợp đồng nguyên tắc, đề nghị thanh toán gộp nhiều đơn, biên bản xác nhận công nợ
+const COMPANY_PAPERS = [
+  ['hdnt', 'Hợp đồng nguyên tắc', 'Ký khung một lần cho cả quá trình mua bán; từng lần mua lập đơn đặt hàng / hợp đồng riêng.'],
+  ['dntt', 'Giấy đề nghị thanh toán', 'Theo hợp đồng nguyên tắc: gộp nhiều đơn đặt hàng, trừ các lần đã thanh toán, ra số còn phải trả.'],
+  ['xncn', 'Biên bản xác nhận công nợ', 'Chốt công nợ đầu kỳ, phát sinh, đã thanh toán và số còn nợ đến một ngày.'],
+];
+function CompanyDocsTab({ id }) {
+  const { open, rpc } = useApp();
+  const [saved, setSaved] = useState({});
+  useEffect(() => {
+    let alive = true;
+    Promise.all(COMPANY_PAPERS.map(([t]) => rpc('get_customer_doc', { customer_id: id, type: t }).catch(() => null)))
+      .then((r) => alive && setSaved(Object.fromEntries(COMPANY_PAPERS.map(([t], i) => [t, r[i]]))));
+    return () => { alive = false; };
+  }, [id]);
+  return (
+    <div className="stack">
+      <div className="muted small">Các mẫu giấy tờ cho khách công ty. Thông tin hai bên điền một lần ở hợp đồng nguyên tắc, đề nghị thanh toán và biên bản dùng lại.</div>
+      <div className="kind-cards">
+        {COMPANY_PAPERS.map(([t, label, sub]) => (
+          <button key={t} type="button" className="kind-card" onClick={() => open('company-doc', { customer_id: id, type: t })}>
+            <b>{label}</b><span className="small muted">{sub}</span>
+            <span className="small">{saved[t]?.updated_at ? `Đã soạn · lưu ${dmy(String(saved[t].updated_at).slice(0, 10))}` : 'Chưa soạn — bấm để lập'}</span>
+          </button>
+        ))}
+      </div>
     </div>
   );
 }
