@@ -39,6 +39,7 @@ import { OrderDocsPage } from './pages/OrderDocs.jsx';
 import { LoyaltyPage } from './pages/Loyalty.jsx';
 import { ShiftsPage } from './pages/Shifts.jsx';
 import { SalesDocsPage } from './pages/SalesDocs.jsx';
+import { SupplierBuysPage } from './pages/SupplierBuys.jsx';
 
 // Mục danh mục / kho chỉ hiện với người có quyền liên quan (any = có ít nhất một quyền). Nhân viên chỉ bán hàng / thu chi không thấy các mục này;
 // khi lên đơn vẫn tìm hàng, chọn / thêm / sửa khách ngay trên màn hình tạo đơn.
@@ -63,6 +64,7 @@ const PAGES = [
   { id: 'lai-xe', label: 'Lái xe & công nợ', icon: 'truck', perm: 'xem_ban_hang', comp: DriversPage },
   { id: 'nhap-hang', label: 'Nhập hàng', icon: 'import', perm: 'xem_nhap_hang', comp: PurchasesPage },
   { id: 'dat-hang-nhap', label: 'Đặt hàng nhập', icon: 'truck', perm: 'xem_nhap_hang', comp: PurchaseOrdersPage },
+  { id: 'thanh-hai-xuong', label: 'Thanh Hải Xưởng', icon: 'kiln', perm: 'xem_nhap_hang', comp: SupplierBuysPage },
   { id: 'hoa-don-vao', label: 'Hóa đơn đầu vào', icon: 'receipt', perm: 'xem_bao_cao', comp: InputInvoicesPage },
   { id: 'tra-nhap', label: 'Trả hàng nhập', icon: 'return', perm: 'xem_nhap_hang', comp: SupplierReturnsPage },
   { id: 'mua-dich-vu', label: 'Mua dịch vụ', icon: 'wrench', perm: 'xem_chi_phi', comp: ServicePurchasesPage },
@@ -104,7 +106,7 @@ const MENU = [
   { label: 'Khách hàng', icon: 'users', groups: [{ title: 'Khách hàng', items: ['khach-hang', 'nhom-khach', 'khuyen-mai'] }] },
   { label: 'Mua hàng', icon: 'truck', groups: [
     { title: 'Nhà cung cấp', items: ['nha-cung-cap', 'cong-no-ncc', 'hoa-don-vao'] },
-    { title: 'Mua hàng', items: ['nhap-hang', 'tra-nhap', 'dat-hang-nhap'] },
+    { title: 'Mua hàng', items: ['nhap-hang', 'tra-nhap', 'dat-hang-nhap', 'thanh-hai-xuong'] },
     { title: 'Mua dịch vụ', items: ['mua-dich-vu'] },
   ] },
   { label: 'Sổ quỹ', icon: 'wallet', items: ['thu-chi', 'tien-ve', 'chi-phi', 'ket-ca'] },

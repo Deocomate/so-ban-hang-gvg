@@ -394,6 +394,34 @@ export function rpt_factory(p) {
   return { days, lines: lines.map((l) => ({ ...l, stopped: l.cancelled_qty > 0 && l.remaining === 0, moves: byLine.get(l.id) || {} })) };
 }
 
+// ---------- NHẬP HÀNG THEO NHÀ CUNG CẤP (mặc định xưởng): từng dòng hàng đã nhận trong năm, kèm khách của đơn bán liên quan ----------
+// Số lượng, đơn giá theo đơn vị đã chọn trên đơn nhập; đơn giá là giá đã trừ giảm giá. Lần nhận đã hủy không tính.
+export function rpt_supplier_buys(p) {
+  const b = p.book_id;
+  requirePerm(b, 'xem_nhap_hang');
+  const year = Number(p.year) || Number(today().slice(0, 4));
+  const o = { b, d1: `${year}-01-01`, d2: `${year}-12-31` };
+  const suppliers = allN(`select s.id, s.code, s.name, count(distinct g.id) as receipts from suppliers s
+      left join purchase_orders po on po.supplier_id = s.id
+      left join goods_receipts g on g.po_id = po.id and g.cancelled_at is null and g.receipt_date between @d1 and @d2
+    where s.book_id = @b and (s.active or g.id is not null) group by s.id order by s.name`, o);
+  const sid = suppliers.find((s) => s.id === p.supplier_id)?.id
+    || suppliers.find((s) => /xưởng/i.test(s.name))?.id || suppliers.find((s) => s.receipts > 0)?.id || suppliers[0]?.id || null;
+  const lines = sid ? allN(`select x.id, g.id as receipt_id, g.code as receipt_code, g.receipt_date as day, po.id as po_id, po.code as po_code,
+      coalesce(so1.id, so2.id, so3.id, so4.id) as order_id, coalesce(c1.name, c2.name, c3.name, c4.name) as customer_name,
+      p.name as product_name, coalesce(nullif(l.unit_name, ''), p.unit) as unit, coalesce(nullif(l.unit_conv, 0), 1) as conv, x.qty as base_qty, x.unit_cost
+    from goods_receipt_lines x join goods_receipts g on g.id = x.receipt_id join purchase_orders po on po.id = g.po_id
+      join purchase_order_lines l on l.id = x.po_line_id join products p on p.id = x.product_id
+      left join sales_order_lines sl on sl.id = l.sales_order_line_id left join sales_orders so1 on so1.id = sl.order_id left join customers c1 on c1.id = so1.customer_id
+      left join sales_orders so2 on so2.id = po.sales_order_id left join customers c2 on c2.id = so2.customer_id
+      left join sales_orders so3 on so3.id = po.src_order_id left join customers c3 on c3.id = so3.customer_id
+      left join deliveries dl on dl.id = po.src_delivery_id left join sales_orders so4 on so4.id = dl.order_id left join customers c4 on c4.id = so4.customer_id
+    where g.book_id = @b and po.supplier_id = @sid and g.cancelled_at is null and g.receipt_date between @d1 and @d2
+    order by g.receipt_date, g.code, l.line_no`, { ...o, sid }) : [];
+  return { year, supplier_id: sid, suppliers,
+    lines: lines.map(({ conv, base_qty, unit_cost, ...l }) => ({ ...l, qty: rnd(base_qty / conv, 4), price: rnd(unit_cost * conv, 2), amount: rnd(base_qty * unit_cost) })) };
+}
+
 // ---------- BÁO CÁO CUỐI NGÀY ----------
 // Một ngày: lãi lỗ tóm tắt, các lần giao (bán), trả hàng, đơn mới, hàng bán theo mặt hàng, thu chi theo quỹ
 export function rpt_end_of_day(p) {

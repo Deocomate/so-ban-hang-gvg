@@ -1,0 +1,152 @@
+// Mua hàng → Thanh Hải Xưởng: hàng nhập từ xưởng theo từng tháng giống bảng tính "NHẬP HÀNG T03.2026" của cửa hàng
+// (Ngày, Khách hàng, Tên hàng, ĐVT, Số lượng, Đơn giá, Thành tiền, tổng tiền ở đầu) và bảng tổng hợp cả năm.
+// Mặc định xem nhà cung cấp có tên "Xưởng"; đổi được sang nhà cung cấp khác.
+import React, { useMemo, useState } from 'react';
+import { useApp, useRpcData } from '../lib/store.jsx';
+import { money, qty as fq, dmy, todayVN } from '../lib/format.js';
+import { exportXlsx } from '../lib/excel.js';
+import { Btn, Select, Loading, ErrorBox, Table, Section } from '../components/ui.jsx';
+
+const LS_KEY = 'gomsu.supplier_buys_supplier';
+const lsGet = () => { try { return localStorage.getItem(LS_KEY) || ''; } catch (e) { return ''; } };
+const lsSet = (v) => { try { localStorage.setItem(LS_KEY, v); } catch (e) { /* bỏ qua */ } };
+const MONTHS = Array.from({ length: 12 }, (_, i) => i + 1);
+const monthOf = (l) => Number(l.day.slice(5, 7));
+const sum = (list, k = 'amount') => list.reduce((t, x) => t + (x[k] || 0), 0);
+const pad = (m) => String(m).padStart(2, '0');
+
+// Cộng dồn theo khóa (mặt hàng + ĐVT, hoặc khách hàng)
+function groupBy(lines, keyOf, init) {
+  const m = new Map();
+  for (const l of lines) {
+    const k = keyOf(l);
+    const g = m.get(k) || { key: k, ...init(l), qty: 0, amount: 0, receipts: new Set() };
+    g.qty += l.qty; g.amount += l.amount; g.receipts.add(l.receipt_id);
+    m.set(k, g);
+  }
+  return [...m.values()].map((g) => ({ ...g, receipts: g.receipts.size })).sort((a, b) => b.amount - a.amount);
+}
+
+export function SupplierBuysPage() {
+  const { open } = useApp();
+  const today = todayVN();
+  const thisYear = Number(today.slice(0, 4));
+  const [year, setYear] = useState(thisYear);
+  const [month, setMonth] = useState(Number(today.slice(5, 7))); // 0 = tổng hợp cả năm
+  const [sid, setSid] = useState(lsGet);
+  const { data: d, error } = useRpcData('rpt_supplier_buys', { year, supplier_id: sid || null });
+  const pick = (v) => { setSid(v); lsSet(v); };
+  const sup = d?.suppliers.find((s) => s.id === d.supplier_id);
+  const supName = sup?.name || 'Thanh Hải Xưởng';
+  const years = useMemo(() => Array.from({ length: 6 }, (_, i) => thisYear - i).map((y) => ({ value: y, label: `Năm ${y}` })), [thisYear]);
+  const supOpts = useMemo(() => (d?.suppliers || []).map((s) => ({ value: s.id, label: s.name + (s.receipts ? ` — ${s.receipts} lần nhập` : '') })), [d]);
+
+  const lines = d?.lines || [];
+  const byMonth = useMemo(() => MONTHS.map((m) => {
+    const ls = lines.filter((l) => monthOf(l) === m);
+    return { key: m, month: m, lines: ls, receipts: new Set(ls.map((l) => l.receipt_id)).size, customers: new Set(ls.map((l) => l.customer_name).filter(Boolean)).size, amount: sum(ls) };
+  }), [lines]);
+  const shown = month ? byMonth[month - 1].lines : lines;
+  const total = sum(shown);
+  const products = useMemo(() => groupBy(lines, (l) => `${l.product_name}|${l.unit}`, (l) => ({ product_name: l.product_name, unit: l.unit })), [lines]);
+  const customers = useMemo(() => groupBy(lines, (l) => l.customer_name || '', (l) => ({ customer_name: l.customer_name })), [lines]);
+
+  // Như bảng tính: ngày và tên khách chỉ ghi ở dòng đầu của mỗi lần nhập
+  let last = null;
+  const rows = shown.map((l) => { const first = l.receipt_id !== last; last = l.receipt_id; return { ...l, first }; });
+  const openPo = (r) => r.po_id && open('po', { id: r.po_id });
+
+  const lineCols = [{ key: 'day', label: 'Ngày', type: 'date' }, { key: 'customer_name', label: 'Khách hàng' }, { key: 'product_name', label: 'Tên hàng', width: 50 },
+    { key: 'unit', label: 'ĐVT' }, { key: 'qty', label: 'Số lượng' }, { key: 'price', label: 'Đơn giá' }, { key: 'amount', label: 'Thành tiền', width: 14 }, { key: 'receipt_code', label: 'Phiếu nhập' }];
+  const withTotal = (ls) => [...ls, { product_name: 'TỔNG CỘNG', amount: sum(ls) }];
+  const doExport = () => exportXlsx(`nhap-hang-${supName}-${year}.xlsx`, [
+    { name: `Tổng hợp ${year}`, rows: [...byMonth.map((m) => ({ m: `Tháng ${m.month}`, receipts: m.receipts, lines: m.lines.length, amount: m.amount })),
+      { m: `Cả năm ${year}`, receipts: sum(byMonth, 'receipts'), lines: lines.length, amount: sum(lines) }],
+    columns: [{ key: 'm', label: 'Tháng' }, { key: 'receipts', label: 'Số lần nhập' }, { key: 'lines', label: 'Số dòng hàng' }, { key: 'amount', label: 'Thành tiền', width: 16 }] },
+    { name: 'Theo mặt hàng', rows: withTotal(products), columns: [{ key: 'product_name', label: 'Tên hàng', width: 50 }, { key: 'unit', label: 'ĐVT' }, { key: 'qty', label: 'Số lượng' }, { key: 'amount', label: 'Thành tiền', width: 16 }] },
+    { name: 'Theo khách hàng', rows: withTotal(customers).map((c) => ({ ...c, customer_name: c.product_name === 'TỔNG CỘNG' ? 'TỔNG CỘNG' : c.customer_name || '(không theo đơn khách)' })),
+      columns: [{ key: 'customer_name', label: 'Khách hàng', width: 30 }, { key: 'receipts', label: 'Số lần nhập' }, { key: 'amount', label: 'Thành tiền', width: 16 }] },
+    ...byMonth.filter((m) => m.lines.length).map((m) => ({ name: `T${pad(m.month)}.${year}`, rows: withTotal(m.lines), columns: lineCols })),
+  ]);
+
+  return (
+    <div className="stack">
+      <div className="page-head">
+        <div className="grow"><h1 className="page-title">{supName}</h1>
+          <div className="page-sub">Hàng nhập từ xưởng theo từng tháng (ngày, khách, tên hàng, số lượng, đơn giá, thành tiền) và tổng hợp cả năm.</div></div>
+        <div className="row gap-s wrap">
+          {supOpts.length > 1 && <Select value={d?.supplier_id || ''} onChange={pick} options={supOpts} style={{ minWidth: 240 }} />}
+          <Select value={year} onChange={(v) => setYear(Number(v))} options={years} />
+          {d && <Btn icon="dl" onClick={doExport}>Xuất Excel</Btn>}
+        </div>
+      </div>
+      <ErrorBox error={error} />
+      {!d && !error && <Loading />}
+      {d && <>
+        <div className="seg dbb-months" role="tablist">
+          <button type="button" className={month === 0 ? 'on' : ''} onClick={() => setMonth(0)}>Cả năm</button>
+          {MONTHS.map((m) => <button type="button" key={m} className={month === m ? 'on' : ''} onClick={() => setMonth(m)}>T{m}</button>)}
+        </div>
+
+        {month > 0 && (
+          <section className="dbb-panel sbuy-month">
+            <div className="dbb-bar"><span>NHẬP HÀNG T{pad(month)}.{year}</span><b>{money(total)}</b></div>
+            <Table dense rowKey="id" rows={rows} onRow={openPo} empty={`Không nhập hàng trong tháng ${month}/${year}`}
+              rowClass={(r) => (r.first ? 'sbuy-first' : '')}
+              columns={[
+                { key: 'd', label: 'Ngày', className: 'nowrap', render: (r) => (r.first ? dmy(r.day) : '') },
+                { key: 'c', label: 'Khách hàng', render: (r) => (r.first ? (r.customer_name ? <b>{r.customer_name}</b> : <span className="muted">—</span>) : '') },
+                { key: 'p', label: 'Tên hàng', render: (r) => r.product_name },
+                { key: 'u', label: 'ĐVT', render: (r) => r.unit },
+                { key: 'q', label: 'Số lượng', align: 'right', render: (r) => fq(r.qty) },
+                { key: 'pr', label: 'Đơn giá', align: 'right', render: (r) => money(r.price) },
+                { key: 'a', label: 'Thành tiền', align: 'right', render: (r) => <b>{money(r.amount)}</b> },
+              ]}
+              foot={rows.length ? { d: <b>Tổng tháng {month}</b>, a: <b>{money(total)}</b> } : null} />
+          </section>
+        )}
+
+        {month === 0 && <>
+          <div className="kpis kpis-4">
+            <div className="kpi key"><span className="kpi-label">Tổng nhập năm {year}</span><span className="kpi-value">{money(total)}</span><span className="kpi-sub">{supName}</span></div>
+            <div className="kpi"><span className="kpi-label">Số lần nhập</span><span className="kpi-value">{fq(sum(byMonth, 'receipts'))}</span><span className="kpi-sub">{fq(lines.length)} dòng hàng</span></div>
+            <div className="kpi"><span className="kpi-label">Khách hàng có đơn</span><span className="kpi-value">{fq(customers.filter((c) => c.customer_name).length)}</span></div>
+            <div className="kpi"><span className="kpi-label">Bình quân mỗi tháng có nhập</span><span className="kpi-value">{money(byMonth.some((m) => m.amount) ? total / byMonth.filter((m) => m.amount).length : 0)}</span></div>
+          </div>
+          <Section title={`Tổng hợp 12 tháng năm ${year}`} className="dbb-year">
+            <div className="muted small">Bấm vào một tháng để xem chi tiết.</div>
+            <Table dense rowKey="key" rows={byMonth} onRow={(r) => setMonth(r.month)} rowClass={(r) => (r.lines.length ? '' : 'dbb-empty')}
+              columns={[
+                { key: 'm', label: 'Tháng', render: (r) => <b>Tháng {r.month}</b> },
+                { key: 'r', label: 'Số lần nhập', align: 'right', render: (r) => (r.receipts ? fq(r.receipts) : '—') },
+                { key: 'l', label: 'Số dòng hàng', align: 'right', render: (r) => (r.lines.length ? fq(r.lines.length) : '—') },
+                { key: 'c', label: 'Số khách', align: 'right', render: (r) => (r.customers ? fq(r.customers) : '—') },
+                { key: 'a', label: 'Thành tiền', align: 'right', render: (r) => (r.amount ? <b>{money(r.amount)}</b> : '—') },
+                { key: 'p', label: 'Tỷ trọng', align: 'right', render: (r) => (r.amount && total ? `${Math.round((r.amount / total) * 1000) / 10}%` : '') },
+              ]}
+              foot={{ m: <b>Cả năm {year}</b>, r: <b>{fq(sum(byMonth, 'receipts'))}</b>, l: <b>{fq(lines.length)}</b>, a: <b>{money(total)}</b>, p: total ? '100%' : '' }} />
+          </Section>
+          <div className="dbb-grid">
+            <section className="dbb-panel">
+              <div className="dbb-bar"><span>THEO MẶT HÀNG</span><b>{money(total)}</b></div>
+              <Table dense rowKey="key" rows={products} empty={`Không nhập hàng trong năm ${year}`} columns={[
+                { key: 'p', label: 'Tên hàng', render: (r) => r.product_name },
+                { key: 'u', label: 'ĐVT', render: (r) => r.unit },
+                { key: 'q', label: 'Số lượng', align: 'right', render: (r) => fq(r.qty) },
+                { key: 'a', label: 'Thành tiền', align: 'right', render: (r) => <b>{money(r.amount)}</b> },
+              ]} />
+            </section>
+            <section className="dbb-panel">
+              <div className="dbb-bar"><span>THEO KHÁCH HÀNG</span><b>{money(total)}</b></div>
+              <Table dense rowKey="key" rows={customers} empty={`Không nhập hàng trong năm ${year}`} columns={[
+                { key: 'c', label: 'Khách hàng', render: (r) => (r.customer_name ? <b>{r.customer_name}</b> : <span className="muted">Không theo đơn khách</span>) },
+                { key: 'r', label: 'Số lần nhập', align: 'right', render: (r) => fq(r.receipts) },
+                { key: 'a', label: 'Thành tiền', align: 'right', render: (r) => <b>{money(r.amount)}</b> },
+              ]} />
+            </section>
+          </div>
+        </>}
+      </>}
+    </div>
+  );
+}
