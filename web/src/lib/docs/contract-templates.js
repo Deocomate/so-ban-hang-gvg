@@ -310,24 +310,21 @@ function contractHtmlKT(f, data) {
 const NTC = `${KS}; line-height:1.5`;
 const ntRow = (label, html) => `<tr><td><p style="${NTC}">${label ? esc(label) : ''}</p></td><td><p style="${NTC}">:</p></td><td><p style="${NTC}">${html}</p></td></tr>`;
 const ntLines = (v) => String(v || '').split('\n').map((x) => x.trim()).filter(Boolean);
-// Bên mua (a): để trống vẫn giữ nhãn để ghi tay; bên bán (b): đại diện và chức vụ chung một dòng như mẫu
+// Dòng nào không có thông tin thì bỏ hẳn dòng đó (cả bên mua lẫn bên bán)
 // join: đại diện và chức vụ chung một dòng (mặc định bên bán; biên bản xác nhận công nợ: cả hai bên)
 export function partyNT(title, f, p, join = p === 'b') {
-  const keep = p === 'a'; const rows = [];
-  const add = (label, v, bold) => { const t = String(v || '').trim(); if (t || keep) rows.push(ntRow(label, bold ? B(esc(t)) : esc(t))); };
+  const rows = [];
+  const add = (label, v, bold) => { const t = String(v || '').trim(); if (t) rows.push(ntRow(label, bold ? B(esc(t)) : esc(t))); };
   const rep = String(f[`${p}_dai_dien`] || '').trim(); const role = String(f[`${p}_chuc_vu`] || '').trim();
-  if (join) { if (rep || role || keep) rows.push(ntRow('Đại diện', `${B(esc(rep))}${'&nbsp;'.repeat(rep ? 8 : 40)}Chức vụ: ${esc(role)}`)); }
+  if (join && rep && role) rows.push(ntRow('Đại diện', `${B(esc(rep))}${'&nbsp;'.repeat(8)}Chức vụ: ${esc(role)}`));
   else { add('Đại diện', rep, true); add('Chức vụ', role); }
   add('Địa chỉ', f[`${p}_dia_chi`]);
   if (p === 'a') { add('Điện thoại', f.a_dien_thoai); add('Mã số thuế', f.a_mst); } else { add('Mã số thuế', f.b_mst); add('Điện thoại', f.b_dien_thoai); }
-  const acc = ntLines(f[`${p}_tai_khoan`]);
-  if (acc.length) acc.forEach((x, i) => rows.push(ntRow(i ? '' : 'Tài khoản', esc(x)))); else add('Tài khoản', '');
-  // Chủ tài khoản, ngân hàng: chỉ in khi có (bên bán luôn có; hợp đồng cũ có thể đã ghi cho bên mua)
-  const owner = String(f[`${p}_chu_tk`] || '').trim(); const bank = String(f[`${p}_ngan_hang`] || '').trim();
-  if (owner) rows.push(`<tr><td colspan="3"><p style="${NTC}">Chủ tài khoản: ${esc(owner)}</p></td></tr>`);
-  if (bank) rows.push(ntRow('Ngân hàng', esc(bank)));
+  ntLines(f[`${p}_tai_khoan`]).forEach((x, i) => rows.push(ntRow(i ? '' : 'Tài khoản', esc(x))));
+  // Chủ tài khoản, ngân hàng: chỉ in khi có; nhãn cùng cột, dấu ":" thẳng hàng các dòng khác
+  add('Chủ tài khoản', f[`${p}_chu_tk`]); add('Ngân hàng', f[`${p}_ngan_hang`]);
   return KP(B(`${esc(title)}: ${esc(f[`${p}_ten`] || '')}`), 'margin-top:6pt')
-    + `<table data-border="0"><colgroup><col style="width:112px"><col style="width:14px"><col></colgroup><tbody>${rows.join('')}</tbody></table>`;
+    + `<table data-border="0"><colgroup><col style="width:124px"><col style="width:14px"><col></colgroup><tbody>${rows.join('')}</tbody></table>`;
 }
 // Điều khoản: "# " tên điều (đậm), "1. " khoản đánh số, "- " / "+ " gạch đầu dòng, "* " gạch đầu dòng ngang hàng khoản; dòng thường canh đều
 export function blockNT(txt, vals = {}) {

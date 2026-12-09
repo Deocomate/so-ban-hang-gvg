@@ -10,10 +10,9 @@ import { useDocFonts } from '../lib/docs/fonts.js';
 import { COMPANY_DOCS, NEEDS_ORDERS, companyFields, companyDefaults, companyHtml, buildCompanyDoc, companyMargin, loadCompanyData, dnttTotals, xncnDue } from '../lib/docs/company-docs.js';
 import { DirectEditor } from './ContractWriter.jsx';
 import { DocPreview, ExportOpts, useExportOpts } from './Documents.jsx';
-import { Btn, Field, Input, TextArea, DateInput, Check, ErrorBox, Loading, Note, Modal, Tabs } from '../components/ui.jsx';
+import { Btn, Field, Input, TextArea, DateInput, Check, ErrorBox, Loading, Note, Modal } from '../components/ui.jsx';
 
 const sellerType = (p) => { const n = String(p.legal_name || p.name || ''); return /^công ty/i.test(n) ? 'Công ty' : /^(hộ kinh doanh|hkd)/i.test(n) ? 'Hộ kinh doanh' : (p.name || 'Đơn vị'); };
-const MODES = [{ value: 'form', label: 'Điền theo mẫu' }, { value: 'edit', label: 'Sửa trực tiếp' }];
 // Các trường tự điền lại theo đơn đã chọn / ngày lập
 const BY_ORDERS = { dntt: ['can_cu', 'hang_muc', 'da_tt'], xncn: ['phat_sinh', 'phat_sinh_ghi', 'da_tt', 'da_tt_ghi', 'den_ngay'] };
 
@@ -25,7 +24,8 @@ export default function CompanyDocWriter({ customer_id, type: type0 = 'hdnt', on
   const [type, setType] = useState(COMPANY_DOCS[type0] ? type0 : 'hdnt');
   // Bản soạn từng loại: fields = chỉ các trường người dùng đã sửa; body = nội dung sửa trực tiếp (null = dựng từ mẫu)
   const [drafts, setDrafts] = useState({});
-  const [mode, setMode] = useState('form');
+  // Khung bên phải: sửa chữ ngay trên văn bản (mặc định) hoặc xem bản in đúng khổ A4
+  const [pane, setPane] = useState('edit');
   const [dirty, setDirty] = useState({}); const [busy, setBusy] = useState(false);
   const edit = can('ban_hang');
 
@@ -95,8 +95,7 @@ export default function CompanyDocWriter({ customer_id, type: type0 = 'hdnt', on
             </button>
           ))}
         </div>
-        <Tabs value={mode} onChange={setMode} tabs={MODES} />
-        {mode === 'form' && <div className="doc-wrap cw-wrap">
+        <div className="doc-wrap cw-wrap">
           <div className="doc-side cw-side">
             <ExportOpts opts={opts} set={setOpt} doc={doc} />
             {dr.body && <Note tone="warn">Giấy tờ đã được sửa trực tiếp nên các trường dưới đây không còn áp vào nội dung.
@@ -140,10 +139,15 @@ export default function CompanyDocWriter({ customer_id, type: type0 = 'hdnt', on
             {sum && <div className="small">Tổng tiền (1) <b>{money(sum.total)}</b> · Đã thanh toán (2) <b>{money(sum.paidSum)}</b> · Còn (3) <b>{money(sum.due)}</b></div>}
             {type === 'xncn' && <div className="small">Bên A còn nợ: <b>{money(xncnDue(f))}</b> (đầu kỳ + phát sinh − đã thanh toán)</div>}
           </div>
-          <div className="doc-main"><DocPreview doc={doc} opts={opts} setOpt={setOpt} /></div>
-        </div>}
-        {mode === 'edit' && <DirectEditor key={type} margin={companyMargin()} html={withBaseSize(dr.body ?? companyHtml(type, f, live), ds.base)} base={ds.base} readOnly={!edit}
+          <div className="doc-main stack-s">
+            <div className="seg" role="group" aria-label="Khung bên phải">
+              <button type="button" className={pane === 'edit' ? 'on' : ''} onClick={() => setPane('edit')}>Sửa trên văn bản</button>
+              <button type="button" className={pane === 'pdf' ? 'on' : ''} onClick={() => setPane('pdf')}>Xem bản in</button>
+            </div>
+            {pane === 'pdf' ? <DocPreview doc={doc} opts={opts} setOpt={setOpt} /> : <DirectEditor key={type} margin={companyMargin()} html={withBaseSize(dr.body ?? companyHtml(type, f, live), ds.base)} base={ds.base} readOnly={!edit}
           onChange={(h) => patch({ body: h })} edited={!!dr.body} onReset={() => { patch({ body: null }); return withBaseSize(companyHtml(type, f, live), ds.base); }} />}
+          </div>
+        </div>
       </div>}
     </Modal>
   );

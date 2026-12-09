@@ -25,7 +25,7 @@ import { Btn, Field, Input, TextArea, DateInput, ErrorBox, Loading, Note, Modal,
 
 // Nhãn ngắn của đơn vị bên bán: Công ty / Hộ kinh doanh
 const sellerType = (p) => { const n = String(p.legal_name || p.name || ''); return /^công ty/i.test(n) ? 'Công ty' : /^(hộ kinh doanh|hkd)/i.test(n) ? 'Hộ kinh doanh' : (p.name || 'Đơn vị'); };
-const MODES =[{ value: 'form', label: 'Điền theo mẫu' }, { value: 'edit', label: 'Sửa trực tiếp' }, { value: 'gdoc', label: 'Google Docs' }];
+const MODES = [{ value: 'form', label: 'Soạn hợp đồng' }, { value: 'gdoc', label: 'Google Docs' }];
 
 export default function ContractWriter({ id: id0, order_id, onClose }) {
   useDocFonts();
@@ -38,6 +38,8 @@ export default function ContractWriter({ id: id0, order_id, onClose }) {
   const [body, setBody] = useState(null);    // nội dung sửa trực tiếp; null = dựng từ mẫu
   const [gdoc, setGdoc] = useState('');
   const [mode, setMode] = useState('form');
+  // Khung bên phải: sửa chữ ngay trên văn bản (mặc định) hoặc xem bản in đúng khổ A4
+  const [pane, setPane] = useState('edit');
   const [dirty, setDirty] = useState(false); const [busy, setBusy] = useState(false);
   const edit = can('ban_hang');
 
@@ -170,10 +172,15 @@ export default function ContractWriter({ id: id0, order_id, onClose }) {
             ))}
             <div className="muted small">Ô nhiều dòng: dòng bắt đầu "- " là gạch đầu dòng, "+ " là ý con, "# " là tiêu đề in đậm, **chữ** để in đậm. Bảng hàng hóa lấy từ đơn hàng.</div>
           </div>
-          <div className="doc-main"><DocPreview doc={doc} opts={opts} setOpt={setOpt} /></div>
-        </div>}
-        {mode === 'edit' && <DirectEditor key={kind} margin={contractMargin(kind)} html={withBaseSize(body ?? contractHtml(kind, f, data), ds.base)} base={ds.base} readOnly={!edit}
+          <div className="doc-main stack-s">
+            <div className="seg" role="group" aria-label="Khung bên phải">
+              <button type="button" className={pane === 'edit' ? 'on' : ''} onClick={() => setPane('edit')}>Sửa trên văn bản</button>
+              <button type="button" className={pane === 'pdf' ? 'on' : ''} onClick={() => setPane('pdf')}>Xem bản in</button>
+            </div>
+            {pane === 'pdf' ? <DocPreview doc={doc} opts={opts} setOpt={setOpt} /> : <DirectEditor key={kind} margin={contractMargin(kind)} html={withBaseSize(body ?? contractHtml(kind, f, data), ds.base)} base={ds.base} readOnly={!edit}
           onChange={(h) => { setBody(h); setDirty(true); }} edited={!!body} onReset={() => { setBody(null); setDirty(true); return withBaseSize(contractHtml(kind, f, data), ds.base); }} />}
+          </div>
+        </div>}
         {mode === 'gdoc' && <GoogleDocTab url={gdoc} edit={edit} onChange={(v) => { setGdoc(v); setDirty(true); }} />}
       </div>}
     </Modal>
@@ -200,6 +207,10 @@ export function DirectEditor({ html, base, margin, onChange, readOnly, edited, o
     onUpdate: ({ editor: ed }) => onChange(fromEditorHtml(ed.getHTML())),
     onTransaction: () => repaint(),
   });
+  // Chưa sửa tay: nội dung đi theo các trường bên trái (điền ô nào, văn bản đổi ngay); đã sửa tay thì giữ nguyên chỗ đã sửa
+  useEffect(() => {
+    if (editor && !editor.isDestroyed && !edited) editor.commands.setContent(toEditorHtml(sanitizeHtml(html)), { emitUpdate: false });
+  }, [editor, html, edited]);
   if (!editor || editor.isDestroyed) return <Loading />;
   return (
     <div className="cw-editor">
