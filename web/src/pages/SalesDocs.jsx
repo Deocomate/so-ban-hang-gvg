@@ -191,7 +191,7 @@ const SHAPES = {
   trap: { label: 'Hình thang', f: [['a', 'Đáy lớn', true], ['b', 'Đáy bé'], ['c', 'Chiều cao']], area: (v) => ((v.a + v.b) / 2) * v.c },
   tri: { label: 'Tam giác', f: [['a', 'Cạnh đáy', true], ['c', 'Chiều cao']], area: (v) => (v.a * v.c) / 2 },
 };
-const newArea = () => ({ id: Math.random().toString(36).slice(2), shape: 'rect', a: null, b: null, c: null });
+const newArea = () => ({ id: Math.random().toString(36).slice(2), shape: 'rect', a: null, b: null, c: null, n: 1 });
 
 function VolumeCalc({ onWeigh }) {
   const [size, setSize] = useState('27');
@@ -200,8 +200,10 @@ function VolumeCalc({ onWeigh }) {
   const [pct, setPct] = useState(5);
   const s = SIZE_OF[size];
   const num = (v) => Number(v) || 0;
-  const m2 = areas.reduce((t, x) => t + SHAPES[x.shape].area({ a: num(x.a), b: num(x.b), c: num(x.c) }), 0);
-  const md = areas.reduce((t, x) => t + num(x.a), 0);
+  // Số mái: mảng mái giống hệt nhau (vd. 2 mái hai bên) nhân lên cả diện tích lẫn chiều dài diềm
+  const cnt = (x) => (x.n == null || x.n === '' ? 1 : num(x.n));
+  const m2 = areas.reduce((t, x) => t + SHAPES[x.shape].area({ a: num(x.a), b: num(x.b), c: num(x.c) }) * cnt(x), 0);
+  const md = areas.reduce((t, x) => t + num(x.a) * cnt(x), 0);
   const k = waste ? 1 + num(pct) / 100 : 1;
   const eave = Math.ceil(md * s.m * k - 1e-9);
   const body = Math.max(0, Math.ceil(m2 * s.m2 * k - 1e-9) - eave);
@@ -224,13 +226,15 @@ function VolumeCalc({ onWeigh }) {
                 <label key={fk} className="sd-vf"><span>{lb}{edge && <em> (tính diềm)</em>}</span>
                   <NumInput money={false} min={0} value={x[fk]} onChange={(v) => set(x.id, { [fk]: v })} suffix="m" /></label>
               ))}
+              <label className="sd-vf sd-vn"><span>Số mái</span>
+                <NumInput money={false} min={0} value={x.n} onChange={(v) => set(x.id, { n: v })} suffix="mái" /></label>
               {areas.length > 1 && <button type="button" className="link-btn small" onClick={() => setAreas((l) => l.filter((y) => y.id !== x.id))}>Bỏ</button>}
             </div>
           ))}
           <div><button type="button" className="link-btn" onClick={() => setAreas((l) => [...l, newArea()])}>+ Thêm diện tích</button></div>
           <div className="row gap-s wrap"><Check checked={waste} onChange={setWaste}>Cộng thêm hao hụt</Check>
             {waste && <label className="sd-area"><NumInput money={false} min={0} max={50} value={pct} onChange={setPct} suffix="%" /></label>}</div>
-          <div className="muted small">Đo theo mặt mái (theo chiều dốc). Cạnh ghi “tính diềm” là mép mái lắp diềm. Mái nhiều mảng thì thêm từng diện tích.</div>
+          <div className="muted small">Đo theo mặt mái (theo chiều dốc). Cạnh ghi “tính diềm” là mép mái lắp diềm. Mái có nhiều mảng giống nhau thì nhập số mái; mảng khác hình thì thêm diện tích.</div>
         </div>
         <div className="stack-s">
           <div className="table-wrap">
