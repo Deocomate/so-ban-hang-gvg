@@ -5,7 +5,7 @@ import { packView } from '../lib/book-profile.js';
 import { dmy, money } from '../lib/format.js';
 import { saveFile } from '../lib/excel.js';
 import { Btn, Loading, ErrorBox, Note, Modal, Field, Input, TextArea, Select, DateInput, NumInput, Check, Section, Tabs, ConfirmBtn } from '../components/ui.jsx';
-import { DOC_TYPES, DEFAULT_TEXTS, docSettings, loadDocData, defaults, currentInfo, editableFields, infoRef, profileFor, profileFromBook, PER_DELIVERY, RECONCILE, isCompany, OFFSET_KEY, pendingOffset, offsetDate, HEADER_FIELDS, headerKey, BASE_SIZES, DEFAULT_BASE } from '../lib/docs/model.js';
+import { DOC_TYPES, DEFAULT_TEXTS, docSettings, loadDocData, defaults, currentInfo, editableFields, infoRef, profileFor, profileFromBook, PER_DELIVERY, RECONCILE, isCompany, OFFSET_KEY, pendingOffset, offsetDate, progressRound, HEADER_FIELDS, headerKey, BASE_SIZES, DEFAULT_BASE } from '../lib/docs/model.js';
 import { VatReminder, VatReminderPopup } from '../components/VatReminder.jsx';
 import { buildPrintDoc, templatesFor, PAPERS, applyExportOpts, EXPORT_SCALES, pageSize } from '../lib/docs/templates.js';
 import { openTemplateEditor } from '../lib/docs/editor-link.js';
@@ -461,6 +461,26 @@ function ReceiptAllocAlert({ order, cutoff, canPay, onDone }) {
   );
 }
 
+// Đơn thanh toán theo tiến độ: giải thích vì sao "còn phải thanh toán" của bảng đối chiếu khác "còn nợ" ở báo cáo công nợ / tuổi nợ.
+// Báo cáo công nợ tính đủ hàng đã giao và trừ hết tiền cọc; bảng đối chiếu chỉ tính phần đến hạn theo tỷ lệ, tiền cọc chỉ trừ khi đã cấn trừ.
+// Còn nợ = còn phải thanh toán + phần chưa đến hạn − tiền cọc chưa cấn trừ. Chỉ hiện trên màn hình, không in ra.
+function ProgressDebtBridge({ data, info }) {
+  const r = progressRound(data, info); const st = r.st;
+  const debt = st.delivered - st.paid - st.deposit;
+  if (Math.abs(st.remaining - debt) < 1) return null;
+  const M = (v) => <b>{money(Math.round(v))} đ</b>;
+  return (
+    <Note>
+      <b>Vì sao khác số "còn nợ" ở báo cáo công nợ?</b> Đơn {data.o.code} thanh toán theo tiến độ {r.ratio}%.
+      <div className="small" style={{ marginTop: 4 }}>• Báo cáo công nợ / tuổi nợ: còn nợ {M(debt)} = hàng đã giao {M(st.delivered)} − đã thanh toán {M(st.paid)} − tiền cọc {M(st.deposit)} (tính đủ hàng đã giao, trừ hết tiền cọc).</div>
+      <div className="small">• Bảng đối chiếu này: còn phải thanh toán {M(st.remaining)} = đến hạn {M(st.due)} − đã thanh toán {M(st.paid)}{st.offset ? <> − cọc đã cấn trừ {M(st.offset)}</> : null}.
+        Phần hàng đã giao chưa đến hạn {M(st.notDue)} chưa tính; tiền cọc chưa cấn trừ {M(st.depositLeft)} chưa trừ.</div>
+      <div className="small">Chênh lệch {M(st.remaining - debt)} = tiền cọc chưa cấn trừ − phần chưa đến hạn. Dữ liệu hai bên là một, chỉ khác cách tính.
+        {st.depositLeft >= 1 && <> Muốn bảng đối chiếu trừ tiền cọc: nhập "Tiền cọc cấn trừ đợt này" rồi bấm "Lưu thông tin".</>}</div>
+    </Note>
+  );
+}
+
 function SideGroup({ title, badge, open = false, children }) {
   return (
     <details className="doc-group" open={open}>
@@ -643,6 +663,7 @@ export function DocDialog({ kind, id, keys, type: type0, pay, page, onClose }) {
         {company && <VatReminder orderId={data.o.id} onShowRequest={type === 'yeu_cau_vat' ? null : () => setType('yeu_cau_vat')} />}
         {ready && type === 'doi_chieu_tt' && data.payBase && data.o && <ReceiptAllocAlert order={data.o} cutoff={String(info.date_doi_chieu_tt || '').slice(0, 10)}
           canPay={can('thu_chi')} onDone={() => setReload((x) => x + 1)} />}
+        {ready && type === 'doi_chieu_tt' && data.payBase && (info.pay_term || data.payBase.term) === 'don_lon' && <ProgressDebtBridge data={data} info={info} />}
       </div>
       {remindVat && <VatReminderPopup orderId={data?.o?.id} onShowRequest={() => setType('yeu_cau_vat')} onClose={() => setRemindVat(false)} />}
       {!data ? !err && <Loading /> : (
