@@ -201,6 +201,10 @@ function SupplierDetail({ type, id, tab: tab0, onClose }) {
         {(can('danh_muc') || (isKh && can('ban_hang'))) && <Btn icon="edit" onClick={() => open('party', { type, id })}>Sửa thông tin</Btn>}
         {!isKh && can('danh_muc') && <Btn kind="danger" icon="trash" onClick={() => setDel(true)}>Xóa NCC</Btn>}
         <span className="grow" />
+        {!isKh && can('xem_nhap_hang') && <Btn icon="chart" onClick={() => {
+          try { localStorage.setItem('gomsu.supplier_buys_supplier', id); } catch (e) { /* bỏ qua */ }
+          onClose(); location.hash = '#thanh-hai-xuong';
+        }}>Nhập hàng theo tháng</Btn>}
         {isKh && can('ban_hang') && <Btn icon="cart" onClick={() => open('order-form', { customer_id: id })}>Tạo đơn</Btn>}
         {can('thu_chi') && (isKh
           ? <><Btn kind="soft" icon="in" onClick={() => open('payment', { kind: 'thu_khach', party_id: id })}>Thu tiền</Btn>{c.prepaid > 0 && <Btn icon="out" onClick={() => open('payment', { kind: 'hoan_khach', party_id: id })}>Hoàn tiền</Btn>}</>
