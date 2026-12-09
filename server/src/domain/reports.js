@@ -408,7 +408,11 @@ export function rpt_supplier_buys(p) {
   const sid = suppliers.find((s) => s.id === p.supplier_id)?.id
     || suppliers.find((s) => /xưởng/i.test(s.name))?.id || suppliers.find((s) => s.receipts > 0)?.id || suppliers[0]?.id || null;
   // Khách: tên ghi tay trên dòng (nếu có) → đơn bán của dòng → đơn bán của phiếu → hóa đơn nguồn → hóa đơn xưởng giao thẳng
-  const lines = sid ? allN(`select x.id, l.id as po_line_id, g.id as receipt_id, g.code as receipt_code, g.receipt_date as day, po.id as po_id, po.code as po_code,
+  // Ngày ghi nhận: phiếu gắn với một lần giao hàng cho khách (xưởng giao thẳng / lập theo hóa đơn) lấy ngày giao hàng, còn lại lấy ngày nhập
+  const lines = sid ? allN(`select x.id, l.id as po_line_id, g.id as receipt_id, g.code as receipt_code, po.id as po_id, po.code as po_code,
+      coalesce(gd.id, dl.id, case when so3.kind = 'ban_san' then 'o:' || so3.id end) as delivery_key, coalesce(gd.code, dl.code) as delivery_code,
+      coalesce(gd.delivery_date, dl.delivery_date, case when so3.kind = 'ban_san' then coalesce((select min(d3.delivery_date) from deliveries d3 where d3.order_id = so3.id), so3.order_date) end,
+        g.receipt_date) as day,
       coalesce(so1.id, so2.id, so3.id, so4.id, so5.id) as order_id, l.customer_note,
       coalesce(nullif(trim(l.customer_note), ''), c1.name, c2.name, c3.name, c4.name, c5.name) as customer_name,
       p.name as product_name, coalesce(nullif(l.unit_name, ''), p.unit) as unit, coalesce(nullif(l.unit_conv, 0), 1) as conv, x.qty as base_qty, x.unit_cost
@@ -419,10 +423,24 @@ export function rpt_supplier_buys(p) {
       left join sales_orders so3 on so3.id = po.src_order_id left join customers c3 on c3.id = so3.customer_id
       left join deliveries dl on dl.id = po.src_delivery_id left join sales_orders so4 on so4.id = dl.order_id left join customers c4 on c4.id = so4.customer_id
       left join deliveries gd on gd.id = g.delivery_id left join sales_orders so5 on so5.id = gd.order_id left join customers c5 on c5.id = so5.customer_id
-    where g.book_id = @b and po.supplier_id = @sid and g.cancelled_at is null and g.receipt_date between @d1 and @d2
+    where g.book_id = @b and po.supplier_id = @sid and g.cancelled_at is null
     order by g.receipt_date, g.code, l.line_no`, { ...o, sid }) : [];
-  return { year, supplier_id: sid, suppliers,
-    lines: lines.map(({ conv, base_qty, unit_cost, ...l }) => ({ ...l, qty: rnd(base_qty / conv, 4), price: rnd(unit_cost * conv, 2), amount: rnd(base_qty * unit_cost) })) };
+  // Các phiếu nhập của cùng một lần giao gộp thành một nhóm (receipt_id = khóa nhóm); cùng mặt hàng + ĐVT + khách cộng thành một dòng
+  const rows = new Map();
+  for (const l of lines) {
+    if (l.day < o.d1 || l.day > o.d2) continue;
+    const grp = l.delivery_key ? `d:${l.delivery_key}` : `r:${l.receipt_id}`;
+    const k = `${grp}|${l.product_name}|${l.unit}|${l.customer_name ?? ''}`;
+    const r = rows.get(k) || { id: k, receipt_id: grp, codes: [], po_line_ids: [], po_id: l.po_id, delivery_code: l.delivery_code, day: l.day,
+      order_id: l.order_id, customer_name: l.customer_name, product_name: l.product_name, unit: l.unit, qty: 0, amount: 0 };
+    r.qty += l.base_qty / l.conv; r.amount += l.base_qty * l.unit_cost;
+    if (!r.codes.includes(l.receipt_code)) r.codes.push(l.receipt_code);
+    if (!r.po_line_ids.includes(l.po_line_id)) r.po_line_ids.push(l.po_line_id);
+    rows.set(k, r);
+  }
+  const out = [...rows.values()].map(({ codes, ...r }) => ({ ...r, receipt_code: codes.join(', '), qty: rnd(r.qty, 4), amount: rnd(r.amount), price: r.qty ? rnd(r.amount / r.qty, 2) : 0 }));
+  out.sort((a, b) => (a.day < b.day ? -1 : a.day > b.day ? 1 : 0));
+  return { year, supplier_id: sid, suppliers, lines: out };
 }
 
 // ---------- BÁO CÁO CUỐI NGÀY ----------

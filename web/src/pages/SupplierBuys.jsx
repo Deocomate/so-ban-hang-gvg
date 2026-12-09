@@ -34,7 +34,7 @@ function CustomerEdit({ row, lines, onClose }) {
   const [name, setName] = useState(row.customer_name || '');
   const [all, setAll] = useState(same.length > 1);
   const save = async () => {
-    const ids = all ? same.map((l) => l.po_line_id) : [row.po_line_id];
+    const ids = (all ? same : [row]).flatMap((l) => l.po_line_ids);
     if (await run('set_buy_customer', { po_line_ids: ids, customer_name: name }, 'Đã ghi tên khách')) onClose();
   };
   return (

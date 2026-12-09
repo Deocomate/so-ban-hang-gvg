@@ -43,18 +43,28 @@ G('Ghi tay tên khách cho dòng hàng nhập');
 r = await api.call('rpt_supplier_buys', { book_id: TH, year });
 const free = r.lines.find((l) => !l.customer_name);
 const payBefore = (await api.one('suppliers', TH, [['id', 'eq', X]])).payable;
-await api.call('set_buy_customer', { book_id: TH, po_line_ids: [free.po_line_id], customer_name: '  Anh Hạnh ' });
+await api.call('set_buy_customer', { book_id: TH, po_line_ids: free.po_line_ids, customer_name: '  Anh Hạnh ' });
 r = await api.call('rpt_supplier_buys', { book_id: TH, year });
-C('Dòng không theo đơn hiện tên ghi tay', r.lines.find((l) => l.id === free.id).customer_name, 'Anh Hạnh');
+C('Dòng không theo đơn hiện tên ghi tay', r.lines.find((l) => l.po_line_ids[0] === free.po_line_ids[0]).customer_name, 'Anh Hạnh');
 C('Ghi tay không đổi công nợ NCC', (await api.one('suppliers', TH, [['id', 'eq', X]])).payable, payBefore);
 const linked = r.lines.find((l) => l.customer_name === 'Lý Phương Hoa');
-await api.call('set_buy_customer', { book_id: TH, po_line_ids: [linked.po_line_id], customer_name: 'Chị Hoa (công trình 2)' });
+await api.call('set_buy_customer', { book_id: TH, po_line_ids: linked.po_line_ids, customer_name: 'Chị Hoa (công trình 2)' });
 r = await api.call('rpt_supplier_buys', { book_id: TH, year });
-C('Tên ghi tay ưu tiên hơn khách của đơn bán', r.lines.find((l) => l.id === linked.id).customer_name, 'Chị Hoa (công trình 2)');
-await api.call('set_buy_customer', { book_id: TH, po_line_ids: [linked.po_line_id], customer_name: '' });
+C('Tên ghi tay ưu tiên hơn khách của đơn bán', r.lines.find((l) => l.po_line_ids[0] === linked.po_line_ids[0]).customer_name, 'Chị Hoa (công trình 2)');
+await api.call('set_buy_customer', { book_id: TH, po_line_ids: linked.po_line_ids, customer_name: '' });
 r = await api.call('rpt_supplier_buys', { book_id: TH, year });
-C('Xóa tên ghi tay: quay về khách của đơn bán', r.lines.find((l) => l.id === linked.id).customer_name, 'Lý Phương Hoa');
+C('Xóa tên ghi tay: quay về khách của đơn bán', r.lines.find((l) => l.po_line_ids[0] === linked.po_line_ids[0]).customer_name, 'Lý Phương Hoa');
 await E('Dòng không thuộc sổ bị chặn', () => api.call('set_buy_customer', { book_id: TH, po_line_ids: ['khong-co'], customer_name: 'X' }), 'không thuộc sổ');
+
+G('Hàng nhập theo hóa đơn giao cho khách: ngày giao hàng, gộp các phiếu của cùng lần giao');
+const day0 = new Date(Date.parse(d) - 2 * 864e5).toISOString().slice(0, 10);
+const hd = await api.call('save_sales_order', { book_id: TH, customer_id: cust, order_date: day0, status: 'xac_nhan', lines: [{ product_id: B, qty: 4000, unit_price: 30000 }] });
+for (const q of [3830, 170]) await api.call('save_purchase_order', { book_id: TH, request_id: rid(), mode: 'nhap', supplier_id: X, order_date: d, receive_now: true, src_order_id: hd.id,
+  lines: [{ product_id: B, qty: q, unit_price: q === 170 ? 21000 : 20000 }] });
+r = await api.call('rpt_supplier_buys', { book_id: TH, year });
+const g = r.lines.filter((l) => l.qty === 4000);
+C('Hai phiếu của cùng lần giao gộp thành một dòng 4.000 viên', [g.length, g[0]?.amount, g[0]?.po_line_ids.length], [1, 3830 * 20000 + 170 * 21000, 2]);
+C('Ngày ghi nhận là ngày giao hàng, không phải ngày lập phiếu nhập', g[0]?.day, day0);
 
 G('Quyền');
 const staff = await api.user('nv@gomsu.vn');
