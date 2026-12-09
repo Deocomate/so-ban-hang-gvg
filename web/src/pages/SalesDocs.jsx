@@ -1,10 +1,10 @@
 // Tài liệu bán hàng (menu Nhân viên): mỗi nhóm sản phẩm một tab, báo giá PDF xem xổ thẳng trên trang hoặc mở / tải file.
-// Tab Ngói âm dương có thêm cấu tạo, kích thước và bảng tính trọng lượng hàng (số liệu từ bảng tính cân của xưởng).
+// Tab Ngói âm dương có thêm cấu tạo, kích thước, tính khối lượng (số viên theo diện tích mái) và tính trọng lượng hàng (số liệu từ bảng tính cân của xưởng).
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useApp, useRpcData } from '../lib/store.jsx';
 import { saveFile } from '../lib/excel.js';
 import { loadPdfjs } from '../lib/docs/image.js';
-import { Btn, Icon, Tabs, ErrorBox, Loading, Note, NumInput, usePageTab } from '../components/ui.jsx';
+import { Btn, Icon, Tabs, ErrorBox, Loading, Note, NumInput, Select, Check, usePageTab } from '../components/ui.jsx';
 
 // Nhóm sản phẩm theo danh mục trên website gomsuxaydung.vn; slug = thư mục file PDF trên máy chủ (DATA_DIR/tai-lieu-ban-hang/<slug>)
 export const SALES_DOC_CATS = [
@@ -24,6 +24,7 @@ export function SalesDocsPage(props) {
   const docs = useRpcData('sales_docs', {});
   const cat = SALES_DOC_CATS.find((c) => c.value === tab);
   const files = docs.data?.[tab] || [];
+  const [preset, setPreset] = useState(null); // số viên chuyển từ Tính khối lượng sang Tính trọng lượng
   return (
     <div className="stack">
       <div className="page-head"><div className="grow"><h1 className="page-title">Tài liệu bán hàng</h1>
@@ -37,7 +38,8 @@ export function SalesDocsPage(props) {
           ? <div className="sd-docs">{files.map((f, i) => <PdfDoc key={f.file} slug={tab} f={f} defaultOpen={i === 0 && files.length === 1 && f.size < 15e6} />)}</div>
           : <div className="muted">Chưa có báo giá cho nhóm này. Gửi file PDF báo giá cho người phụ trách phần mềm để thêm vào đây.</div>}
       </section>
-      {tab === 'ngoi-am-duong' && <WeightCalc />}
+      {tab === 'ngoi-am-duong' && <VolumeCalc onWeigh={setPreset} />}
+      {tab === 'ngoi-am-duong' && <WeightCalc preset={preset} />}
     </div>
   );
 }
@@ -181,6 +183,74 @@ function AmDuongInfo() {
   );
 }
 
+// ---------- Tính khối lượng (số viên theo diện tích mái) ----------
+// Mỗi mảng mái một hình; cạnh "tính diềm" là mép mái lắp diềm. Đo theo mặt mái (theo chiều dốc).
+// Diềm âm = diềm dương = md diềm × cặp/m; ngói âm = ngói dương = m² × cặp/m² − diềm (hàng diềm thay chỗ hàng ngói ở mép mái).
+const SHAPES = {
+  rect: { label: 'Hình chữ nhật', f: [['a', 'Chiều dài', true], ['b', 'Chiều rộng']], area: (v) => v.a * v.b },
+  trap: { label: 'Hình thang', f: [['a', 'Đáy lớn', true], ['b', 'Đáy bé'], ['c', 'Chiều cao']], area: (v) => ((v.a + v.b) / 2) * v.c },
+  tri: { label: 'Tam giác', f: [['a', 'Cạnh đáy', true], ['c', 'Chiều cao']], area: (v) => (v.a * v.c) / 2 },
+};
+const newArea = () => ({ id: Math.random().toString(36).slice(2), shape: 'rect', a: null, b: null, c: null });
+
+function VolumeCalc({ onWeigh }) {
+  const [size, setSize] = useState('27');
+  const [areas, setAreas] = useState(() => [newArea()]);
+  const [waste, setWaste] = useState(false);
+  const [pct, setPct] = useState(5);
+  const s = SIZE_OF[size];
+  const num = (v) => Number(v) || 0;
+  const m2 = areas.reduce((t, x) => t + SHAPES[x.shape].area({ a: num(x.a), b: num(x.b), c: num(x.c) }), 0);
+  const md = areas.reduce((t, x) => t + num(x.a), 0);
+  const k = waste ? 1 + num(pct) / 100 : 1;
+  const eave = Math.ceil(md * s.m * k - 1e-9);
+  const body = Math.max(0, Math.ceil(m2 * s.m2 * k - 1e-9) - eave);
+  const set = (id, patch) => setAreas((l) => l.map((x) => (x.id === id ? { ...x, ...patch } : x)));
+  const res = [['Ngói âm', m2, 'm²', `${s.m2} viên/m²`, body], ['Ngói dương', m2, 'm²', `${s.m2} viên/m²`, body],
+    ['Diềm âm', md, 'md', `${s.m} viên/md`, eave], ['Diềm dương', md, 'md', `${s.m} viên/md`, eave]];
+  return (
+    <section className="section">
+      <div className="section-head"><h3>Tính khối lượng</h3>
+        <Btn small icon="refresh" onClick={() => { setAreas([newArea()]); setWaste(false); }}>Xóa số</Btn></div>
+      <div className="sd-vol">
+        <div className="stack-s">
+          <label className="sd-area">Cỡ ngói <Select value={size} onChange={setSize}
+            options={SIZES.map((x) => ({ value: x.k, label: `${x.m2} cặp/m² — cỡ ${x.name.toLowerCase()} (${x.code})` }))} /></label>
+          {areas.map((x, i) => (
+            <div key={x.id} className="sd-varea">
+              <b className="sd-varea-n">Diện tích {i + 1}</b>
+              <Select value={x.shape} onChange={(v) => set(x.id, { shape: v })} options={Object.entries(SHAPES).map(([v, o]) => ({ value: v, label: o.label }))} />
+              {SHAPES[x.shape].f.map(([fk, lb, edge]) => (
+                <label key={fk} className="sd-vf"><span>{lb}{edge && <em> (tính diềm)</em>}</span>
+                  <NumInput money={false} min={0} value={x[fk]} onChange={(v) => set(x.id, { [fk]: v })} suffix="m" /></label>
+              ))}
+              {areas.length > 1 && <button type="button" className="link-btn small" onClick={() => setAreas((l) => l.filter((y) => y.id !== x.id))}>Bỏ</button>}
+            </div>
+          ))}
+          <div><button type="button" className="link-btn" onClick={() => setAreas((l) => [...l, newArea()])}>+ Thêm diện tích</button></div>
+          <div className="row gap-s wrap"><Check checked={waste} onChange={setWaste}>Cộng thêm hao hụt</Check>
+            {waste && <label className="sd-area"><NumInput money={false} min={0} max={50} value={pct} onChange={setPct} suffix="%" /></label>}</div>
+          <div className="muted small">Đo theo mặt mái (theo chiều dốc). Cạnh ghi “tính diềm” là mép mái lắp diềm. Mái nhiều mảng thì thêm từng diện tích.</div>
+        </div>
+        <div className="stack-s">
+          <div className="table-wrap">
+            <table className="tbl">
+              <thead><tr><th>Kết quả</th><th className="r">Khối lượng</th><th className="r">Định mức</th><th className="r">Số lượng</th></tr></thead>
+              <tbody>{res.map(([n, q, u, dm, v]) => (
+                <tr key={n}><td>{n}</td><td className="r">{fx(q)} {u}</td><td className="r muted">{dm}</td><td className="r"><b>{fx(v, 0)} viên</b></td></tr>
+              ))}</tbody>
+            </table>
+          </div>
+          <div className="muted small">Ngói âm = m² × {s.m2} − diềm âm; ngói dương = m² × {s.m2} − diềm dương; diềm = md × {s.m}{waste ? `; đã cộng ${fx(pct)}% hao hụt` : ''}.</div>
+          {size === '15'
+            ? <div className="muted small">Cỡ đại (XL) chưa có số cân nên chưa chuyển sang tính trọng lượng được.</div>
+            : <div><Btn small kind="soft" icon="scale" disabled={!body && !eave} onClick={() => onWeigh({ size, body, eave, at: Date.now() })}>Tính trọng lượng với số này</Btn></div>}
+        </div>
+      </div>
+    </section>
+  );
+}
+
 // ---------- Tính trọng lượng hàng ----------
 // Theo bảng tính cân của xưởng: số thùng = số viên ÷ viên/thùng; số cân = số thùng × kg/thùng.
 // Dòng "cặp" (gốm Hà Nội cỡ 43) và "viên" (ngói bò) cân theo kg/cặp, kg/viên.
@@ -206,7 +276,7 @@ const KINDS = [
 const SIZE_OF = Object.fromEntries(SIZES.map((s) => [s.k, s]));
 const fx = (v, d = 2) => Number(v || 0).toLocaleString('vi-VN', { maximumFractionDigits: d });
 
-function WeightCalc() {
+function WeightCalc({ preset }) {
   const [kind, setKind] = useState('su');
   const [n, setN] = useState({});            // số viên theo khóa loại/cỡ/dòng
   const [area, setArea] = useState({});      // diện tích mái, chiều dài diềm theo cỡ
@@ -223,19 +293,31 @@ function WeightCalc() {
   const fill = (size, field, v) => {
     const a = { ...area[`${kind}/${size}`], [field]: v };
     setArea((x) => ({ ...x, [`${kind}/${size}`]: a }));
-    const s = SIZE_OF[size]; const m2 = Number(a.m2) || 0; const m = Number(a.m) || 0;
-    setN((x) => {
-      const y = { ...x };
-      K.sizes[size].forEach((r, i) => {
-        const isEave = r.pair ? r.pair === 'm' : /^Diềm/.test(r.name);
-        if ((isEave && field === 'm') || (!isEave && field === 'm2')) y[key(size, i)] = Math.ceil((isEave ? m * s.m : m2 * s.m2) - 1e-9) || '';
-      });
-      return y;
-    });
+    const s = SIZE_OF[size]; const eave = Math.ceil((Number(a.m) || 0) * s.m - 1e-9);
+    setRows(size, Math.max(0, Math.ceil((Number(a.m2) || 0) * s.m2 - 1e-9) - eave), eave);
   };
+  // Ghi số viên cho một cỡ: ngói âm = ngói dương = body, diềm âm = diềm dương = eave
+  const setRows = (size, body, eave, k = kind) => setN((x) => {
+    const y = { ...x };
+    KINDS.find((z) => z.k === k).sizes[size].forEach((r, i) => {
+      const isEave = r.pair ? r.pair === 'm' : /^Diềm/.test(r.name);
+      y[`${k}/${size}/${i}`] = (isEave ? eave : body) || '';
+    });
+    return y;
+  });
+  const ref = useRef(null);
+  useEffect(() => {
+    if (!preset) return;
+    // Cỡ không có trong loại hàng đang chọn (vd. gốm Hà Nội không có cỡ 80): chuyển sang hàng sứ
+    const k = KINDS.find((z) => z.k === kind).sizes[preset.size] ? kind : 'su';
+    setKind(k); setArea((x) => ({ ...x, [`${k}/${preset.size}`]: {} }));
+    setRows(preset.size, preset.body, preset.eave, k);
+    ref.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [preset]);
   const clear = () => { setN({}); setArea({}); };
   return (
-    <section className="section">
+    <section className="section" ref={ref}>
       <div className="section-head"><h3>Tính trọng lượng hàng</h3><Btn small icon="refresh" onClick={clear}>Xóa số</Btn></div>
       <div className="sd-sum">
         <div className="sd-total">
@@ -247,7 +329,7 @@ function WeightCalc() {
         <Drivers kg={total.kg} />
       </div>
       <Tabs tabs={KINDS.map((x) => ({ value: x.k, label: x.label }))} value={kind} onChange={setKind} />
-      <div className="muted small">Nhập số viên từng loại (hoặc nhập diện tích mái và chiều dài diềm để tự tính số viên theo định mức). Số thùng = số viên ÷ viên/thùng; số cân = số thùng × kg/thùng.</div>
+      <div className="muted small">Nhập số viên từng loại (hoặc nhập diện tích mái và chiều dài diềm để tự tính số viên theo định mức: ngói = m² × cặp/m² − diềm). Số thùng = số viên ÷ viên/thùng; số cân = số thùng × kg/thùng.</div>
       {Object.entries(K.sizes).map(([size, rows]) => {
         const s = SIZE_OF[size]; const a = area[`${kind}/${size}`] || {};
         const sub = lines.filter((l) => l.size === size);

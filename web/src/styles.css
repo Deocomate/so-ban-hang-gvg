@@ -1789,6 +1789,7 @@ body { font-size: 13px; line-height: 1.45; }
 .dbb-bar { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 10px 14px; background: var(--gold); color: var(--gold-ink); font-weight: 700; letter-spacing: .02em; }
 .dbb-bar b { font-size: 17px; font-variant-numeric: tabular-nums; }
 @media (max-width: 900px) { .dbb-grid { grid-template-columns: minmax(0, 1fr); } }
+.sbuy-month tbody tr.sbuy-first:not(:first-child) td { border-top: 2px solid var(--line); }
 
 /* Tài liệu bán hàng */
 .sd-docs { display: flex; flex-direction: column; gap: 8px; }
@@ -1827,3 +1828,10 @@ body { font-size: 13px; line-height: 1.45; }
 .sd-driver.hit { background: var(--accent-2); border-top-color: transparent; }
 .sd-fit { flex: none; font-size: 12px; font-weight: 600; color: var(--action-ink); background: var(--action); border-radius: 99px; padding: 2px 8px; }
 @media (max-width: 900px) { .sd-sum { grid-template-columns: minmax(0, 1fr); } }
+.sd-vol { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; align-items: start; }
+.sd-varea { display: flex; align-items: flex-end; gap: 8px; flex-wrap: wrap; padding: 8px 0; border-top: 1px solid var(--line); }
+.sd-varea-n { align-self: center; min-width: 90px; }
+.sd-vf { display: flex; flex-direction: column; gap: 2px; font-size: 12.5px; color: var(--muted); }
+.sd-vf em { font-style: normal; color: var(--gold); }
+.sd-vf input { width: 100px; }
+@media (max-width: 900px) { .sd-vol { grid-template-columns: minmax(0, 1fr); } }
