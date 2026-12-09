@@ -172,7 +172,8 @@ export function weightPerUnit(p) {
   if (!p) return 0;
   const u = Number(p.unit_weight) || 0; if (u > 0) return u;
   const pw = Number(p.pack_weight) || 0; const per = Number(p.units_per_pack) || 0;
-  return pw > 0 && per > 0 ? pw / per : 0;
+  if (pw > 0 && per > 0) return pw / per;
+  return Number(p.weight_per_unit) || 0; // hàng khoan lỗ lấy cân mã gốc (máy chủ tính sẵn)
 }
 // Quy cách gộp từ danh mục: kích thước, cân nặng, chất liệu, màu sắc
 export const productSpec = (p) => specText([p.size, p.weight_per_unit ? `${fq(p.weight_per_unit)} kg` : '', p.material, p.color].filter(Boolean).join(', '));

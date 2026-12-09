@@ -36,6 +36,11 @@ C('Nhập 28 kg / thùng 140 viên → 0,2 kg / viên', [wp.pack_weight, wp.unit
 await api.call('save_product', { book_id: TH, id: w1.id, name: 'Ngói âm 80 gốm', unit: 'Viên', price1: 10000, units_per_pack: 140, pack_unit: 'thùng', pack_weight: 28, unit_weight: 0.21 });
 wp = await api.one('products', TH, [['id', 'eq', w1.id]]);
 C('Có kg / viên thì ưu tiên kg / viên', wp.weight_per_unit, 0.21);
+const h1 = await api.call('save_product', { book_id: TH, name: 'Ngói âm 80 gốm khoan 1 lỗ', unit: 'Viên', price1: 12000 });
+const h2 = await api.call('save_product', { book_id: TH, name: 'Ngói âm 80 gốm có lỗ - L180 x W190', unit: 'Viên', price1: 12000 });
+const h3 = await api.call('save_product', { book_id: TH, name: 'Ngói âm 80 gốm khoan lỗ', unit: 'Viên', price1: 12000, unit_weight: 0.18 });
+const hw = Object.fromEntries((await api.q('products', TH, [['id', 'in', [h1.id, h2.id, h3.id]]])).map((x) => [x.id, x.weight_per_unit]));
+C('Hàng khoan lỗ / có lỗ chưa khai cân lấy cân mã gốc; đã khai thì giữ của mình', [hw[h1.id], hw[h2.id], hw[h3.id]], [0.21, 0.21, 0.18]);
 await E('Trọng lượng âm bị chặn', () => api.call('save_product', { book_id: TH, name: 'X', pack_weight: -1 }), 'không được âm');
 await api.call('import_products', { book_id: TH, request_id: rid(), rows: [{ sku: 'DD-80G', name: 'Diềm dương 80 gốm', unit: 'Viên', price1: 20000, units_per_pack: 144, pack_unit: 'thùng', pack_weight: 29, unit_weight: 0.2 }] });
 wp = await api.one('products', TH, [['sku', 'eq', 'DD-80G']]);

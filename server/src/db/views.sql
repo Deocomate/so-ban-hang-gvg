@@ -145,7 +145,14 @@ select b.id, b.book_id, b.sku, b.name, b.category, b.pattern, b.size, b.color, b
   coalesce(kit.components, '[]') as components,
   (not b.is_kit and b.product_type <> 'dich_vu' and b.active and b.on_hand - b.reserved <= b.low_stock) as is_low,
   b.pack_unit, b.units_per_pack, b.pack_weight, b.unit_weight, b.material, b.norm_m2, b.norm_m,
-  coalesce(b.unit_weight, round(b.pack_weight / nullif(b.units_per_pack, 0), 4)) as weight_per_unit,
+  -- Hàng khoan lỗ / có lỗ chưa khai cân: lấy cân của mã gốc cùng tên bỏ chữ "khoan … lỗ" / "có lỗ" (cùng đơn vị)
+  coalesce(b.unit_weight, round(b.pack_weight / nullif(b.units_per_pack, 0), 4),
+    case when b.name like '%lỗ%' then (select coalesce(s.unit_weight, round(s.pack_weight / nullif(s.units_per_pack, 0), 4)) from products s
+      where s.book_id = b.book_id and s.id <> b.id and s.unit is b.unit and s.name not like '%lỗ%'
+        and coalesce(s.unit_weight, s.pack_weight / nullif(s.units_per_pack, 0)) > 0
+        and s.name in (trim(substr(b.name, 1, instr(b.name, ' khoan') - 1)), trim(substr(b.name, 1, instr(b.name, ' có lỗ') - 1)),
+          trim(replace(replace(replace(b.name, ' khoan 1 lỗ', ''), ' khoan lỗ', ''), ' có lỗ', '')))
+      order by s.active desc limit 1) end) as weight_per_unit,
   b.product_type, b.product_type = 'dich_vu' as is_service, b.description, b.order_note, b.max_stock, b.location, b.width, b.length, b.dim_unit,
   b.sell_direct, b.images, b.barcode, b.warranty_months, b.maintenance_months, case when can_cost(b.book_id) then b.last_cost end as last_cost,
   case when can_cost(b.book_id) then (select g.unit_cost from goods_receipt_lines g join goods_receipts r on r.id = g.receipt_id
