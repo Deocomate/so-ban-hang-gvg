@@ -78,10 +78,21 @@ export function SupplierBuysPage() {
   // Như bảng tính: ngày và tên khách chỉ ghi ở dòng đầu của mỗi lần nhập
   let last = null;
   const rows = shown.map((l) => { const first = l.receipt_id !== last; last = l.receipt_id; return { ...l, first }; });
+  // Cột của cả lần nhập (như bảng tính): tổng tiền, vận chuyển, tổng thanh toán, tiền về đâu — ghi ở dòng đầu
+  const grpTotal = {};
+  for (const l of shown) grpTotal[l.receipt_id] = (grpTotal[l.receipt_id] || 0) + l.amount;
+  const grp = (r) => d?.groups?.[r.receipt_id] || { ship: 0, funds: [] };
+  const firsts = rows.filter((r) => r.first);
+  const shipTotal = firsts.reduce((t, r) => t + grp(r).ship, 0);
+  const exRow = (l, i, ls) => (i === 0 || ls[i - 1].receipt_id !== l.receipt_id
+    ? { ...l, g_total: sum(ls.filter((x) => x.receipt_id === l.receipt_id)), g_ship: grp(l).ship || '', g_pay: sum(ls.filter((x) => x.receipt_id === l.receipt_id)) + grp(l).ship, g_funds: grp(l).funds.join(', ') }
+    : l);
   const openPo = (r) => r.po_id && open('po', { id: r.po_id });
 
   const lineCols = [{ key: 'day', label: 'Ngày', type: 'date' }, { key: 'customer_name', label: 'Khách hàng' }, { key: 'product_name', label: 'Tên hàng', width: 50 },
-    { key: 'unit', label: 'ĐVT' }, { key: 'qty', label: 'Số lượng' }, { key: 'price', label: 'Đơn giá' }, { key: 'amount', label: 'Thành tiền', width: 14 }, { key: 'receipt_code', label: 'Phiếu nhập' }];
+    { key: 'unit', label: 'ĐVT' }, { key: 'qty', label: 'Số lượng' }, { key: 'price', label: 'Đơn giá' }, { key: 'amount', label: 'Thành tiền', width: 14 },
+    { key: 'g_total', label: 'Tổng tiền', width: 14 }, { key: 'g_ship', label: 'Vận chuyển', width: 12 }, { key: 'g_pay', label: 'Tổng thanh toán', width: 16 }, { key: 'g_funds', label: 'Tiền về đâu', width: 18 },
+    { key: 'receipt_code', label: 'Phiếu nhập' }];
   const withTotal = (ls) => [...ls, { product_name: 'TỔNG CỘNG', amount: sum(ls) }];
   const doExport = () => exportXlsx(`nhap-hang-${supName}-${year}.xlsx`, [
     { name: `Tổng hợp ${year}`, rows: [...byMonth.map((m) => ({ m: `Tháng ${m.month}`, receipts: m.receipts, lines: m.lines.length, amount: m.amount })),
@@ -90,7 +101,7 @@ export function SupplierBuysPage() {
     { name: 'Theo mặt hàng', rows: withTotal(products), columns: [{ key: 'product_name', label: 'Tên hàng', width: 50 }, { key: 'unit', label: 'ĐVT' }, { key: 'qty', label: 'Số lượng' }, { key: 'amount', label: 'Thành tiền', width: 16 }] },
     { name: 'Theo khách hàng', rows: withTotal(customers).map((c) => ({ ...c, customer_name: c.product_name === 'TỔNG CỘNG' ? 'TỔNG CỘNG' : c.customer_name || '(không theo đơn khách)' })),
       columns: [{ key: 'customer_name', label: 'Khách hàng', width: 30 }, { key: 'receipts', label: 'Số lần nhập' }, { key: 'amount', label: 'Thành tiền', width: 16 }] },
-    ...byMonth.filter((m) => m.lines.length).map((m) => ({ name: `T${pad(m.month)}.${year}`, rows: withTotal(m.lines), columns: lineCols })),
+    ...byMonth.filter((m) => m.lines.length).map((m) => ({ name: `T${pad(m.month)}.${year}`, rows: [...m.lines.map(exRow), { product_name: 'TỔNG CỘNG', amount: sum(m.lines), g_total: sum(m.lines), g_ship: m.lines.filter((l, i, ls) => i === 0 || ls[i - 1].receipt_id !== l.receipt_id).reduce((t, l) => t + grp(l).ship, 0) }].map((x) => (x.product_name === 'TỔNG CỘNG' ? { ...x, g_pay: x.g_total + x.g_ship } : x)), columns: lineCols })),
   ]);
 
   return (
@@ -131,9 +142,13 @@ export function SupplierBuysPage() {
                 { key: 'u', label: 'ĐVT', render: (r) => r.unit },
                 { key: 'q', label: 'Số lượng', align: 'right', render: (r) => fq(r.qty) },
                 { key: 'pr', label: 'Đơn giá', align: 'right', render: (r) => money(r.price) },
-                { key: 'a', label: 'Thành tiền', align: 'right', render: (r) => <b>{money(r.amount)}</b> },
+                { key: 'a', label: 'Thành tiền', align: 'right', render: (r) => money(r.amount) },
+                { key: 'gt', label: 'Tổng tiền', align: 'right', className: 'sbuy-g', render: (r) => (r.first ? <b>{money(grpTotal[r.receipt_id])}</b> : '') },
+                { key: 'gs', label: 'Vận chuyển', align: 'right', className: 'sbuy-g', render: (r) => (r.first && grp(r).ship ? money(grp(r).ship) : '') },
+                { key: 'gp', label: 'Tổng thanh toán', align: 'right', className: 'sbuy-g', render: (r) => (r.first ? <b>{money(grpTotal[r.receipt_id] + grp(r).ship)}</b> : '') },
+                { key: 'gf', label: 'Tiền về đâu', className: 'sbuy-g', render: (r) => (r.first ? (grp(r).funds.length ? grp(r).funds.join(', ') : <span className="muted">—</span>) : '') },
               ]}
-              foot={rows.length ? { d: <b>Tổng tháng {month}</b>, a: <b>{money(total)}</b> } : null} />
+              foot={rows.length ? { d: <b>Tổng tháng {month}</b>, a: <b>{money(total)}</b>, gt: <b>{money(total)}</b>, gs: <b>{money(shipTotal)}</b>, gp: <b>{money(total + shipTotal)}</b> } : null} />
           </section>
         )}
 

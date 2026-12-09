@@ -409,7 +409,7 @@ export function rpt_supplier_buys(p) {
     || suppliers.find((s) => /xưởng/i.test(s.name))?.id || suppliers.find((s) => s.receipts > 0)?.id || suppliers[0]?.id || null;
   // Khách: tên ghi tay trên dòng (nếu có) → đơn bán của dòng → đơn bán của phiếu → hóa đơn nguồn → hóa đơn xưởng giao thẳng
   // Ngày ghi nhận: phiếu gắn với một lần giao hàng cho khách (xưởng giao thẳng / lập theo hóa đơn) lấy ngày giao hàng, còn lại lấy ngày nhập
-  const lines = sid ? allN(`select x.id, l.id as po_line_id, g.id as receipt_id, g.code as receipt_code, po.id as po_id, po.code as po_code,
+  const lines = sid ? allN(`select x.id, l.id as po_line_id, g.id as receipt_id, g.code as receipt_code, g.extra_costs, po.id as po_id, po.code as po_code,
       coalesce(gd.id, dl.id, case when so3.kind = 'ban_san' then 'o:' || so3.id end) as delivery_key, coalesce(gd.code, dl.code) as delivery_code,
       coalesce(gd.delivery_date, dl.delivery_date, case when so3.kind = 'ban_san' then coalesce((select min(d3.delivery_date) from deliveries d3 where d3.order_id = so3.id), so3.order_date) end,
         g.receipt_date) as day,
@@ -440,7 +440,38 @@ export function rpt_supplier_buys(p) {
   }
   const out = [...rows.values()].map(({ codes, ...r }) => ({ ...r, receipt_code: codes.join(', '), qty: rnd(r.qty, 4), amount: rnd(r.amount), price: r.qty ? rnd(r.amount / r.qty, 2) : 0 }));
   out.sort((a, b) => (a.day < b.day ? -1 : a.day > b.day ? 1 : 0));
-  return { year, supplier_id: sid, suppliers, lines: out };
+  // Mỗi lần nhập / lần giao (như bảng tính): vận chuyển = chi phí nhập hàng trên phiếu + chuyến xe của lần giao (không có chuyến thì phí vận chuyển trên hóa đơn);
+  // tiền về đâu = các quỹ / tài khoản đã nhận tiền khách cho đơn bán đó
+  const groups = {};
+  const seenRc = new Set();
+  for (const l of lines) {
+    if (l.day < o.d1 || l.day > o.d2) continue;
+    const grp = l.delivery_key ? `d:${l.delivery_key}` : `r:${l.receipt_id}`;
+    const gr = groups[grp] || (groups[grp] = { ship: 0, funds: [], delivery_key: l.delivery_key, order_id: l.order_id });
+    if (!gr.order_id) gr.order_id = l.order_id;
+    if (!seenRc.has(l.receipt_id)) {
+      seenRc.add(l.receipt_id);
+      let xs = l.extra_costs;
+      if (typeof xs === 'string') { try { xs = JSON.parse(xs || '[]'); } catch (e) { xs = []; } }
+      gr.ship += (Array.isArray(xs) ? xs : []).reduce((t, x) => t + (Number(x.amount) || 0), 0);
+    }
+  }
+  for (const gr of Object.values(groups)) {
+    const k = gr.delivery_key;
+    if (k) {
+      const dids = k.startsWith('o:') ? allN(`select id from deliveries where order_id = ?`, k.slice(2)).map((x) => x.id) : [k];
+      const ids = JSON.stringify(dids);
+      const trips = oneN(`select coalesce(sum(amount), 0) as v, count(*) as n from driver_trips where delivery_id in (select value from json_each(@ids))`, { ids });
+      gr.ship += trips.n ? trips.v : oneN(`select coalesce(sum(shipping_fee), 0) as v from deliveries where id in (select value from json_each(@ids))`, { ids }).v;
+    }
+    if (gr.order_id) {
+      gr.funds = allN(`select f.name, sum(a.amount) as amount from payment_allocations a join payments p on p.id = a.payment_id join funds f on f.id = p.fund_id
+        where a.doc_type = 'don_ban' and a.doc_id = @id and p.voided = 0 and p.direction = 'thu' group by f.id order by sum(a.amount) desc`, { id: gr.order_id }).map((x) => x.name);
+    }
+    gr.ship = rnd(gr.ship);
+    delete gr.delivery_key; delete gr.order_id;
+  }
+  return { year, supplier_id: sid, suppliers, lines: out, groups };
 }
 
 // ---------- BÁO CÁO CUỐI NGÀY ----------

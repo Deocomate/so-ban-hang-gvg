@@ -65,6 +65,7 @@ r = await api.call('rpt_supplier_buys', { book_id: TH, year });
 const g = r.lines.filter((l) => l.qty === 4000);
 C('Hai phiếu của cùng lần giao gộp thành một dòng 4.000 viên', [g.length, g[0]?.amount, g[0]?.po_line_ids.length], [1, 3830 * 20000 + 170 * 21000, 2]);
 C('Ngày ghi nhận là ngày giao hàng, không phải ngày lập phiếu nhập', g[0]?.day, day0);
+C('Mỗi lần nhập có vận chuyển và tiền về đâu', [typeof r.groups[g[0].receipt_id]?.ship, Array.isArray(r.groups[g[0].receipt_id]?.funds)], ['number', true]);
 
 G('Quyền');
 const staff = await api.user('nv@gomsu.vn');

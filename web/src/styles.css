@@ -1794,6 +1794,7 @@ body { font-size: 13px; line-height: 1.45; }
 .sbuy-edit { border: 0; background: none; color: var(--muted); padding: 2px; border-radius: 6px; cursor: pointer; opacity: .35; }
 tr:hover .sbuy-edit, .sbuy-edit:focus-visible { opacity: 1; }
 .sbuy-edit:hover { color: var(--accent); background: var(--surface-2); }
+.sbuy-month td.sbuy-g, .sbuy-month th.sbuy-g { background: color-mix(in srgb, var(--surface-2) 55%, transparent); white-space: nowrap; }
 
 /* Tài liệu bán hàng */
 .sd-docs { display: flex; flex-direction: column; gap: 8px; }
