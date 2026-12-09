@@ -12,8 +12,9 @@ export const COMPANY_DOCS = {
   dntt: { label: 'Đề nghị thanh toán', sub: 'Theo hợp đồng nguyên tắc, gộp nhiều đơn' },
   xncn: { label: 'Biên bản xác nhận công nợ', sub: 'Chốt công nợ đến một ngày' },
 };
-// Loại cần chọn đơn hàng
+// Loại cần chọn đơn hàng (biên bản công nợ chỉ chọn đơn khi không đọc được sổ công nợ của khách)
 export const NEEDS_ORDERS = ['dntt', 'xncn'];
+export const needsOrders = (type, data) => NEEDS_ORDERS.includes(type) && !(type === 'xncn' && data?.ledger);
 
 const N = (v) => fmtNum(Math.round(Number(v) || 0), '.');
 const today = () => new Date(Date.now() + 7 * 3600e3).toISOString().slice(0, 10);
@@ -83,7 +84,7 @@ const GROUPS = {
       F('b_mst', 'Mã số thuế'), F('b_dien_thoai', 'Điện thoại'), F('b_tai_khoan', 'Tài khoản'), F('b_chu_tk', 'Chủ tài khoản'), F('b_ngan_hang', 'Ngân hàng', { wide: true })] },
     { id: 'cong_no', label: 'Công nợ', fields: [F('dau_ky', 'Công nợ đầu kỳ (đồng)', { money: true }), F('phat_sinh', 'Số phát sinh trong kỳ (đồng)', { money: true }),
       F('phat_sinh_ghi', 'Ghi chú phát sinh', { wide: true }), F('da_tt', 'Số tiền bên A đã thanh toán (đồng)', { money: true }), F('da_tt_ghi', 'Ghi chú đã thanh toán', { wide: true }),
-      F('den_ngay', 'Tính đến ngày', { type: 'date' }), F('so_ban', 'Số bản lập')] },
+      F('tu_ngay', 'Từ ngày (trống = từ lúc bắt đầu mua)', { type: 'date', hint: 'Nợ trước ngày này thành công nợ đầu kỳ' }), F('den_ngay', 'Tính đến ngày', { type: 'date' }), F('so_ban', 'Số bản lập')] },
   ],
 };
 export const companyFields = (type) => (type === 'hdnt' ? fieldsFor('nguyen_tac') : GROUPS[type]);
@@ -111,20 +112,52 @@ export function companyDefaults(type, data, ds, fields = {}) {
       tk_chu: legal, tk_so: bank.length ? acct.trim() : String(prof.bank_line || ''), tk_ngan_hang: bank.join(' - ').trim(), nguoi: '',
     };
   }
-  // Biên bản xác nhận công nợ: chỉ các đơn lập đến ngày chốt; phát sinh = giá trị đã giao (đơn chưa giao: giá trị đơn); đã thanh toán đến ngày chốt
+  // Biên bản xác nhận công nợ: số lấy từ sổ công nợ của khách
+  if (data.ledger) return { ...base, ...xncnParties(nt, legal), ...xncnFromLedger(data, fields.tu_ngay || '', fields.den_ngay || day) };
+  // Không đọc được sổ công nợ (người không có quyền xem thu chi): tính theo đơn đã chọn — chỉ các đơn lập đến ngày chốt;
+  // phát sinh = giá trị đã giao (đơn chưa giao: giá trị đơn); đã thanh toán đến ngày chốt
   orders = orders.filter((o) => !o.order_date || o.order_date <= day);
   const pays = payRows(data, orders, day);
   const invs = data.taxInv.filter((t) => orders.some((o) => o.id === t.order_id) && t.direction === 'ra' && !t.voided && (!t.inv_date || t.inv_date <= day));
   return {
-    ...base, dia_diem: nt.dia_diem_ky || `Văn phòng ${legal}`, can_cu: '- Căn cứ vào biên bản giao nhận hàng hóa;\n- Căn cứ vào thoả thuận giữa hai bên;',
-    ...Object.fromEntries(Object.entries(nt).filter(([k]) => /^[ab]_/.test(k))),
-    dau_ky: '0',
+    ...base, ...xncnParties(nt, legal), dau_ky: '0',
     phat_sinh: N(orders.reduce((s, o) => s + (Number(o.delivered_value) > 0 ? Number(o.delivered_value) : Number(o.net_total ?? o.order_total) || 0), 0)),
     phat_sinh_ghi: invs.length ? `Theo Hóa đơn giá trị gia tăng số ${invs.map((t) => t.inv_no).join(', ')}` : orders.length ? `Theo Đơn đặt hàng số ${orders.map((o) => o.code).join(', ')}` : '',
     da_tt: N(pays.reduce((s, p) => s + p.amount, 0)),
     da_tt_ghi: pays.map((p) => `${p.text}${p.date ? ` ngày ${dmy(p.date)}` : ''}`).join('; '),
-    den_ngay: day, so_ban: '02',
+    den_ngay: day,
   };
+}
+const xncnParties = (nt, legal) => ({ dia_diem: nt.dia_diem_ky || `Văn phòng ${legal}`, can_cu: '- Căn cứ vào biên bản giao nhận hàng hóa;\n- Căn cứ vào thoả thuận giữa hai bên;',
+  so_ban: '02', ...Object.fromEntries(Object.entries(nt).filter(([k]) => /^[ab]_/.test(k))) });
+
+// Biên bản xác nhận công nợ theo sổ công nợ của khách (cùng nguồn với báo cáo công nợ / tuổi nợ), không theo từng đơn:
+// đầu kỳ = số dư trước "từ ngày"; phát sinh = hàng đã giao (trừ hàng trả lại), nợ cũ, điều chỉnh giảm nợ; đã thanh toán = phiếu thu − hoàn tiền,
+// kể cả tiền khách trả chung không gắn đơn nào. Đầu kỳ + phát sinh − đã thanh toán = số dư sổ công nợ đến hết ngày chốt.
+export function xncnFromLedger(data, from, to) {
+  const rows = data.ledger || [];
+  const before = from ? rows.filter((r) => r.date < from) : [];
+  const inRange = rows.filter((r) => (!from || r.date >= from) && r.date <= to);
+  const isPay = (r) => r.type === 'thu' || r.type === 'hoan';
+  const sales = inRange.filter((r) => r.type === 'ban_hang');
+  const orderIds = new Set(sales.map((r) => r.order_id));
+  const invs = data.taxInv.filter((t) => orderIds.has(t.order_id) && t.direction === 'ra' && !t.voided && (!t.inv_date || t.inv_date <= to));
+  const codes = [...new Set(sales.map((r) => r.code))];
+  const notes = [invs.length ? `Theo Hóa đơn giá trị gia tăng số ${invs.map((t) => t.inv_no).join(', ')}` : codes.length ? `Theo hóa đơn bán hàng số ${codes.join(', ')}` : '',
+    inRange.some((r) => r.type === 'no_cu') && 'gồm nợ cũ', inRange.some((r) => r.type === 'tra_hang') && 'đã trừ hàng trả lại',
+    inRange.some((r) => r.type === 'dieu_chinh') && 'đã trừ điều chỉnh giảm nợ'].filter(Boolean);
+  return {
+    dau_ky: N(before.length ? before[before.length - 1].balance : 0),
+    phat_sinh: N(inRange.reduce((s, r) => s + (isPay(r) ? 0 : r.debt - r.paid), 0)), phat_sinh_ghi: notes.join(', '),
+    da_tt: N(inRange.reduce((s, r) => s + (isPay(r) ? r.paid : 0), 0)),
+    da_tt_ghi: inRange.filter(isPay).map((r) => `${r.type === 'hoan' ? 'Hoàn tiền' : 'Thanh toán'}${r.code ? ` ${r.code}` : ''} ngày ${dmy(r.date)}`).join('; '),
+    den_ngay: to,
+  };
+}
+// Còn nợ theo sổ công nợ đến hết ngày chốt (báo khi biên bản đã lưu / sửa tay không còn khớp sổ)
+export function ledgerDueAt(data, to) {
+  const rows = (data.ledger || []).filter((r) => r.date <= to);
+  return rows.length ? Math.round(rows[rows.length - 1].balance) : 0;
 }
 
 // ---------- Giấy đề nghị thanh toán (theo hợp đồng nguyên tắc) ----------
@@ -199,17 +232,19 @@ export function buildCompanyDoc(type, fields, data, ds, bodyHtml) {
     filename: `${slug}_${tail}.pdf`, title: COMPANY_DOCS[type].label, code, type: `kh_${type}` };
 }
 
-// Dữ liệu một khách: đơn (bỏ nháp, đã hủy), các lần thu của đơn, hóa đơn VAT đã xuất (người không xem được báo cáo thuế: bỏ qua), bản soạn đã lưu
+// Dữ liệu một khách: đơn (bỏ nháp, đã hủy), các lần thu của đơn, hóa đơn VAT đã xuất (người không xem được báo cáo thuế: bỏ qua), bản soạn đã lưu,
+// sổ công nợ của khách (người không có quyền xem thu chi: null — biên bản công nợ tính theo đơn đã chọn)
 export async function loadCompanyData(q, rpc, customerId) {
   const [custs, orders] = await Promise.all([q('customers', [['id', 'eq', customerId]]), q('sales_orders', [['customer_id', 'eq', customerId]], 'order_date', 2000)]);
   const cust = custs[0];
   if (!cust) throw new Error('Không tìm thấy khách hàng');
   const os = orders.filter((o) => !['huy', 'nhap'].includes(o.status));
   const ids = os.map((o) => o.id);
-  const [pays, taxInv, ...saved] = await Promise.all([
+  const [ledger, pays, taxInv, ...saved] = await Promise.all([
+    rpc('customer_ledger', { customer_id: customerId }).then((r) => r.rows).catch(() => null),
     ids.length ? q('doc_payments', [['doc_id', 'in', ids]], 'pay_date', 5000) : [],
     ids.length ? q('tax_invoices', [['order_id', 'in', ids]], 'inv_date', 2000).catch(() => []) : [],
     ...Object.keys(COMPANY_DOCS).map((t) => rpc('get_customer_doc', { customer_id: customerId, type: t })),
   ]);
-  return { cust: { ...cust, phone: phoneFmt(cust.phone) }, orders: os, pays, taxInv, saved: Object.fromEntries(Object.keys(COMPANY_DOCS).map((t, i) => [t, saved[i]])) };
+  return { cust: { ...cust, phone: phoneFmt(cust.phone) }, orders: os, pays, taxInv, ledger, saved: Object.fromEntries(Object.keys(COMPANY_DOCS).map((t, i) => [t, saved[i]])) };
 }

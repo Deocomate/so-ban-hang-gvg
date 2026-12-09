@@ -7,14 +7,23 @@ import { saveFile } from '../lib/excel.js';
 import { docSettings } from '../lib/docs/model.js';
 import { withBaseSize, applyExportOpts } from '../lib/docs/templates.js';
 import { useDocFonts } from '../lib/docs/fonts.js';
-import { COMPANY_DOCS, NEEDS_ORDERS, companyFields, companyDefaults, companyHtml, buildCompanyDoc, companyMargin, loadCompanyData, dnttTotals, xncnDue } from '../lib/docs/company-docs.js';
+import { COMPANY_DOCS, needsOrders, ledgerDueAt, companyFields, companyDefaults, companyHtml, buildCompanyDoc, companyMargin, loadCompanyData, dnttTotals, xncnDue } from '../lib/docs/company-docs.js';
 import { DirectEditor } from './ContractWriter.jsx';
 import { DocPreview, ExportOpts, useExportOpts } from './Documents.jsx';
 import { Btn, Field, Input, TextArea, DateInput, Check, ErrorBox, Loading, Note, Modal } from '../components/ui.jsx';
 
 const sellerType = (p) => { const n = String(p.legal_name || p.name || ''); return /^công ty/i.test(n) ? 'Công ty' : /^(hộ kinh doanh|hkd)/i.test(n) ? 'Hộ kinh doanh' : (p.name || 'Đơn vị'); };
-// Các trường tự điền lại theo đơn đã chọn / ngày lập
-const BY_ORDERS = { dntt: ['can_cu', 'hang_muc', 'da_tt'], xncn: ['phat_sinh', 'phat_sinh_ghi', 'da_tt', 'da_tt_ghi', 'den_ngay'] };
+// Các trường tự điền lại theo đơn đã chọn / ngày lập (biên bản công nợ: theo sổ công nợ của khách)
+const BY_ORDERS = { dntt: ['can_cu', 'hang_muc', 'da_tt'], xncn: ['dau_ky', 'phat_sinh', 'phat_sinh_ghi', 'da_tt', 'da_tt_ghi', 'den_ngay'] };
+// Đổi các ô này thì tính lại các ô trên
+const BASIS = ['ngay', 'tu_ngay', 'den_ngay'];
+
+// Số "còn nợ" ghi trong biên bản đã sửa trực tiếp (null: không sửa trực tiếp / không đọc được)
+function bodyDue(html) {
+  if (!html) return null;
+  const m = String(html).replace(/<[^>]*>/g, ' ').replace(/&nbsp;/g, ' ').replace(/\s+/g, ' ').match(/còn nợ bên B số tiền là:?\s*(-?[\d.,]+)/i);
+  return m ? Number(m[1].replace(/[.,]/g, '')) : null;
+}
 
 export default function CompanyDocWriter({ customer_id, type: type0 = 'hdnt', onClose }) {
   useDocFonts();
@@ -49,7 +58,7 @@ export default function CompanyDocWriter({ customer_id, type: type0 = 'hdnt', on
   const patch = (p) => { setDrafts((s) => ({ ...s, [type]: { ...(s[type] || {}), ...p } })); setDirty((s) => ({ ...s, [type]: true })); };
   const setField = (k, v) => patch({ fields: { ...dr.fields, [k]: v } });
   // Đổi đơn / ngày: bỏ phần đã sửa tay của các ô tính theo đơn để điền lại
-  const setBasis = (k, v) => patch({ fields: Object.fromEntries(Object.entries({ ...dr.fields, [k]: v }).filter(([x]) => !(BY_ORDERS[type] || []).includes(x))) });
+  const setBasis = (k, v) => patch({ fields: { ...Object.fromEntries(Object.entries(dr.fields).filter(([x]) => !(BY_ORDERS[type] || []).includes(x))), [k]: v } });
   const refill = () => patch({ fields: Object.fromEntries(Object.entries(dr.fields).filter(([x]) => !(BY_ORDERS[type] || []).includes(x))) });
   const changeSeller = (pid) => {
     if (pid === f.b_profile) return;
@@ -77,6 +86,11 @@ export default function CompanyDocWriter({ customer_id, type: type0 = 'hdnt', on
   const picked = new Set(String(f.orders || '').split(',').filter(Boolean));
   const toggleOrder = (id) => { const s = new Set(picked); if (s.has(id)) s.delete(id); else s.add(id); setBasis('orders', data.orders.filter((o) => s.has(o.id)).map((o) => o.id).join(',')); };
   const sum = type === 'dntt' ? dnttTotals(f) : null;
+  // Biên bản công nợ đã lưu / sửa tay mà không còn khớp sổ công nợ của khách (có giao hàng, thu tiền mới sau khi lập…)
+  const cut = f.den_ngay || f.ngay;
+  const ledgerDue = type === 'xncn' && data?.ledger ? ledgerDueAt(data, cut) : null;
+  const shownDue = type === 'xncn' ? bodyDue(dr.body) ?? xncnDue(f) : 0;
+  const offLedger = ledgerDue != null && Math.abs(shownDue - ledgerDue) >= 1;
   return (
     <Modal title="Giấy tờ khách công ty" subtitle={data ? `${data.cust.name}${data.cust.code ? ` · ${data.cust.code}` : ''}` : null} onClose={close} size="xl"
       footer={<>
@@ -110,7 +124,13 @@ export default function CompanyDocWriter({ customer_id, type: type0 = 'hdnt', on
                 ))}
               </div>
             </div>}
-            {NEEDS_ORDERS.includes(type) && <div className="cw-group stack-s">
+            {type === 'xncn' && data.ledger && <Note tone={offLedger ? 'warn' : undefined}>
+              {offLedger ? <>Số trên biên bản (còn nợ <b>{money(shownDue)}</b>) khác sổ công nợ của khách đến ngày {dmy(cut)}: còn nợ <b>{money(ledgerDue)}</b>.
+                {edit && <> <button type="button" className="link-btn" onClick={refill}>Điền lại theo sổ công nợ</button></>}</>
+                : <>Số công nợ lấy đúng sổ công nợ của khách (như báo cáo công nợ), gồm mọi hóa đơn, phiếu thu, hàng trả lại đến ngày {dmy(cut)}.</>}
+              {dr.body && offLedger && <> Nội dung đang sửa trực tiếp nên phải bấm "Dựng lại từ mẫu" để lấy số mới.</>}
+            </Note>}
+            {needsOrders(type, data) && <div className="cw-group stack-s">
               <b>Các đơn hàng đưa vào ({picked.size}/{data.orders.length})</b>
               {data.orders.length ? <div className="stack-s" style={{ maxHeight: 220, overflow: 'auto' }}>
                 {[...data.orders].reverse().map((o) => (
@@ -129,7 +149,7 @@ export default function CompanyDocWriter({ customer_id, type: type0 = 'hdnt', on
                   {g.fields.map((x) => (
                     <Field key={x.key} label={x.label} hint={x.hint}>
                       {x.type === 'area' ? <TextArea value={f[x.key] ?? ''} rows={x.rows || 3} onChange={(v) => setField(x.key, v)} disabled={!edit} />
-                        : x.type === 'date' ? <DateInput value={f[x.key] || ''} onChange={(v) => (x.key === 'ngay' ? setBasis : setField)(x.key, v)} />
+                        : x.type === 'date' ? <DateInput value={f[x.key] || ''} onChange={(v) => (BASIS.includes(x.key) ? setBasis : setField)(x.key, v)} />
                         : <Input value={f[x.key] ?? ''} onChange={(v) => setField(x.key, v)} disabled={!edit} />}
                     </Field>
                   ))}
