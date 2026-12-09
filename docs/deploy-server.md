@@ -18,6 +18,7 @@ Sổ Thanh Hải Xưởng dựng ngày 04/12/2026 từ bản sao bộ mã này (
 | Mã nguồn API | `/opt/so-ban-hang-gom/server` |
 | Giao diện đã build | `/opt/so-ban-hang-gom/web/dist` |
 | CSDL + sao lưu hằng đêm (03:00) | `/var/lib/so-ban-hang-gom/` (`gomsu.db`, `backups/`) |
+| Tài liệu bán hàng (PDF báo giá, không có trong git) | `/var/lib/so-ban-hang-gom/tai-lieu-ban-hang/<nhóm>/*.pdf` — chép lên bằng `bash scripts/upload-sales-docs.sh` |
 | Biến môi trường | `/etc/so-ban-hang-gom/app.env` (chép từ `.env.server`, thêm `PORT=3010`, `DATA_DIR`, `WEB_DIR`, `NODE_ENV`, `TZ`) |
 | Dịch vụ | systemd `so-ban-hang-gom` (user `sobanhang`, cổng nội bộ 3010) |
 | Nginx | `/etc/nginx/conf.d/so-ban-hang-thceramics.admirable.site.conf` |

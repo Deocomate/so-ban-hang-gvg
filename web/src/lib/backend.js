@@ -61,6 +61,18 @@ export function createApiBackend(base = '/api') {
       if (!FN_RE.test(fn)) throw new Error('Tên hàm không hợp lệ');
       return request('/rpc/' + fn, p);
     },
+    // Tải file cần đăng nhập (vd. PDF tài liệu bán hàng) về dạng Blob
+    async fetchBlob(path) {
+      let res;
+      try { res = await fetch(base + path, { headers: token ? { Authorization: 'Bearer ' + token } : {} }); }
+      catch (e) { throw new Error('Mất kết nối mạng — kiểm tra mạng rồi thử lại.'); }
+      if (!res.ok) {
+        let data = null; try { data = await res.json(); } catch (e) { data = null; }
+        if (res.status === 401) setSession(null);
+        throw new Error(data?.error || `Lỗi máy chủ (${res.status}) — vui lòng thử lại.`);
+      }
+      return res.blob();
+    },
     async getSession() { return token ? { user } : null; },
     onAuth(cb) { listeners.add(cb); return { data: { subscription: { unsubscribe: () => listeners.delete(cb) } } }; },
     // Xác thực 2 lớp: máy chủ trả {two_factor} khi cần mã 6 số; thiết bị đã xác thực giữ mã thiết bị 30 ngày

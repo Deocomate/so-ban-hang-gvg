@@ -38,6 +38,7 @@ import { WarrantyPage } from './pages/Warranty.jsx';
 import { OrderDocsPage } from './pages/OrderDocs.jsx';
 import { LoyaltyPage } from './pages/Loyalty.jsx';
 import { ShiftsPage } from './pages/Shifts.jsx';
+import { SalesDocsPage } from './pages/SalesDocs.jsx';
 
 // Mục danh mục / kho chỉ hiện với người có quyền liên quan (any = có ít nhất một quyền). Nhân viên chỉ bán hàng / thu chi không thấy các mục này;
 // khi lên đơn vẫn tìm hàng, chọn / thêm / sửa khách ngay trên màn hình tạo đơn.
@@ -77,6 +78,7 @@ const PAGES = [
   { id: 'cham-cong-cua-toi', label: 'Chấm công của tôi', icon: 'clock', self: true, comp: MyAttendancePage },
   { id: 'bang-luong', label: 'Bảng lương', icon: 'cash', perm: 'quan_ly_luong', comp: PaysheetsPage },
   { id: 'thiet-lap-nv', label: 'Thiết lập nhân viên', icon: 'gear', perm: 'quan_ly_luong', comp: StaffSettingsPage },
+  { id: 'tai-lieu', label: 'Tài liệu bán hàng', icon: 'book', perm: 'xem_ban_hang', comp: SalesDocsPage },
   { id: 'bao-cao', label: 'Báo cáo', icon: 'chart', perm: 'xem_bao_cao', comp: ReportsPage },
   { id: 'thue', label: 'Thuế HKD', icon: 'tax', perm: 'xem_bao_cao', comp: TaxPage },
   { id: 'bao-hanh', label: 'Bảo hành, sửa chữa', icon: 'wrench', perm: 'xem_ban_hang', on: ['warranty'], comp: WarrantyPage },
@@ -106,7 +108,7 @@ const MENU = [
     { title: 'Mua dịch vụ', items: ['mua-dich-vu'] },
   ] },
   { label: 'Sổ quỹ', icon: 'wallet', items: ['thu-chi', 'tien-ve', 'chi-phi', 'ket-ca'] },
-  { label: 'Nhân viên', icon: 'users', items: ['cham-cong-cua-toi', 'cham-cong', 'nhan-vien', 'bang-luong', 'thiet-lap-nv'] },
+  { label: 'Nhân viên', icon: 'users', items: ['cham-cong-cua-toi', 'cham-cong', 'nhan-vien', 'bang-luong', 'thiet-lap-nv', 'tai-lieu'] },
   { label: 'Báo cáo', icon: 'chart', groups: [
     { title: 'Lãi lỗ & tài chính', items: [{ id: 'bao-cao', sub: 'pl', label: 'Lãi lỗ (P&L)' }, { id: 'bao-cao', sub: 'exp', label: 'Chi phí', perm: 'xem_gia_von' },
       { id: 'bao-cao', sub: 'debt', label: 'Công nợ' }, { id: 'bao-cao', sub: 'be', label: 'Hòa vốn & kịch bản giá', perm: 'xem_gia_von' },

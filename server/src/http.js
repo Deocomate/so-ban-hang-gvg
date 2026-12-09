@@ -16,10 +16,11 @@ import { PERM_GROUPS } from './lib/labels.js';
 import { sepayWebhook, trackingWebhook } from './services/webhooks.js';
 import { flushPushSoon } from './services/push.js';
 import { backupNow } from './services/scheduler.js';
+import { salesDocFile } from './domain/sales-docs.js';
 
 const MAX_BODY = 25 * 1024 * 1024;   // tệp 15 MB gửi dạng base64 (~20 MB) kèm tham số
 const READ_ONLY = new Set(['q', 'my_books', 'rpt_overview', 'rpt_drill', 'rpt_monthly', 'rpt_products', 'rpt_groups', 'rpt_stock', 'rpt_expenses',
-  'my_notifications', 'get_doc_info', 'carrier_webhook_log', 'export_book',
+  'my_notifications', 'get_doc_info', 'sales_docs', 'carrier_webhook_log', 'export_book',
   'customer_files', 'get_customer_file', 'get_customer_doc', 'vat_invoice_todo', 'detach_preview', 'data_archives', 'data_archive_get']);
 
 function readBody(req) {
@@ -147,6 +148,14 @@ async function route(req, res) {
     try { const r = tx(() => fn(uid, b), uid); return send(res, 200, newSession ? session(r, me.remember) : r); } finally { ctx.ip = null; }   // phiên mới giữ lựa chọn ghi nhớ
   }
 
+  // File PDF tài liệu bán hàng (cần đăng nhập + quyền xem bán hàng của sổ): GET /api/tai-lieu/<nhóm>/<file>?book=<sổ>
+  if (method === 'GET' && p.startsWith('/api/tai-lieu/')) {
+    const [slug, file] = p.slice('/api/tai-lieu/'.length).split('/').map((s) => { try { return decodeURIComponent(s); } catch { return ''; } });
+    const f = salesDocFile(authUser(req).id, url.searchParams.get('book'), slug, file);
+    res.writeHead(200, { 'Content-Type': 'application/pdf', 'Content-Length': fs.statSync(f).size, 'Cache-Control': 'private, max-age=3600', 'X-Content-Type-Options': 'nosniff' });
+    return fs.createReadStream(f).pipe(res);
+  }
+
   if (method === 'POST' && p === '/api/hooks/sepay') { const [s, body] = sepayWebhook(req.headers, await readBody(req)); return send(res, s, body); }
   if (method === 'POST' && p === '/api/hooks/tracking') { const [s, body] = trackingWebhook(req.headers, url, await readBody(req)); return send(res, s, body); }
 
@@ -158,7 +167,7 @@ async function route(req, res) {
 // ---------- Giao diện (thư mục web/dist đã build) ----------
 // .mjs: tệp worker của pdf.js (vẽ PDF thành ảnh) — thiếu kiểu này trình duyệt chặn worker vì nosniff
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',
-  '.json': 'application/json', '.webmanifest': 'application/manifest+json', '.png': 'image/png', '.svg': 'image/svg+xml',
+  '.json': 'application/json', '.webmanifest': 'application/manifest+json', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.svg': 'image/svg+xml',
   '.ico': 'image/x-icon', '.ttf': 'font/ttf', '.woff2': 'font/woff2', '.txt': 'text/plain; charset=utf-8' };
 
 function serveStatic(req, res, p) {

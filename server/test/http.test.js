@@ -200,6 +200,26 @@ C('Quay lại làm: mời lại đúng email → dùng lại tài khoản cũ, c
   [r.body.id, one(`select status, deleted_at from users where id = ?`, nvId), (await login('lan@gomsu.vn', 'lanmoi2026')).status, (await listed()).includes('lan@gomsu.vn')],
   [nvId, { status: 'invited', deleted_at: null }, 401, true]);
 
+G('9b. Tài liệu bán hàng (PDF báo giá, cần đăng nhập)');
+{
+  const fsm = await import('node:fs');
+  const dir = path.join(process.env.DATA_DIR, 'tai-lieu-ban-hang', 'ngoi-am-duong');
+  fsm.rmSync(path.join(process.env.DATA_DIR, 'tai-lieu-ban-hang'), { recursive: true, force: true });
+  fsm.mkdirSync(dir, { recursive: true });
+  fsm.writeFileSync(path.join(dir, '2. Công trình.pdf'), '%PDF-1.4 b');
+  fsm.writeFileSync(path.join(dir, '1. Giá bán lẻ.pdf'), '%PDF-1.4 a');
+  fsm.writeFileSync(path.join(dir, 'ghi-chu.txt'), 'x');
+  const list = (await rpc(t1, 'sales_docs', { book_id: TH })).body;
+  C('Danh sách theo nhóm, đúng thứ tự, bỏ số đầu tên, chỉ file PDF', list['ngoi-am-duong'].map((f) => f.name), ['Giá bán lẻ', 'Công trình']);
+  const get = (p, token) => fetch(base + p, { headers: token ? { Authorization: 'Bearer ' + token } : {} });
+  const url = (file, book = TH) => '/api/tai-lieu/ngoi-am-duong/' + encodeURIComponent(file) + '?book=' + book;
+  let g = await get(url('1. Giá bán lẻ.pdf'), t1);
+  C('Tải được file PDF', [g.status, g.headers.get('content-type'), await g.text()], [200, 'application/pdf', '%PDF-1.4 a']);
+  C('Chưa đăng nhập không tải được', (await get(url('1. Giá bán lẻ.pdf'))).status, 401);
+  C('Sổ không thuộc về mình không tải được', (await get(url('1. Giá bán lẻ.pdf', 'khong-co'), t1)).status, 403);
+  C('Không lấy được file ngoài thư mục', [(await get(url('../../gomsu.pdf'), t1)).status, (await get(url('ghi-chu.txt'), t1)).status], [404, 404]);
+}
+
 G('10. Mật khẩu .env vẫn đang dùng → bắt đổi');
 server.close();
 openDb(':memory:');

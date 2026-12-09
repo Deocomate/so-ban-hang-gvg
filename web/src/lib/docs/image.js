@@ -3,7 +3,7 @@
 import workerUrl from 'pdfjs-dist/legacy/build/pdf.worker.min.mjs?url';
 
 let pdfjsP = null;
-function loadPdfjs() {
+export function loadPdfjs() {
   if (!pdfjsP) pdfjsP = import('pdfjs-dist/legacy/build/pdf.mjs').then((m) => { m.GlobalWorkerOptions.workerSrc = workerUrl; return m; });
   return pdfjsP;
 }
