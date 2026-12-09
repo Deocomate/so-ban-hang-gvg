@@ -35,12 +35,19 @@ export function useProgressDebts(enabled = true, partyId = null) {
   return useMemo(() => {
     const ready = !enabled || (!!os.data && (!ids.length || (!!invs.data && !!pays.data && !!adjs.data && !!custs.data)));
     const error = os.error || invs.error || pays.error || adjs.error || custs.error;
-    if (!ready) return { ready, error, orderIds: new Set(), rows: [] };
+    if (!ready) return { ready, error, orderIds: new Set(), rows: [], byCust: {}, byInv: new Map() };
+    const today = new Date(Date.now() + 7 * 3600e3).toISOString().slice(0, 10);
+    const byCust = {};
     const credit = Object.fromEntries((custs.data || []).map((c) => [c.id, Number(c.credit_days) || 0]));
     const rows = [];
     for (const o of os.data || []) {
       const st = progressStatement({ ratio: payRatio(o), invoices: (invs.data || []).filter((x) => x.order_id === o.id),
         pays: (pays.data || []).filter((p) => p.doc_id === o.id), adjustments: (adjs.data || []).filter((a) => a.order_id === o.id) });
+      // Phần nợ của đơn trong "Nợ hiện tại" của khách: cách tính chung (đã giao − mọi tiền đã trả) và cách tính theo tiến độ
+      const cu = (byCust[o.customer_id] ||= { stdBal: 0, stdOver: 0, pBal: 0, pOver: 0, pMax: 0 });
+      cu.stdBal += (Number(o.delivered_value) || 0) - (Number(o.paid_net) || 0);
+      cu.stdOver += Number(o.overdue_days) > 0 ? Number(o.receivable) || 0 : 0;
+      cu.pBal += st.remaining;
       const inv = Object.fromEntries((invs.data || []).filter((x) => x.order_id === o.id).map((x) => [x.id, x]));
       // Quyết toán: đưa phần chưa đến hạn của các chuyến cũ nhất vào số đến hạn
       let settle = st.settled; let pay = st.paid + st.offset;
@@ -50,12 +57,26 @@ export function useProgressDebts(enabled = true, partyId = null) {
         if (due - got < 0.5) continue;
         const d = inv[tr.id] || {};
         const dueDate = addDays(tr.date, credit[o.customer_id] || 0);
+        if (dueDate < today) { cu.pOver += due - got; cu.pMax = Math.max(cu.pMax, Math.round((new Date(today) - new Date(dueDate)) / 864e5)); }
         rows.push({ book_id: o.book_id, doc_type: 'hoa_don', doc_id: tr.id, code: tr.code, doc_date: tr.date, debt_date: tr.date, party_id: o.customer_id, party_type: 'kh',
           order_id: o.id, order_code: o.code, total: tr.value, due_now: due, paid_net: got, paid_all: got, remaining_due: due - got, debt_left: due - got,
           due_date: dueDate, status: d.order_status || o.status, ratio: st.ratio, progress: true });
       }
     }
-    return { ready, error, orderIds: new Set(ids), rows };
+    return { ready, error, orderIds: new Set(ids), rows, byCust, byInv: new Map(rows.map((r) => [r.doc_id, r])) };
   }, [enabled, os.data, invs.data, pays.data, adjs.data, custs.data]);
 }
 const addDays = (iso, n) => { const t = new Date(`${String(iso).slice(0, 10)}T00:00:00Z`); t.setUTCDate(t.getUTCDate() + n); return t.toISOString().slice(0, 10); };
+
+// Khách có đơn thanh toán theo tiến độ: Nợ hiện tại / quá hạn / trả trước tính như bảng đối chiếu công nợ (tiền cọc giữ lại đến cuối đơn,
+// phần hàng đã giao chưa đến hạn chưa tính). pg = kết quả useProgressDebts. Khách không có đơn như vậy: giữ nguyên.
+export function adjustCustomer(c, pg) {
+  const a = c && pg?.byCust?.[c.id];
+  if (!a) return c;
+  const balance = (Number(c.balance) || 0) - a.stdBal + a.pBal;
+  const receivable = Math.max(balance, 0);
+  const otherOver = Math.max((Number(c.overdue) || 0) - a.stdOver, 0);
+  const overdue = Math.min(otherOver + a.pOver, receivable);
+  return { ...c, balance, receivable, prepaid: Math.max(-balance, 0), overdue,
+    max_overdue_days: otherOver > 0 ? Math.max(Number(c.max_overdue_days) || 0, a.pMax) : a.pMax, progress_adj: a };
+}

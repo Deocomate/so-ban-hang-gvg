@@ -3,7 +3,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { useApp, useQ, useRpcData, useAction } from '../lib/store.jsx';
 import { money, dmy, dayTime, todayVN } from '../lib/format.js';
 import { useFunds } from '../lib/lookups.js';
-import { useKhCredits, withCredit } from '../lib/kh-debts.js';
+import { useKhCredits, withCredit, useProgressDebts, adjustCustomer } from '../lib/kh-debts.js';
 import { TIME_PRESETS, presetRange } from '../components/DocFilters.jsx';
 import { CustomerFiles } from './CustomerFiles.jsx';
 import { CustomerDocsWorkspace } from './OrderDocs.jsx';
@@ -37,8 +37,10 @@ export function CustomerDetail({ id, onClose }) {
   const cq = useQ('customers', [['id', 'eq', id]]);
   const led = useRpcData('customer_ledger', { customer_id: id }, seeLedger);
   const [tab, setTab] = useState('info');
-  const c = cq.data?.[0];
-  if (!c) return <Modal title="Khách hàng" onClose={onClose} size="xl">{cq.error ? <ErrorBox error={cq.error} /> : cq.data ? <Note tone="warn">Không tìm thấy khách hàng này</Note> : <Loading />}</Modal>;
+  // Đơn thanh toán theo tiến độ: Nợ hiện tại / quá hạn / còn nợ từng hóa đơn tính như bảng đối chiếu công nợ
+  const pg = useProgressDebts(true, id);
+  const c = cq.data?.[0] && pg.ready ? adjustCustomer(cq.data[0], pg) : null;
+  if (!c) return <Modal title="Khách hàng" onClose={onClose} size="xl">{cq.error || pg.error ? <ErrorBox error={cq.error || pg.error} /> : cq.data && !cq.data[0] ? <Note tone="warn">Không tìm thấy khách hàng này</Note> : <Loading />}</Modal>;
   const L = led.data;
   const nPay = L ? L.rows.filter((r) => r.type === 'thu').length : 0;
   const x = c.extra || {};
@@ -97,10 +99,11 @@ export function CustomerDetail({ id, onClose }) {
           Cách tính dư nợ: {L.total_old_debt ? `nợ cũ ${money(L.total_old_debt)} + ` : ''}đã bán {money(L.total_sold)} − đã thu {money(L.total_paid)}
           {L.total_adjust > 0 ? ` − điều chỉnh giảm nợ ${money(L.total_adjust)} (phiếu CB chuyển từ KiotViet, không gắn vào hóa đơn nào nên từng hóa đơn vẫn hiện còn nợ)` : ''} = {money(L.ledger_end)}
         </div> : null}
+        <ProgressNote c={c} />
         <ErrorBox error={led.error} />
       </>}
-      {tab === 'orders' && <OrdersTab id={id} L={L} c={c} />}
-      {tab === 'ledger' && <LedgerTab id={id} />}
+      {tab === 'orders' && <OrdersTab id={id} L={L} c={c} pg={pg} />}
+      {tab === 'ledger' && <LedgerTab id={id} c={c} />}
       {tab === 'company' && <CompanyDocsTab id={id} />}
       {tab === 'docs' && <CustomerDocsTab id={id} />}
       {tab === 'files' && <CustomerFiles customerId={id} customerName={c.name} />}
@@ -108,7 +111,15 @@ export function CustomerDetail({ id, onClose }) {
   );
 }
 
-function LedgerTab({ id }) {
+// Khách có đơn thanh toán theo tiến độ: Nợ hiện tại tính như bảng đối chiếu công nợ, khác dư nợ của sổ công nợ (sổ trừ hết tiền cọc, tính đủ hàng đã giao)
+function ProgressNote({ c }) {
+  const a = c.progress_adj;
+  if (!a || Math.abs(a.pBal - a.stdBal) < 1) return null;
+  return <div className="small muted">Nợ hiện tại tính như bảng đối chiếu công nợ của đơn thanh toán theo tiến độ: chỉ tính phần đã đến hạn, tiền cọc giữ lại đến cuối đơn.
+    Sổ công nợ (trừ hết tiền cọc, tính đủ hàng đã giao) ghi dư nợ {money(c.balance - a.pBal + a.stdBal)}; chênh {money(a.pBal - a.stdBal)}.</div>;
+}
+
+function LedgerTab({ id, c }) {
   const [preset, setPreset] = useState('all'); const [from, setFrom] = useState(''); const [to, setTo] = useState('');
   const [newest, setNewest] = useState(true);
   const [f, t] = preset === 'custom' ? [from || null, to || null] : presetRange(preset);
@@ -134,6 +145,7 @@ function LedgerTab({ id }) {
           <button type="button" className={newest ? '' : 'on'} onClick={() => setNewest(false)}>Cũ nhất</button>
         </div>
       </div>
+      {c && <ProgressNote c={c} />}
       {filtered && L && <div className="small muted">Dư nợ đầu kỳ <b>{money(L.opening)}</b> · phát sinh {money(sum('debt'))} · đã thu {money(sum('paid'))} · dư nợ cuối kỳ <b>{money(L.closing)}</b></div>}
       <ErrorBox error={led.error} />
       <Table rows={rows} rowKey="key" empty={filtered ? 'Không có giao dịch nào trong thời gian này' : 'Khách chưa có giao dịch nào'}
@@ -166,7 +178,7 @@ function LedgerTab({ id }) {
 // Đơn đã hủy không hiện. Bấm một dòng là chi tiết đơn xổ ra ngay dưới dòng.
 // Hóa đơn của khách: đơn bán ngay (chính đơn là hóa đơn) và hóa đơn HD lập khi giao đơn đặt hàng; đơn đã hủy không có.
 // inv: khóa hóa đơn dùng khi lập bảng đối chiếu gộp ("o:<đơn>" / "d:<phiếu giao>").
-function useCustomerInvoices(id) {
+function useCustomerInvoices(id, pg = null) {
   const q = useQ('sales_orders', [['customer_id', 'eq', id]], 'order_date desc', 5000);
   const dq = useQ('order_invoices', [['customer_id', 'eq', id]], 'delivery_date desc', 5000);
   const cr = useKhCredits([['party_id', 'eq', id]]);
@@ -177,19 +189,25 @@ function useCustomerInvoices(id) {
     const fromOrders = dq.data.filter((d) => d.order_status !== 'huy').map((d) => ({ key: 'dl-' + d.id, inv: `d:${d.id}`, delivery_id: d.id, type: 'ban', from_order: true, code: d.code,
       order_code: d.order_code, order_id: d.order_id, day: d.delivery_date, at: d.created_at, staff: d.staff, net_total: d.total, paid_net: d.paid,
       receivable: d.debt, overdue_days: d.overdue_days, status: 'xac_nhan', delivery_status: 'da_giao_du', delivered_value: d.total }));
-    return [...direct.map((o) => withCredit(o, cr.map.get(o.order_id))), ...fromOrders.map((o) => withCredit(o, cr.map.get(o.delivery_id)))];
-  }, [q.data, dq.data, cr.map, cr.ready]);
+    // Hóa đơn của đơn thanh toán theo tiến độ: đã thu / còn nợ như bảng đối chiếu công nợ (phần đến hạn, tiền cọc giữ lại)
+    const prog = (o) => { if (!pg?.orderIds.has(o.order_id)) return withCredit(o, cr.map.get(o.delivery_id)); const r = pg.byInv.get(o.delivery_id);
+      const debt = r ? Math.round(r.remaining_due) : 0; const due = r ? r.due_now : 0;
+      return { ...o, paid_net: r ? r.paid_net : null, receivable: debt, debt, remaining_to_pay: debt, overdue_days: r && debt > 0 && r.due_date < todayVN() ? Math.round((new Date(todayVN()) - new Date(r.due_date)) / 864e5) : 0,
+        progress_due: due, progress_ratio: r?.ratio ?? null }; };
+    return [...direct.map((o) => withCredit(o, cr.map.get(o.order_id))), ...fromOrders.map(prog)];
+  }, [q.data, dq.data, cr.map, cr.ready, pg]);
   return { all, error: q.error || dq.error || cr.error };
 }
 
-function OrdersTab({ id, L, c }) {
+function OrdersTab({ id, L, c, pg }) {
   const { can } = useApp();
   const [only, setOnly] = useState('');
-  const iq = useCustomerInvoices(id);
+  const iq = useCustomerInvoices(id, pg);
   // Chứng từ còn nợ của khách (đơn bán ngay / hóa đơn HD): bấm chữ "Chưa thu" / "Đã thu một phần" để thu nhanh hóa đơn đó
   const od = useQ('kh_debts', [['party_id', 'eq', id]], 'doc_date desc', 5000);
   const openDoc = useMemo(() => Object.fromEntries((od.data || []).filter((d) => d.debt_left > 0.5 && d.status !== 'huy')
-    .map((d) => [`${d.doc_type}:${d.doc_id}`, { ...d, paid_net: d.paid_all, remaining_due: d.debt_left, party_name: c.name }])), [od.data, c.name]);
+    .filter((d) => !pg?.orderIds.has(d.doc_type === 'don_ban' ? d.doc_id : d.order_id)).concat(pg?.rows || [])
+    .map((d) => [`${d.doc_type}:${d.doc_id}`, { ...d, paid_net: d.paid_all, remaining_due: d.debt_left, party_name: c.name }])), [od.data, c.name, pg]);
   const rq = useQ('sales_returns', [['customer_id', 'eq', id]], 'return_date desc', 2000);
   const all = iq.all || [];
   const owing = all.filter((o) => o.receivable > 0);
@@ -225,7 +243,8 @@ function OrdersTab({ id, L, c }) {
           { key: 'st', label: 'Người bán', render: (o) => o.staff || '' },
           { key: 't', label: 'Tổng cộng', align: 'right', render: (o) => (o.type === 'tra' ? <span className="bad">−{money(o.revenue)}</span> : money(o.net_total)) },
           { key: 'p', label: 'Đã thu', align: 'right', render: (o) => (o.type === 'ban' && o.paid_net ? money(o.paid_net) : '') },
-          { key: 'd', label: 'Còn nợ', align: 'right', render: (o) => (o.receivable > 0 ? <b className={o.overdue_days > 0 ? 'bad' : ''}>{money(o.receivable)}</b> : '') },
+          { key: 'd', label: 'Còn nợ', align: 'right', render: (o) => <>{o.receivable > 0 ? <b className={o.overdue_days > 0 ? 'bad' : ''}>{money(o.receivable)}</b> : ''}
+            {o.progress_ratio ? <div className="cell-sub">theo tiến độ: đến hạn {money(o.progress_due)} ({o.progress_ratio}%)</div> : null}</> },
           { key: 's', label: 'Trạng thái', render: (o) => {
             if (o.type === 'tra') return 'Đã trả hàng';
             const pay = orderPayState(o);
