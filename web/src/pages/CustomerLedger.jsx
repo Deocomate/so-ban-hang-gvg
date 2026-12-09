@@ -191,9 +191,10 @@ function useCustomerInvoices(id, pg = null) {
       receivable: d.debt, overdue_days: d.overdue_days, status: 'xac_nhan', delivery_status: 'da_giao_du', delivered_value: d.total }));
     // Hóa đơn của đơn thanh toán theo tiến độ: đã thu / còn nợ như bảng đối chiếu công nợ (phần đến hạn, tiền cọc giữ lại)
     const prog = (o) => { if (!pg?.orderIds.has(o.order_id)) return withCredit(o, cr.map.get(o.delivery_id)); const r = pg.byInv.get(o.delivery_id);
-      const debt = r ? Math.round(r.remaining_due) : 0; const due = r ? r.due_now : 0;
-      return { ...o, paid_net: r ? r.paid_net : null, receivable: debt, debt, remaining_to_pay: debt, overdue_days: r && debt > 0 && r.due_date < todayVN() ? Math.round((new Date(todayVN()) - new Date(r.due_date)) / 864e5) : 0,
-        progress_due: due, progress_ratio: r?.ratio ?? null }; };
+      const tp = pg.byTrip.get(o.delivery_id) || { due: 0, got: 0, ratio: r?.ratio };
+      const debt = r ? Math.round(r.remaining_due) : 0; const due = tp.due;
+      return { ...o, paid_net: tp.got, delivered_value: due, receivable: debt, debt, remaining_to_pay: debt, overdue_days: r && debt > 0 && r.due_date < todayVN() ? Math.round((new Date(todayVN()) - new Date(r.due_date)) / 864e5) : 0,
+        progress_due: due, progress_ratio: tp.ratio ?? null }; };
     return [...direct.map((o) => withCredit(o, cr.map.get(o.order_id))), ...fromOrders.map(prog)];
   }, [q.data, dq.data, cr.map, cr.ready, pg]);
   return { all, error: q.error || dq.error || cr.error };

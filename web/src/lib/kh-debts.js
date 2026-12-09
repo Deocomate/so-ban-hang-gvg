@@ -35,9 +35,10 @@ export function useProgressDebts(enabled = true, partyId = null) {
   return useMemo(() => {
     const ready = !enabled || (!!os.data && (!ids.length || (!!invs.data && !!pays.data && !!adjs.data && !!custs.data)));
     const error = os.error || invs.error || pays.error || adjs.error || custs.error;
-    if (!ready) return { ready, error, orderIds: new Set(), rows: [], byCust: {}, byInv: new Map() };
+    if (!ready) return { ready, error, orderIds: new Set(), rows: [], byCust: {}, byInv: new Map(), byTrip: new Map() };
     const today = new Date(Date.now() + 7 * 3600e3).toISOString().slice(0, 10);
     const byCust = {};
+    const byTrip = new Map();   // mọi chuyến của đơn theo tiến độ: số đến hạn và số đã trừ (kể cả chuyến đã thu đủ)
     const credit = Object.fromEntries((custs.data || []).map((c) => [c.id, Number(c.credit_days) || 0]));
     const rows = [];
     for (const o of os.data || []) {
@@ -54,6 +55,7 @@ export function useProgressDebts(enabled = true, partyId = null) {
       for (const tr of st.trips) {
         const add = Math.max(Math.min(settle, tr.value - tr.due), 0); settle -= add;
         const due = tr.due + add; const got = Math.max(Math.min(pay, due), 0); pay -= got;
+        byTrip.set(tr.id, { due, got, ratio: st.ratio });
         if (due - got < 0.5) continue;
         const d = inv[tr.id] || {};
         const dueDate = addDays(tr.date, credit[o.customer_id] || 0);
@@ -63,7 +65,7 @@ export function useProgressDebts(enabled = true, partyId = null) {
           due_date: dueDate, status: d.order_status || o.status, ratio: st.ratio, progress: true });
       }
     }
-    return { ready, error, orderIds: new Set(ids), rows, byCust, byInv: new Map(rows.map((r) => [r.doc_id, r])) };
+    return { ready, error, orderIds: new Set(ids), rows, byCust, byInv: new Map(rows.map((r) => [r.doc_id, r])), byTrip };
   }, [enabled, os.data, invs.data, pays.data, adjs.data, custs.data]);
 }
 const addDays = (iso, n) => { const t = new Date(`${String(iso).slice(0, 10)}T00:00:00Z`); t.setUTCDate(t.getUTCDate() + n); return t.toISOString().slice(0, 10); };
