@@ -184,7 +184,7 @@ function AmDuongInfo() {
 }
 
 // ---------- Tính khối lượng (số viên theo diện tích mái) ----------
-// Mỗi mảng mái một hình; cạnh "tính diềm" là mép mái lắp diềm. Đo theo mặt mái (theo chiều dốc).
+// Mỗi mảng mái một hình; cạnh "tính diềm" là mép mái lắp diềm. Hao hụt: 5% sợ hỏng vỡ, 15% khi tính cả độ dốc mái.
 // Diềm âm = diềm dương = md diềm × cặp/m; ngói âm = ngói dương = m² × cặp/m² − diềm (hàng diềm thay chỗ hàng ngói ở mép mái).
 const SHAPES = {
   rect: { label: 'Hình chữ nhật', f: [['a', 'Chiều dài', true], ['b', 'Chiều rộng']], area: (v) => v.a * v.b },
@@ -233,8 +233,10 @@ function VolumeCalc({ onWeigh }) {
           ))}
           <div><button type="button" className="link-btn" onClick={() => setAreas((l) => [...l, newArea()])}>+ Thêm diện tích</button></div>
           <div className="row gap-s wrap"><Check checked={waste} onChange={setWaste}>Cộng thêm hao hụt</Check>
-            {waste && <label className="sd-area"><NumInput money={false} min={0} max={50} value={pct} onChange={setPct} suffix="%" /></label>}</div>
-          <div className="muted small">Đo theo mặt mái (theo chiều dốc). Cạnh ghi “tính diềm” là mép mái lắp diềm. Mái có nhiều mảng giống nhau thì nhập số mái; mảng khác hình thì thêm diện tích.</div>
+            {waste && <label className="sd-area"><NumInput money={false} min={0} max={50} value={pct} onChange={setPct} suffix="%" /></label>}
+            {[5, 15].map((v) => <Btn key={v} small kind={waste && num(pct) === v ? 'primary' : 'ghost'} onClick={() => { setWaste(true); setPct(v); }}>{v}%</Btn>)}</div>
+          <div className="muted small"><b>Hao hụt:</b> 5% nếu khách sợ hỏng vỡ; 15% nếu khách yêu cầu tính cả độ dốc mái.</div>
+          <div className="muted small">Cạnh ghi “tính diềm” là mép mái lắp diềm. Mái có nhiều mảng giống nhau thì nhập số mái; mảng khác hình thì thêm diện tích.</div>
         </div>
         <div className="stack-s">
           <div className="table-wrap">
