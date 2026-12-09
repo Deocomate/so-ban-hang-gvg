@@ -78,7 +78,7 @@ const PAGES = [
   { id: 'cham-cong-cua-toi', label: 'Chấm công của tôi', icon: 'clock', self: true, comp: MyAttendancePage },
   { id: 'bang-luong', label: 'Bảng lương', icon: 'cash', perm: 'quan_ly_luong', comp: PaysheetsPage },
   { id: 'thiet-lap-nv', label: 'Thiết lập nhân viên', icon: 'gear', perm: 'quan_ly_luong', comp: StaffSettingsPage },
-  { id: 'tai-lieu', label: 'Tài liệu bán hàng', icon: 'book', perm: 'xem_ban_hang', comp: SalesDocsPage },
+  { id: 'tai-lieu', label: 'Tài liệu bán hàng', icon: 'book', all: true, comp: SalesDocsPage },   // all: mọi nhân viên của sổ đều xem được,
   { id: 'bao-cao', label: 'Báo cáo', icon: 'chart', perm: 'xem_bao_cao', comp: ReportsPage },
   { id: 'thue', label: 'Thuế HKD', icon: 'tax', perm: 'xem_bao_cao', comp: TaxPage },
   { id: 'bao-hanh', label: 'Bảo hành, sửa chữa', icon: 'wrench', perm: 'xem_ban_hang', on: ['warranty'], comp: WarrantyPage },
@@ -319,7 +319,7 @@ function Shell() {
   // Tài khoản chỉ có quyền nhân sự (chấm công / quản lý lương) hoặc không quyền nào: không thấy các mục không ghi quyền (hàng hóa, khách hàng, mua hàng…)
   const business = book?.role === 'owner' || Object.entries(book?.perms || {}).some(([k, v]) => v && !['cham_cong', 'quan_ly_luong'].includes(k));
   const visible = PAGES.filter((p) => (!p.perm || can(p.perm)) && (!p.any || p.any.some((k) => can(k))) && (!p.on || p.on.some((k) => settings?.[k])) && (!p.self || book?.employee_id)
-    && (business || p.perm || p.self || p.id === 'cai-dat'));
+    && (business || p.perm || p.self || p.all || p.id === 'cai-dat'));
   // Nhân viên chỉ hưởng theo doanh số (không lương ngày): trang của mình là "Doanh số của tôi", không chấm công
   const mine = (p) => (p.id === 'cham-cong-cua-toi' && book?.sales_only ? { ...p, label: 'Doanh số của tôi', icon: 'chart' } : p);
   const byId = Object.fromEntries(visible.map((p) => [p.id, mine(p)]));
