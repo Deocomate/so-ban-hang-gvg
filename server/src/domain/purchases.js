@@ -227,6 +227,22 @@ export function update_po_info(p) {
   return { ok: true };
 }
 
+// Ghi tay tên khách cho các dòng hàng nhập (Mua hàng → Thanh Hải Xưởng); để trống là bỏ, quay về khách của đơn bán liên kết.
+// Chỉ là ghi chú: không đổi số lượng, giá, tồn kho hay công nợ.
+export function set_buy_customer(p) {
+  const b = p.book_id;
+  requirePerm(b, 'nhap_hang');
+  const ids = [...new Set((Array.isArray(p.po_line_ids) ? p.po_line_ids : []).map(String))];
+  if (!ids.length) fail('Chưa chọn dòng hàng');
+  if (ids.length > 500) fail('Mỗi lần ghi tối đa 500 dòng');
+  const found = val(`select count(*) from purchase_order_lines where book_id = ? and id in (select value from json_each(?))`, b, JSON.stringify(ids));
+  if (found !== ids.length) fail('Có dòng hàng không thuộc sổ này');
+  const name = trimNz(p.customer_name);
+  if (name && name.length > 120) fail('Tên khách quá dài');
+  run(`update purchase_order_lines set customer_note = ? where book_id = ? and id in (select value from json_each(?))`, name, b, JSON.stringify(ids));
+  return { ok: true, count: ids.length };
+}
+
 export function cancel_purchase_order(p) {
   const po = getPo(p.id);
   requirePerm(po.book_id, 'nhap_hang');

@@ -407,8 +407,10 @@ export function rpt_supplier_buys(p) {
     where s.book_id = @b and (s.active or g.id is not null) group by s.id order by s.name`, o);
   const sid = suppliers.find((s) => s.id === p.supplier_id)?.id
     || suppliers.find((s) => /xưởng/i.test(s.name))?.id || suppliers.find((s) => s.receipts > 0)?.id || suppliers[0]?.id || null;
-  const lines = sid ? allN(`select x.id, g.id as receipt_id, g.code as receipt_code, g.receipt_date as day, po.id as po_id, po.code as po_code,
-      coalesce(so1.id, so2.id, so3.id, so4.id) as order_id, coalesce(c1.name, c2.name, c3.name, c4.name) as customer_name,
+  // Khách: tên ghi tay trên dòng (nếu có) → đơn bán của dòng → đơn bán của phiếu → hóa đơn nguồn → hóa đơn xưởng giao thẳng
+  const lines = sid ? allN(`select x.id, l.id as po_line_id, g.id as receipt_id, g.code as receipt_code, g.receipt_date as day, po.id as po_id, po.code as po_code,
+      coalesce(so1.id, so2.id, so3.id, so4.id, so5.id) as order_id, l.customer_note,
+      coalesce(nullif(trim(l.customer_note), ''), c1.name, c2.name, c3.name, c4.name, c5.name) as customer_name,
       p.name as product_name, coalesce(nullif(l.unit_name, ''), p.unit) as unit, coalesce(nullif(l.unit_conv, 0), 1) as conv, x.qty as base_qty, x.unit_cost
     from goods_receipt_lines x join goods_receipts g on g.id = x.receipt_id join purchase_orders po on po.id = g.po_id
       join purchase_order_lines l on l.id = x.po_line_id join products p on p.id = x.product_id
@@ -416,6 +418,7 @@ export function rpt_supplier_buys(p) {
       left join sales_orders so2 on so2.id = po.sales_order_id left join customers c2 on c2.id = so2.customer_id
       left join sales_orders so3 on so3.id = po.src_order_id left join customers c3 on c3.id = so3.customer_id
       left join deliveries dl on dl.id = po.src_delivery_id left join sales_orders so4 on so4.id = dl.order_id left join customers c4 on c4.id = so4.customer_id
+      left join deliveries gd on gd.id = g.delivery_id left join sales_orders so5 on so5.id = gd.order_id left join customers c5 on c5.id = so5.customer_id
     where g.book_id = @b and po.supplier_id = @sid and g.cancelled_at is null and g.receipt_date between @d1 and @d2
     order by g.receipt_date, g.code, l.line_no`, { ...o, sid }) : [];
   return { year, supplier_id: sid, suppliers,

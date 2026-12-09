@@ -1790,6 +1790,10 @@ body { font-size: 13px; line-height: 1.45; }
 .dbb-bar b { font-size: 17px; font-variant-numeric: tabular-nums; }
 @media (max-width: 900px) { .dbb-grid { grid-template-columns: minmax(0, 1fr); } }
 .sbuy-month tbody tr.sbuy-first:not(:first-child) td { border-top: 2px solid var(--line); }
+.sbuy-cust { display: inline-flex; align-items: center; gap: 6px; min-height: 20px; }
+.sbuy-edit { border: 0; background: none; color: var(--muted); padding: 2px; border-radius: 6px; cursor: pointer; opacity: .35; }
+tr:hover .sbuy-edit, .sbuy-edit:focus-visible { opacity: 1; }
+.sbuy-edit:hover { color: var(--accent); background: var(--surface-2); }
 
 /* Tài liệu bán hàng */
 .sd-docs { display: flex; flex-direction: column; gap: 8px; }

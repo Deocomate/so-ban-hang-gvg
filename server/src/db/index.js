@@ -144,6 +144,7 @@ const ADDED_COLUMNS = [
   ['purchase_orders', 'src_order_id', 'text'],
   ['funds', 'account_owner', 'text'],   // tài khoản ngân hàng của công ty ('cong_ty') hay cá nhân ('ca_nhan'); tiền mặt để trống
   ['purchase_orders', 'src_delivery_id', 'text'],   // phiếu nhập tự lập khi NCC / xưởng giao thẳng cho khách (hóa đơn bán tương ứng)
+  ['purchase_order_lines', 'customer_note', 'text'],   // tên khách ghi tay cho dòng hàng nhập (Mua hàng → Thanh Hải Xưởng); ưu tiên hơn khách của đơn bán liên kết
   ['users', 'phone', 'text'],
   ['users', 'status', "text not null default 'active' check (status in ('invited','active','disabled'))"],
   ['users', 'is_admin', 'integer not null default 0'],

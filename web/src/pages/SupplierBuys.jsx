@@ -2,10 +2,10 @@
 // (Ngày, Khách hàng, Tên hàng, ĐVT, Số lượng, Đơn giá, Thành tiền, tổng tiền ở đầu) và bảng tổng hợp cả năm.
 // Mặc định xem nhà cung cấp có tên "Xưởng"; đổi được sang nhà cung cấp khác.
 import React, { useMemo, useState } from 'react';
-import { useApp, useRpcData } from '../lib/store.jsx';
+import { useApp, useRpcData, useAction } from '../lib/store.jsx';
 import { money, qty as fq, dmy, todayVN } from '../lib/format.js';
 import { exportXlsx } from '../lib/excel.js';
-import { Btn, Select, Loading, ErrorBox, Table, Section } from '../components/ui.jsx';
+import { Btn, Select, Loading, ErrorBox, Table, Section, Modal, Field, Input, Check, Icon } from '../components/ui.jsx';
 
 const LS_KEY = 'gomsu.supplier_buys_supplier';
 const lsGet = () => { try { return localStorage.getItem(LS_KEY) || ''; } catch (e) { return ''; } };
@@ -27,8 +27,32 @@ function groupBy(lines, keyOf, init) {
   return [...m.values()].map((g) => ({ ...g, receipts: g.receipts.size })).sort((a, b) => b.amount - a.amount);
 }
 
+// Ghi tay tên khách cho dòng hàng nhập (chỉ là ghi chú, không đổi số lượng, giá, kho, công nợ). Mặc định ghi cho cả lần nhập.
+function CustomerEdit({ row, lines, onClose }) {
+  const { run, busy } = useAction();
+  const same = lines.filter((l) => l.receipt_id === row.receipt_id);
+  const [name, setName] = useState(row.customer_name || '');
+  const [all, setAll] = useState(same.length > 1);
+  const save = async () => {
+    const ids = all ? same.map((l) => l.po_line_id) : [row.po_line_id];
+    if (await run('set_buy_customer', { po_line_ids: ids, customer_name: name }, 'Đã ghi tên khách')) onClose();
+  };
+  return (
+    <Modal title="Ghi tên khách" subtitle={`${row.receipt_code} · ${dmy(row.day)}`} onClose={onClose}
+      footer={<><Btn onClick={onClose}>Hủy</Btn><Btn kind="primary" busy={busy} onClick={save}>Lưu</Btn></>}>
+      <div className="stack">
+        <Field label="Khách hàng" hint="Để trống: lấy theo đơn bán liên kết (nếu có)."><Input value={name} onChange={setName} autoFocus placeholder="Tên khách" /></Field>
+        {same.length > 1 && <Check checked={all} onChange={setAll}>Ghi cho cả {same.length} dòng của lần nhập này</Check>}
+        {!all && <div className="muted small">Chỉ dòng: {row.product_name}</div>}
+      </div>
+    </Modal>
+  );
+}
+
 export function SupplierBuysPage() {
-  const { open } = useApp();
+  const { open, can } = useApp();
+  const [edit, setEdit] = useState(null);
+  const canEdit = can('nhap_hang');
   const today = todayVN();
   const thisYear = Number(today.slice(0, 4));
   const [year, setYear] = useState(thisYear);
@@ -81,6 +105,7 @@ export function SupplierBuysPage() {
         </div>
       </div>
       <ErrorBox error={error} />
+      {edit && <CustomerEdit row={edit} lines={lines} onClose={() => setEdit(null)} />}
       {!d && !error && <Loading />}
       {d && <>
         <div className="seg dbb-months" role="tablist">
@@ -95,7 +120,13 @@ export function SupplierBuysPage() {
               rowClass={(r) => (r.first ? 'sbuy-first' : '')}
               columns={[
                 { key: 'd', label: 'Ngày', className: 'nowrap', render: (r) => (r.first ? dmy(r.day) : '') },
-                { key: 'c', label: 'Khách hàng', render: (r) => (r.first ? (r.customer_name ? <b>{r.customer_name}</b> : <span className="muted">—</span>) : '') },
+                { key: 'c', label: 'Khách hàng', render: (r) => {
+                  const prev = rows[rows.indexOf(r) - 1];
+                  const show = r.first || (prev && prev.customer_name !== r.customer_name);
+                  const txt = show ? (r.customer_name ? <b>{r.customer_name}</b> : <span className="muted">—</span>) : '';
+                  return canEdit ? <span className="sbuy-cust">{txt}<button type="button" className="sbuy-edit" title="Ghi tên khách" aria-label="Ghi tên khách"
+                    onClick={(e) => { e.stopPropagation(); setEdit(r); }}><Icon name="edit" size={13} /></button></span> : txt;
+                } },
                 { key: 'p', label: 'Tên hàng', render: (r) => r.product_name },
                 { key: 'u', label: 'ĐVT', render: (r) => r.unit },
                 { key: 'q', label: 'Số lượng', align: 'right', render: (r) => fq(r.qty) },
