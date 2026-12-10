@@ -83,7 +83,7 @@ export function ContractForm({ id, order_id, onClose, onSaved }) {
     if (id || !order_id) return;
     rpc('q', { view: 'sales_orders', filters: [['id', 'eq', order_id]] }).then(async ([o]) => {
       const [c] = await rpc('q', { view: 'customers', filters: [['id', 'eq', o.customer_id]] });
-      setF((s) => ({ ...s, tax_code: c?.extra?.tax_code || '', rep_name: c?.contact || '', advance_amount: o.paid_net || null }));
+      setF((s) => ({ ...s, tax_code: c?.extra?.tax_code || '', rep_name: c?.extra?.representative || c?.contact || '', rep_title: c?.extra?.rep_title || '', advance_amount: o.paid_net || null }));
     }).catch((e) => toast(e.message, 'err'));
   }, [order_id]);
   return (

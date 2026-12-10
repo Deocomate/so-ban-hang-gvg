@@ -535,7 +535,7 @@ export function defaults(type, data, ds) {
   const x = custExtra(c);
   // Phiếu yêu cầu xuất hóa đơn: lấy thông tin xuất hóa đơn của khách; thuế suất theo đơn, đơn chưa khai VAT thì mặc định 8%
   const vat = type === 'yeu_cau_vat' ? { vat_unit: x.tax_name || o.customer_name || '', vat_tax_code: x.tax_code || '', vat_buyer: x.tax_buyer || '',
-    vat_address: x.tax_address || c.address || o.customer_address || '', vat_email: x.tax_email || '', vat_pay_method: 'TM/CK', vat_bank: '',
+    vat_address: x.tax_address || c.address || o.customer_address || '', vat_email: x.tax_email || '', vat_pay_method: 'TM/CK', vat_bank: x.bank_account || '',
     vat_rate: String(Number(o.vat_rate) > 0 ? Number(o.vat_rate) : 8), vat_note: '' } : {};
   // Giấy chứng nhận xuất xưởng: đơn vị mua theo thông tin xuất hóa đơn của khách, địa điểm là nơi giao hàng
   const cert = type === 'cn_xuat_xuong' ? { cert_buyer: String(x.tax_name || o.customer_name || '').toUpperCase(), cert_address: x.tax_address || c.address || o.customer_address || '',
@@ -571,9 +571,9 @@ function orderFormDefaults(data, prof, docDate, ds) {
   const recv = String(data.orderInfo?.recv_address || '').trim();
   return {
     ddh_so: y ? `${d}${m}/${y}/ĐĐH${unit}${mark ? `-${mark}` : ''}` : '', ddh_a_ten: name.toUpperCase(),
-    ddh_a_dai_dien: k?.rep_name || x.tax_buyer || c.contact || '', ddh_a_chuc_vu: k?.rep_title || '',
+    ddh_a_dai_dien: k?.rep_name || x.representative || x.tax_buyer || c.contact || '', ddh_a_chuc_vu: k?.rep_title || x.rep_title || '',
     ddh_a_dia_chi: x.tax_address || c.address || o.customer_address || '', ddh_a_mst: k?.tax_code || x.tax_code || '', ddh_a_dien_thoai: phoneFmt(o.customer_phone || c.phone),
-    ddh_a_tai_khoan: '', ddh_b_dai_dien: prof.representative || '',
+    ddh_a_tai_khoan: x.bank_account || '', ddh_b_dai_dien: prof.representative || '',
     // Thuế theo đơn; đơn chưa tính thuế: khách công ty (có mã số thuế) mặc định 8%
     ddh_vat: String(Number(o.vat_rate) > 0 ? Number(o.vat_rate) : x.tax_code ? 8 : 0),
     ddh_tra_truoc: Number(o.paid_net) > 0 ? String(Math.round(Number(o.paid_net))) : '',

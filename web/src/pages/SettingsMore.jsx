@@ -8,7 +8,8 @@ import { EditModal, useSaveSettings } from './SettingsShell.jsx';
 
 export const TXN_KINDS = { ban_hang: 'Đơn bán, giao hàng', tra_hang: 'Khách trả hàng', nhap_hang: 'Nhập hàng', tra_ncc: 'Trả hàng nhập', thu_chi: 'Phiếu thu, chi', kho: 'Điều chỉnh kho, xuất hủy, sản xuất' };
 export const CUSTOMER_FIELDS = { phone: 'Điện thoại', address: 'Địa chỉ', contact: 'Người liên hệ', kind: 'Nhóm khách', email: 'Email', birthday: 'Ngày sinh',
-  gender: 'Giới tính', tax_code: 'Mã số thuế', tax_name: 'Tên đơn vị xuất hóa đơn', tax_address: 'Địa chỉ xuất hóa đơn' };
+  gender: 'Giới tính', tax_code: 'Mã số thuế', tax_name: 'Tên đơn vị xuất hóa đơn', tax_address: 'Địa chỉ xuất hóa đơn',
+  bank_account: 'Tài khoản ngân hàng', representative: 'Người đại diện' };
 
 function Checks({ map, value, onChange }) {
   return <div className="stack-s">{Object.entries(map).map(([k, l]) => <Check key={k} checked={value.includes(k)} onChange={(v) => onChange(v ? [...value, k] : value.filter((x) => x !== k))}>{l}</Check>)}</div>;

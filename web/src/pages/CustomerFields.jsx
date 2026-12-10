@@ -47,6 +47,11 @@ export function CustomerFields({ f, set, id }) {
             <Field label="Địa chỉ khách hàng" wide required={req('address')}><Input value={f.address} onChange={(v) => set('address', v)} /></Field>
             <Field label="Khu vực (Tỉnh/TP)"><Input value={x.province} onChange={(v) => setX('province', v)} /></Field>
             <Field label="Phường/Xã"><Input value={x.ward} onChange={(v) => setX('ward', v)} /></Field>
+            {/* Khách là doanh nghiệp: mã số thuế dùng chung với tab xuất hóa đơn; đưa vào hợp đồng, đơn đặt hàng */}
+            <Field label="Mã số thuế" required={req('tax_code')}><Input value={x.tax_code} onChange={(v) => setX('tax_code', v)} /></Field>
+            <Field label="Tài khoản ngân hàng"><Input value={x.bank_account} onChange={(v) => setX('bank_account', v)} placeholder="Số tài khoản - Tên ngân hàng" /></Field>
+            <Field label="Người đại diện"><Input value={x.representative} onChange={(v) => setX('representative', v)} /></Field>
+            <Field label="Chức vụ người đại diện"><Input value={x.rep_title} onChange={(v) => setX('rep_title', v)} placeholder="vd. Giám đốc" /></Field>
           </div></Section>
           <Section title="Thông tin bổ sung"><div className="grid">
             <Field label="Nhóm khách" required={req('kind')} hint={isCompanyGroup(settings, f.kind) ? 'Nhóm công ty: xuất hóa đơn VAT, theo dõi giấy tờ đơn hàng' : f.kind && !groups.includes(f.kind) ? 'Nhóm mới, sẽ được thêm vào danh sách nhóm khi lưu' : 'Chọn nhóm có sẵn hoặc gõ tên nhóm mới'}>

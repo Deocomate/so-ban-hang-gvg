@@ -7,7 +7,8 @@ import { setFixedCost, setAvgCost } from './costing.js';
 
 // Trường thông tin khách hàng có thể đặt bắt buộc (Thiết lập → Khách hàng)
 export const CUSTOMER_FIELDS = { phone: 'Điện thoại', address: 'Địa chỉ', contact: 'Người liên hệ', kind: 'Nhóm khách', email: 'Email', birthday: 'Ngày sinh',
-  gender: 'Giới tính', tax_code: 'Mã số thuế', tax_name: 'Tên đơn vị xuất hóa đơn', tax_address: 'Địa chỉ xuất hóa đơn' };
+  gender: 'Giới tính', tax_code: 'Mã số thuế', tax_name: 'Tên đơn vị xuất hóa đơn', tax_address: 'Địa chỉ xuất hóa đơn',
+  bank_account: 'Tài khoản ngân hàng', representative: 'Người đại diện' };
 export const PRODUCT_TYPES = { hang: 'Hàng hóa', dich_vu: 'Dịch vụ', combo: 'Combo - đóng gói', san_xuat: 'Hàng sản xuất' };
 const nonNeg = (v, msg) => { const x = num(v); if ((x ?? 0) < 0) fail(msg); return x; };
 
