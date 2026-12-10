@@ -13,7 +13,8 @@ import { Btn, Icon, Select, DateInput, NumInput, Loading, ErrorBox, Modal } from
 import { PosMenu } from '../components/PosMenu.jsx';
 import { ProductSearch } from './OrderPos.jsx';
 import { QUICK_FUND_KEY, readFund } from './Sales.jsx';
-import { weightOf, fmtKg } from '../lib/docs/model.js';
+import { weightOf, fmtKg, packing, packSpec } from '../lib/docs/model.js';
+import { packView } from '../lib/book-profile.js';
 
 const METHODS = ['Tiền mặt', 'Chuyển khoản', 'Thẻ', 'Ví'];
 let seq = 0;
@@ -98,7 +99,7 @@ export function OrderProcess({ id, onClose }) {
   const total = goods + vat + shipAmt;
   const qtySum = rows.reduce((t, r) => t + (Number(r.qty) || 0), 0);
   // Trọng lượng đợt này (như màn hình bán hàng): kg từng dòng theo khai báo hàng hóa, tổng quy ra tấn để gọi xe
-  const pmap = Object.fromEntries([...(lineProds.data || []), ...products.data].map((p) => [p.id, p]));
+  const pmap = Object.fromEntries([...(lineProds.data || []), ...products.data].map((p) => [p.id, packView(p, settings)]));
   const wRows = rows.map((r) => weightOf((Number(r.qty) || 0) * (r.conv || 1), pmap[r.product_id]));
   const weightSum = wRows.reduce((t, w) => t + (w || 0), 0);
   const noWeight = rows.filter((r, i) => wRows[i] === null && Number(r.qty) > 0).length;
@@ -224,8 +225,9 @@ export function OrderProcess({ id, onClose }) {
                     <div className="pos-line-name"><span className="muted">{r.sku}</span> <b>{r.name}</b></div>
                     {r.isNew ? <div className="small accent">Hàng thêm mới — khi lưu sẽ thêm vào đơn đặt hàng</div>
                       : <div className={`small ${v > r.rem ? 'warn' : 'muted'}`}>Đặt {fq(r.ordered)} · đã giao {fq(r.delivered)} · còn {fq(r.rem)} {r.unit}{v > r.rem ? ` — lấy thêm ${fq(v - r.rem)}, đơn tăng theo` : ''}</div>}
-                    {r.note && <div className="small muted">{r.note}</div>}
-                    {wRows[i] !== null && <span className="pos-kg">{fmtKg(wRows[i])}</span>}
+                    {/* Không hiện ghi chú dòng của đơn đặt (ghi chú tính khối lượng…): thay bằng chia thùng tự động */}
+                    {(() => { const p = pmap[r.product_id]; const ps = packSpec(p); const t = (r.conv || 1) === 1 && p ? packing(Number(r.qty) || 0, ps.per, ps.unit, p.unit).text : '';
+                      return t || wRows[i] !== null ? <div className="pos-split">{t && <span className="pos-pack">{t}</span>}{wRows[i] !== null && <span className="pos-kg">{fmtKg(wRows[i])}</span>}</div> : null; })()}
                   </div>
                   <div className="pos-qty">
                     <button onClick={() => setRow(r.key, { qty: Math.max(0, v - 1) })} aria-label="Bớt 1">−</button>

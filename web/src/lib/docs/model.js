@@ -167,6 +167,11 @@ export function packing(qty, perPack, packUnit = 'hộp', unit = '') {
   return { text, boxes: full + (rest > 0 ? 1 : 0), full, rest };
 }
 
+// Quy cách đóng gói để chia thùng: của chính hàng, chưa khai thì lấy của mã gốc (hàng khoan lỗ / có lỗ, máy chủ tính sẵn)
+export function packSpec(p) {
+  const own = Number(p?.units_per_pack) || 0;
+  return own ? { per: own, unit: p.pack_unit } : { per: Number(p?.pack_per_auto) || 0, unit: p?.pack_unit_auto || p?.pack_unit };
+}
 // Trọng lượng: ưu tiên kg / đơn vị (viên…); nếu chỉ có kg / thùng thì chia theo số viên mỗi thùng
 export function weightPerUnit(p) {
   if (!p) return 0;
@@ -601,13 +606,15 @@ export function goodsLines(type, data, info) {
       bprice: Number(l.unit_price) * (1 - Number(l.discount_pct || 0) / 100), total: Number(l.line_total), ol: l }));
   return src.map(({ ol, bq, bprice, ...l }, i) => {
     const p = data.prods[l.product_id] || {}; const conv = Number(ol?.unit_conv) || 1;
-    const auto = conv === 1 ? packing(bq, p.units_per_pack, p.pack_unit, l.unit) : { text: `= ${bq.toLocaleString('vi-VN')} ${String(l.unit || '').toLowerCase()}`, boxes: bq / conv };
+    const ps = packSpec(p);
+    const auto = conv === 1 ? packing(bq, ps.per, ps.unit, l.unit) : { text: `= ${bq.toLocaleString('vi-VN')} ${String(l.unit || '').toLowerCase()}`, boxes: bq / conv };
     // Thứ tự: sửa trên hộp in → quy cách sửa tay khi lập đơn → tự tính
     const own = String(info?.[packKey(ol, i)] ?? '').trim() || String(ol?.pack_note ?? '').trim();
     const pk = own ? { ...auto, text: own } : auto;
-    const note = ol?.note || '';
+    // Hóa đơn / chứng từ giao hàng: không in ghi chú dòng của đơn đặt (ghi chú tính khối lượng…), chỉ in chia thùng
+    const note = useDel ? '' : ol?.note || '';
     return { ...l, key: packKey(ol, i), autoPack: String(ol?.pack_note ?? '').trim() || auto.text, unit: conv === 1 ? l.unit : ol.unit_name, qty: bq / conv, price: bprice * conv, note, pack: pk.text, boxes: pk.boxes,
-      packUnit: conv !== 1 ? String(ol.unit_name).toLowerCase() : p.units_per_pack ? (p.pack_unit || 'hộp') : null, kg: weightOf(bq, p), sub: [pk.text, note].filter(Boolean).join('\n') };
+      packUnit: conv !== 1 ? String(ol.unit_name).toLowerCase() : ps.per ? (ps.unit || 'hộp') : null, kg: weightOf(bq, p), sub: [pk.text, note].filter(Boolean).join('\n') };
   });
 }
 // "hộp" / "thùng" theo quy cách các dòng hàng; trộn nhiều loại thì gọi chung "kiện"

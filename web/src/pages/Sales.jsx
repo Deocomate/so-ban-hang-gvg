@@ -9,7 +9,7 @@ import { money, moneyD, qty as fq, dmy, dayTime, todayVN, match, pct } from '../
 import { useProducts, useCustomers, useFunds, tierPrice, productLabel, productSub, KIND_LABEL, usePriceBooks } from '../lib/lookups.js';
 import { exportXlsx } from '../lib/excel.js';
 import { useKhCredits, withCredit } from '../lib/kh-debts.js';
-import { packing, weightOf, fmtKg } from '../lib/docs/model.js';
+import { packing, packSpec, weightOf, fmtKg } from '../lib/docs/model.js';
 import { packView } from '../lib/book-profile.js';
 import { useTimeFilter, TimeFilter, useStatusFilter, StatusFilter } from '../components/DocFilters.jsx';
 import { HoverCard } from '../components/HoverCard.jsx';
@@ -399,7 +399,7 @@ function OrderWeight({ lines }) {
   for (const l of lines) {
     const p = pm[l.product_id]; const q = Number(l.eff_qty) || 0; if (!q) continue;
     const w = weightOf(q, p); if (w === null) miss++; else kg += w;
-    if (p?.units_per_pack) { boxes += packing(q, p.units_per_pack, p.pack_unit, p.unit).boxes; units.add(p.pack_unit || 'hộp'); }
+    const ps = packSpec(p); if (ps.per) { boxes += packing(q, ps.per, ps.unit, p.unit).boxes; units.add(ps.unit || 'hộp'); }
   }
   if (!kg && !boxes) return null;
   return <div className="small" style={{ marginTop: 6 }}>{boxes > 0 && <><b>{fq(boxes)} {units.size === 1 ? [...units][0] : 'kiện'}</b> · </>}{kg > 0 && <>Tổng trọng lượng <b>{fmtKg(kg)}</b></>}{miss > 0 && <span className="muted"> (chưa gồm {miss} mặt hàng chưa khai trọng lượng)</span>}</div>;

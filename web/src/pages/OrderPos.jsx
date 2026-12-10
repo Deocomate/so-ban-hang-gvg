@@ -7,7 +7,7 @@ import { useApp, useAction, useQ } from '../lib/store.jsx';
 import { money, qty as fq, todayVN, match, searchRank } from '../lib/format.js';
 import { useProducts, useCustomers, useFunds, productSub, priceOf, unitsOf, findUnit, usePriceBooks, booksFor, autoBookFor, groupNames, priceSourceOptions, parsePriceSource, priceSourceValue, levelTier, priceChoices } from '../lib/lookups.js';
 import { DealPriceButton } from '../components/DealPrice.jsx';
-import { packing, weightOf, fmtKg, groupLabel } from '../lib/docs/model.js';
+import { packing, packSpec, weightOf, fmtKg, groupLabel } from '../lib/docs/model.js';
 import { Btn, Icon, Input, Select, DateInput, NumInput, Loading, Picker, Modal } from '../components/ui.jsx';
 import { ChargesDialog } from './Charges.jsx';
 import { ChannelSelect } from '../components/ChannelSelect.jsx';
@@ -458,7 +458,7 @@ export function OrderPos({ id, copy_id, copy_delivery_id, kind: kind0, customer_
             )}
             {f.lines.map((l, i) => {
               const p = pmap[l.product_id] || {};
-              const pk = packing(baseQty(l), p.units_per_pack, p.pack_unit, p.unit);
+              const ps = packSpec(p); const pk = packing(baseQty(l), ps.per, ps.unit, p.unit);
               const us = unitsOf(p).filter((u) => u.conv === 1 || u.sell_direct || u.name === l.unit);
               const kg = wLines[i];
               return (

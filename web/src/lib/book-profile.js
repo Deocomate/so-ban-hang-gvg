@@ -14,5 +14,5 @@ export function bookProfile(settings = {}) {
 // Trọng lượng/đơn vị vẫn giữ để tính tổng kg khi gửi hàng.
 export function packView(p, settings) {
   if (!p || settings?.packaging !== false) return p;
-  return { ...p, units_per_pack: null, pack_weight: null };
+  return { ...p, units_per_pack: null, pack_weight: null, pack_per_auto: null };
 }
