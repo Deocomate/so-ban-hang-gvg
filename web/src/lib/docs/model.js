@@ -478,10 +478,10 @@ function baseFields(type, data, info) {
     { key: 'ddh_b_dai_dien', label: 'Đại diện bên B', hint: 'Ghi cả "Ông / Bà"' },
     { key: 'ddh_vat', label: 'Thuế VAT (%)', kind: 'num', placeholder: '0', hint: 'Ghi 0 hoặc để trống thì không có dòng VAT.' },
     { key: 'ddh_ghi_chu_gia', label: 'Ghi chú đơn giá (dòng đậm dưới bảng hàng)', wide: true, hint: 'Để trống thì không in dòng này.' },
-    { key: 'ddh_tra_truoc', label: 'Thanh toán ngay sau khi chấp thuận đơn (đ)', kind: 'money', blank: true, hint: 'Để trống thì in chỗ chấm để ghi tay.' },
+    { key: 'ddh_tra_truoc', label: 'Tiền đặt cọc ngay sau khi chấp thuận đơn (đ)', kind: 'money', blank: true, hint: 'Để trống thì in chỗ chấm để ghi tay.' },
     { key: 'ddh_giao_nhan', label: 'II. Điều khoản giao nhận', kind: 'area', wide: true, hint: 'Mỗi ý một dòng, bắt đầu bằng "- "; ý con bắt đầu bằng "+ ".' },
     { key: 'ddh_tt_dau', label: 'III. Dòng đầu điều khoản thanh toán', wide: true, placeholder: 'Để trống thì tự ghi theo số tiền ở ô trên',
-      hint: 'Để trống thì tự ghi "- Thanh toán … đồng (Bằng chữ: …) ngay sau khi chấp thuận đơn đặt hàng." theo số tiền ở ô trên; ghi nội dung khác thì in đúng nội dung đó.' },
+      hint: 'Để trống thì tự ghi "- Đặt cọc: … đồng (Bằng chữ: …) ngay sau khi chấp thuận đơn đặt hàng." theo số tiền đặt cọc ở ô trên; ghi nội dung khác thì in đúng nội dung đó.' },
     { key: 'ddh_thanh_toan', label: 'III. Điều khoản thanh toán (các dòng tiếp theo)', kind: 'area', wide: true }, NOTE];
   if (type === 'bien_ban') return [D, { key: 'place', label: 'Nơi lập biên bản', wide: true }, { key: 'handover_rep', label: 'Đại diện bên giao' },
     { key: 'driver_name', label: 'Bên vận chuyển / lái xe', kind: 'driver' }, { key: 'driver_phone', label: 'SĐT lái xe' }, { key: 'recv_party', label: 'Bên nhận hàng', wide: true },

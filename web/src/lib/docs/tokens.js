@@ -340,8 +340,8 @@ function orderForm(data, info, N, legal, net, orderVat, ds) {
   const keep = !!String(info.ddh_a_mst || '').trim() || /^công ty/i.test(String(info.ddh_a_ten || '').trim());
   const k = (x) => String(x ?? '').trim() || (keep ? ' ' : '');
   const pre = String(info.ddh_tra_truoc ?? '').trim(); const amt = Math.round(Number(pre) || 0);
-  const first = pre !== '' && amt > 0 ? `- Thanh toán ${N(amt)} đồng (Bằng chữ: ${moneyWords(amt)}) ngay sau khi chấp thuận đơn đặt hàng.`
-    : '- Thanh toán .................... đồng (Bằng chữ: ..................................................) ngay sau khi chấp thuận đơn đặt hàng.';
+  const first = pre !== '' && amt > 0 ? `- Đặt cọc: ${N(amt)} đồng (Bằng chữ: ${moneyWords(amt)}) ngay sau khi chấp thuận đơn đặt hàng.`
+    : '- Đặt cọc: .................... đồng (Bằng chữ: ..................................................) ngay sau khi chấp thuận đơn đặt hàng.';
   const ft = ds?.types?.don_dat_hang?.text?.order_footer;
   return { rate, vat, v: {
     So_Don_Dat_Hang: String(info.ddh_so || '').trim() || o.code, Ben_A_Ten: upper(info.ddh_a_ten || o.customer_name),
