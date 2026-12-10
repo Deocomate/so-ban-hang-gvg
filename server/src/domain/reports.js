@@ -2,6 +2,7 @@
 import { fail, one, all, oneN, allN, rnd, today, asDate, addMonths, monthStart, addDays, outRows } from '../lib/context.js';
 import { requirePerm, can, bookSettings } from './access.js';
 import { permLabel } from '../lib/labels.js';
+import { BUY_FUND_OPTIONS } from './purchases.js';
 
 // Số dư công nợ từng khách / NCC tại một ngày (+ họ nợ mình / mình nợ NCC ; − đã trả trước)
 export const custBalances = (b, d) => allN(`select pid as party_id, sum(amt) as balance from (
@@ -409,7 +410,7 @@ export function rpt_supplier_buys(p) {
     || suppliers.find((s) => /xưởng/i.test(s.name))?.id || suppliers.find((s) => s.receipts > 0)?.id || suppliers[0]?.id || null;
   // Khách: tên ghi tay trên dòng (nếu có) → đơn bán của dòng → đơn bán của phiếu → hóa đơn nguồn → hóa đơn xưởng giao thẳng
   // Ngày ghi nhận: phiếu gắn với một lần giao hàng cho khách (xưởng giao thẳng / lập theo hóa đơn) lấy ngày giao hàng, còn lại lấy ngày nhập
-  const lines = sid ? allN(`select x.id, l.id as po_line_id, g.id as receipt_id, g.code as receipt_code, g.extra_costs, po.id as po_id, po.code as po_code,
+  const lines = sid ? allN(`select x.id, l.id as po_line_id, g.id as receipt_id, g.code as receipt_code, g.extra_costs, g.fund_note, po.id as po_id, po.code as po_code,
       coalesce(gd.id, dl.id, case when so3.kind = 'ban_san' then 'o:' || so3.id end) as delivery_key, coalesce(gd.code, dl.code) as delivery_code,
       coalesce(gd.delivery_date, dl.delivery_date, case when so3.kind = 'ban_san' then coalesce((select min(d3.delivery_date) from deliveries d3 where d3.order_id = so3.id), so3.order_date) end,
         g.receipt_date) as day,
@@ -447,10 +448,12 @@ export function rpt_supplier_buys(p) {
   for (const l of lines) {
     if (l.day < o.d1 || l.day > o.d2) continue;
     const grp = l.delivery_key ? `d:${l.delivery_key}` : `r:${l.receipt_id}`;
-    const gr = groups[grp] || (groups[grp] = { ship: 0, funds: [], delivery_key: l.delivery_key, order_id: l.order_id });
+    const gr = groups[grp] || (groups[grp] = { ship: 0, funds: [], picked: null, receipt_ids: [], delivery_key: l.delivery_key, order_id: l.order_id });
     if (!gr.order_id) gr.order_id = l.order_id;
     if (!seenRc.has(l.receipt_id)) {
       seenRc.add(l.receipt_id);
+      gr.receipt_ids.push(l.receipt_id);
+      if (!gr.picked && l.fund_note) { try { const v = JSON.parse(l.fund_note); if (Array.isArray(v) && v.length) gr.picked = v; } catch (e) { /* bỏ qua */ } }
       let xs = l.extra_costs;
       if (typeof xs === 'string') { try { xs = JSON.parse(xs || '[]'); } catch (e) { xs = []; } }
       gr.ship += (Array.isArray(xs) ? xs : []).reduce((t, x) => t + (Number(x.amount) || 0), 0);
@@ -471,7 +474,8 @@ export function rpt_supplier_buys(p) {
     gr.ship = rnd(gr.ship);
     delete gr.delivery_key; delete gr.order_id;
   }
-  return { year, supplier_id: sid, suppliers, lines: out, groups };
+  const fo = bookSettings(b).buy_fund_options;
+  return { year, supplier_id: sid, suppliers, lines: out, groups, fund_options: Array.isArray(fo) ? fo : BUY_FUND_OPTIONS };
 }
 
 // ---------- BÁO CÁO CUỐI NGÀY ----------

@@ -1,7 +1,8 @@
 // Mua hàng → Thanh Hải Xưởng: hàng nhập từ xưởng theo từng tháng giống bảng tính "NHẬP HÀNG T03.2026" của cửa hàng
 // (Ngày, Khách hàng, Tên hàng, ĐVT, Số lượng, Đơn giá, Thành tiền, tổng tiền ở đầu) và bảng tổng hợp cả năm.
 // Mặc định xem nhà cung cấp có tên "Xưởng"; đổi được sang nhà cung cấp khác.
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { useApp, useRpcData, useAction } from '../lib/store.jsx';
 import { money, qty as fq, dmy, todayVN } from '../lib/format.js';
 import { exportXlsx } from '../lib/excel.js';
@@ -49,6 +50,73 @@ function CustomerEdit({ row, lines, onClose }) {
   );
 }
 
+// Ô "Tiền về đâu": bấm vào xổ danh sách nơi nhận tiền (chọn được nhiều), có dấu + để thêm lựa chọn mới.
+// Chưa chọn tay thì hiện mờ các quỹ tự lấy theo phiếu thu của đơn bán.
+function FundCell({ g, options, canEdit }) {
+  const { run, busy } = useAction();
+  const btn = useRef(null);
+  const menu = useRef(null);
+  const [pos, setPos] = useState(null);
+  const [adding, setAdding] = useState(false);
+  const [txt, setTxt] = useState('');
+  const [opts, setOpts] = useState(options);
+  const [picked, setPicked] = useState(g.picked || []);
+  useEffect(() => setOpts(options), [options]);
+  useEffect(() => setPicked(g.picked || []), [g.picked]);
+  const close = () => { setPos(null); setAdding(false); setTxt(''); };
+  const place = () => {
+    const r = btn.current.getBoundingClientRect(); const w = 230;
+    setPos({ left: Math.max(8, Math.min(r.left, window.innerWidth - w - 8)), top: r.bottom + 4, bottom: window.innerHeight - r.top + 4, up: r.bottom + 330 > window.innerHeight && r.top > 330, w });
+  };
+  useLayoutEffect(() => {
+    if (!pos) return undefined;
+    const out = (e) => { if (!menu.current?.contains(e.target) && !btn.current?.contains(e.target)) close(); };
+    const key = (e) => { if (e.key === 'Escape') close(); };
+    const scr = (e) => { if (!menu.current?.contains(e.target)) close(); };
+    document.addEventListener('mousedown', out); document.addEventListener('keydown', key); window.addEventListener('scroll', scr, true); window.addEventListener('resize', close);
+    return () => { document.removeEventListener('mousedown', out); document.removeEventListener('keydown', key); window.removeEventListener('scroll', scr, true); window.removeEventListener('resize', close); };
+  }, [pos]);
+  const save = async (next) => {
+    const prev = picked; setPicked(next);
+    if (!(await run('set_buy_funds', { receipt_ids: g.receipt_ids, funds: next }))) setPicked(prev);
+  };
+  const toggle = (o) => save(picked.includes(o) ? picked.filter((x) => x !== o) : [...picked, o]);
+  const add = async () => {
+    const v = txt.trim(); if (!v) return;
+    const r = await run('set_buy_funds', { add_option: v });
+    if (!r) return;
+    setOpts(r.options); setTxt(''); setAdding(false);
+    const name = r.options.find((o) => o.toLowerCase() === v.toLowerCase()) || v;
+    if (!picked.includes(name)) save([...picked, name]);
+  };
+  const shown = picked.length ? picked.join(', ')
+    : g.funds.length ? <span className="muted" title="Tự lấy theo phiếu thu tiền khách">{g.funds.join(', ')}</span> : <span className="muted">—</span>;
+  if (!canEdit) return shown;
+  return <>
+    <button type="button" ref={btn} className={`sbuy-fund${pos ? ' on' : ''}`} aria-haspopup="listbox" aria-expanded={!!pos}
+      onClick={(e) => { e.stopPropagation(); if (pos) close(); else place(); }}>
+      <span>{shown}</span><Icon name="down" size={14} />
+    </button>
+    {pos && createPortal(
+      <div ref={menu} className="sbuy-fund-menu" role="listbox" aria-multiselectable="true" onClick={(e) => e.stopPropagation()}
+        style={{ left: pos.left, width: pos.w, ...(pos.up ? { bottom: pos.bottom } : { top: pos.top }) }}>
+        {opts.map((o) => (
+          <button type="button" key={o} role="option" aria-selected={picked.includes(o)} className={picked.includes(o) ? 'on' : ''} disabled={busy} onClick={() => toggle(o)}>
+            <span className="sbuy-fund-box">{picked.includes(o) && <Icon name="check" size={13} stroke={2.5} />}</span>{o}
+          </button>
+        ))}
+        {adding
+          ? <div className="sbuy-fund-add">
+              <input autoFocus value={txt} maxLength={60} placeholder="Tên nơi nhận tiền" onChange={(e) => setTxt(e.target.value)}
+                onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); add(); } }} />
+              <Btn small kind="primary" busy={busy} onClick={add}>Thêm</Btn>
+            </div>
+          : <button type="button" className="sbuy-fund-plus" onClick={() => setAdding(true)}><Icon name="plus" size={15} /> Thêm lựa chọn</button>}
+        {picked.length > 0 && <button type="button" className="sbuy-fund-clear" disabled={busy} onClick={() => save([])}>Bỏ chọn{g.funds.length ? ' (lấy tự động)' : ''}</button>}
+      </div>, document.body)}
+  </>;
+}
+
 export function SupplierBuysPage() {
   const { open, can } = useApp();
   const [edit, setEdit] = useState(null);
@@ -81,11 +149,12 @@ export function SupplierBuysPage() {
   // Cột của cả lần nhập (như bảng tính): tổng tiền, vận chuyển, tổng thanh toán, tiền về đâu — ghi ở dòng đầu
   const grpTotal = {};
   for (const l of shown) grpTotal[l.receipt_id] = (grpTotal[l.receipt_id] || 0) + l.amount;
-  const grp = (r) => d?.groups?.[r.receipt_id] || { ship: 0, funds: [] };
+  const grp = (r) => d?.groups?.[r.receipt_id] || { ship: 0, funds: [], receipt_ids: [] };
+  const fundsOf = (g) => (g.picked?.length ? g.picked : g.funds);
   const firsts = rows.filter((r) => r.first);
   const shipTotal = firsts.reduce((t, r) => t + grp(r).ship, 0);
   const exRow = (l, i, ls) => (i === 0 || ls[i - 1].receipt_id !== l.receipt_id
-    ? { ...l, g_total: sum(ls.filter((x) => x.receipt_id === l.receipt_id)), g_ship: grp(l).ship || '', g_pay: sum(ls.filter((x) => x.receipt_id === l.receipt_id)) + grp(l).ship, g_funds: grp(l).funds.join(', ') }
+    ? { ...l, g_total: sum(ls.filter((x) => x.receipt_id === l.receipt_id)), g_ship: grp(l).ship || '', g_pay: sum(ls.filter((x) => x.receipt_id === l.receipt_id)) + grp(l).ship, g_funds: fundsOf(grp(l)).join(', ') }
     : l);
   const openPo = (r) => r.po_id && open('po', { id: r.po_id });
 
@@ -146,7 +215,7 @@ export function SupplierBuysPage() {
                 { key: 'gt', label: 'Tổng tiền', align: 'right', className: 'sbuy-g', render: (r) => (r.first ? <b>{money(grpTotal[r.receipt_id])}</b> : '') },
                 { key: 'gs', label: 'Vận chuyển', align: 'right', className: 'sbuy-g', render: (r) => (r.first && grp(r).ship ? money(grp(r).ship) : '') },
                 { key: 'gp', label: 'Tổng thanh toán', align: 'right', className: 'sbuy-g', render: (r) => (r.first ? <b>{money(grpTotal[r.receipt_id] + grp(r).ship)}</b> : '') },
-                { key: 'gf', label: 'Tiền về đâu', className: 'sbuy-g', render: (r) => (r.first ? (grp(r).funds.length ? grp(r).funds.join(', ') : <span className="muted">—</span>) : '') },
+                { key: 'gf', label: 'Tiền về đâu', className: 'sbuy-g', render: (r) => (r.first ? <FundCell g={grp(r)} options={d.fund_options || []} canEdit={canEdit && grp(r).receipt_ids.length > 0} /> : '') },
               ]}
               foot={rows.length ? { d: <b>Tổng tháng {month}</b>, a: <b>{money(total)}</b>, gt: <b>{money(total)}</b>, gs: <b>{money(shipTotal)}</b>, gp: <b>{money(total + shipTotal)}</b> } : null} />
           </section>

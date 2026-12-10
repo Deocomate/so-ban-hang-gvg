@@ -61,7 +61,7 @@ export const RPC = {
   ...pick(backfillCategory, ['backfill_category_purchases']),
   ...pick(salesDocs, ['sales_docs']),
   ...pick(orderProgress, ['add_order_payment', 'allocate_receipt', 'add_order_adjustment', 'delete_order_adjustment']),
-  ...pick(purchases, ['save_purchase_order', 'confirm_purchase_order', 'update_po_info', 'cancel_purchase_order', 'cancel_po_remaining', 'set_prod_step', 'set_buy_customer', 'receive', 'supplier_return', 'cancel_receipt', 'update_receipt', 'cancel_supplier_return']),
+  ...pick(purchases, ['save_purchase_order', 'confirm_purchase_order', 'update_po_info', 'cancel_purchase_order', 'cancel_po_remaining', 'set_prod_step', 'set_buy_customer', 'set_buy_funds', 'receive', 'supplier_return', 'cancel_receipt', 'update_receipt', 'cancel_supplier_return']),
   ...pick(reports, ['rpt_end_of_day', 'rpt_overview', 'rpt_drill', 'rpt_monthly', 'rpt_products', 'rpt_groups', 'rpt_stock', 'rpt_expenses', 'rpt_dashboard', 'rpt_factory', 'rpt_supplier_buys', 'rpt_break_even', 'rpt_brands']),
   ...pick(query, ['q']),
   ...pick(notify, ['my_notifications', 'mark_notifications_read', 'save_notify_prefs', 'save_push_sub', 'delete_push_sub', 'demo_run_scheduled']),

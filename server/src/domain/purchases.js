@@ -243,6 +243,34 @@ export function set_buy_customer(p) {
   return { ok: true, count: ids.length };
 }
 
+// "Tiền về đâu" chọn tay cho một lần nhập (Mua hàng → Thanh Hải Xưởng): ghi lên các phiếu nhập của lần nhập đó; để trống là quay về tự lấy theo phiếu thu.
+// Danh sách lựa chọn lưu ở cài đặt sổ (buy_fund_options); thêm lựa chọn mới bằng add_option. Chỉ là ghi chú: không đổi tiền, quỹ hay công nợ.
+export const BUY_FUND_OPTIONS = ['Tiền mặt Mai', 'Tiền mặt Mẹ', 'TK Công ty', 'TK HKD Mai', 'TK cá nhân M', 'TK cá nhân H'];
+export function set_buy_funds(p) {
+  const b = p.book_id;
+  requirePerm(b, 'nhap_hang');
+  const s = bookSettings(b);
+  let opts = Array.isArray(s.buy_fund_options) ? s.buy_fund_options : BUY_FUND_OPTIONS;
+  const add = trimNz(p.add_option);
+  if (add) {
+    if (add.length > 60) fail('Tên quá dài');
+    if (!opts.some((o) => o.toLowerCase() === add.toLowerCase())) {
+      opts = [...opts, add];
+      run(`update books set settings = ? where id = ?`, { ...s, buy_fund_options: opts }, b);
+    }
+  }
+  if (p.receipt_ids === undefined) return { ok: true, options: opts };
+  const ids = [...new Set((Array.isArray(p.receipt_ids) ? p.receipt_ids : []).map(String))];
+  if (!ids.length) fail('Chưa chọn lần nhập');
+  if (ids.length > 50) fail('Chọn quá nhiều phiếu nhập');
+  const found = val(`select count(*) from goods_receipts where book_id = ? and id in (select value from json_each(?))`, b, JSON.stringify(ids));
+  if (found !== ids.length) fail('Có phiếu nhập không thuộc sổ này');
+  const funds = [...new Set((Array.isArray(p.funds) ? p.funds : []).map((x) => String(x ?? '').trim()).filter(Boolean))];
+  if (funds.length > 20 || funds.some((x) => x.length > 60)) fail('Nội dung quá dài');
+  run(`update goods_receipts set fund_note = ? where book_id = ? and id in (select value from json_each(?))`, funds.length ? JSON.stringify(funds) : null, b, JSON.stringify(ids));
+  return { ok: true, options: opts, funds };
+}
+
 export function cancel_purchase_order(p) {
   const po = getPo(p.id);
   requirePerm(po.book_id, 'nhap_hang');

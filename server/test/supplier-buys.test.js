@@ -67,6 +67,22 @@ C('Hai phiếu của cùng lần giao gộp thành một dòng 4.000 viên', [g.
 C('Ngày ghi nhận là ngày giao hàng, không phải ngày lập phiếu nhập', g[0]?.day, day0);
 C('Mỗi lần nhập có vận chuyển và tiền về đâu', [typeof r.groups[g[0].receipt_id]?.ship, Array.isArray(r.groups[g[0].receipt_id]?.funds)], ['number', true]);
 
+G('Tiền về đâu: chọn tay từ danh sách, thêm lựa chọn mới');
+C('Danh sách mặc định 6 lựa chọn', r.fund_options, ['Tiền mặt Mai', 'Tiền mặt Mẹ', 'TK Công ty', 'TK HKD Mai', 'TK cá nhân M', 'TK cá nhân H']);
+const gk = r.groups[g[0].receipt_id];
+C('Lần giao có 2 phiếu nhập, chưa chọn tay', [gk.receipt_ids.length, gk.picked], [2, null]);
+await api.call('set_buy_funds', { book_id: TH, receipt_ids: gk.receipt_ids, funds: ['TK Công ty', ' Tiền mặt Mẹ ', 'TK Công ty'] });
+r = await api.call('rpt_supplier_buys', { book_id: TH, year });
+C('Lưu lựa chọn cho cả lần giao (bỏ trùng, cắt khoảng trắng)', r.groups[g[0].receipt_id].picked, ['TK Công ty', 'Tiền mặt Mẹ']);
+const add = await api.call('set_buy_funds', { book_id: TH, add_option: 'TK Vietcombank Hải' });
+await api.call('set_buy_funds', { book_id: TH, add_option: 'tk vietcombank hải' });
+r = await api.call('rpt_supplier_buys', { book_id: TH, year });
+C('Thêm lựa chọn mới (không thêm trùng)', [add.options.length, r.fund_options.length, r.fund_options.at(-1)], [7, 7, 'TK Vietcombank Hải']);
+await api.call('set_buy_funds', { book_id: TH, receipt_ids: gk.receipt_ids, funds: [] });
+r = await api.call('rpt_supplier_buys', { book_id: TH, year });
+C('Bỏ chọn: quay về tự lấy theo phiếu thu', r.groups[g[0].receipt_id].picked, null);
+await E('Phiếu nhập không thuộc sổ bị chặn', () => api.call('set_buy_funds', { book_id: TH, receipt_ids: ['khong-co'], funds: ['TK Công ty'] }), 'không thuộc sổ');
+
 G('Quyền');
 const staff = await api.user('nv@gomsu.vn');
 await api.call('upsert_member', { book_id: TH, email: 'nv@gomsu.vn', role: 'staff', perms: ['ban_hang'] });
