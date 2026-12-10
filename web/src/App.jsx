@@ -9,7 +9,6 @@ import { PurchasesPage, PurchaseOrdersPage, SupplierReturnsPage } from './pages/
 import { InventoryPage } from './pages/Inventory.jsx';
 import { ProductsPage } from './pages/Products.jsx';
 import { PartiesPage } from './pages/Parties.jsx';
-import { SupplierDebtBoardPage } from './pages/SupplierDebtBoard.jsx';
 import { CashPage, ExpensesPage, ServicePurchasesPage } from './pages/Cash.jsx';
 import { DamagePage, InternalUsePage, ProductionPage } from './pages/StockDocs.jsx';
 import { CustomerGroupsPage } from './pages/CustomerGroups.jsx';
@@ -70,7 +69,7 @@ const PAGES = [
   { id: 'mua-dich-vu', label: 'Mua dịch vụ', icon: 'wrench', perm: 'xem_chi_phi', comp: ServicePurchasesPage },
   { id: 'khach-hang', label: 'Khách hàng', icon: 'users', any: CUSTS, comp: (p) => <PartiesPage type="kh" {...p} /> },
   { id: 'nha-cung-cap', label: 'Nhà cung cấp', icon: 'kiln', any: SUPS, comp: (p) => <PartiesPage type="ncc" {...p} /> },
-  { id: 'cong-no-ncc', label: 'Theo dõi công nợ NCC', icon: 'cash', perm: 'xem_thu_chi', any: SUPS, comp: SupplierDebtBoardPage },
+  { id: 'cong-no-ncc', label: 'Theo dõi công nợ NCC', icon: 'cash', perm: 'xem_nhap_hang', comp: SupplierBuysPage },   // sổ công nợ: cùng giao diện nhập hàng theo tháng như Thanh Hải Xưởng
   { id: 'nhom-khach', label: 'Nhóm khách hàng', icon: 'group', any: CUSTS, comp: CustomerGroupsPage },
   { id: 'thu-chi', label: 'Sổ quỹ', icon: 'cash', perm: 'xem_thu_chi', comp: CashPage },
   { id: 'tien-ve', label: 'Tiền về tài khoản', icon: 'bank', perm: 'xem_thu_chi', comp: BankPage },

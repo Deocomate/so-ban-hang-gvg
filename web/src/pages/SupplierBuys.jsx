@@ -7,6 +7,7 @@ import { useApp, useRpcData, useAction } from '../lib/store.jsx';
 import { money, qty as fq, dmy, todayVN } from '../lib/format.js';
 import { exportXlsx } from '../lib/excel.js';
 import { Btn, Select, Loading, ErrorBox, Table, Section, Modal, Field, Input, Check, Icon } from '../components/ui.jsx';
+import { SupplierExtras } from './SupplierExtras.jsx';
 
 const LS_KEY = 'gomsu.supplier_buys_supplier';
 const lsGet = () => { try { return localStorage.getItem(LS_KEY) || ''; } catch (e) { return ''; } };
@@ -132,9 +133,10 @@ function payTone(n) {
 }
 const FundTag = ({ name }) => <span className={`pay-tag ${payTone(name)}`}>{name}</span>;
 
-function PayTable({ title, rows, lastPay, buyTotal }) {
+function PayTable({ title, rows, lastPay, buyTotal, ret = 0, cost = 0 }) {
   const { open } = useApp();
   const paid = sum(rows, 'paid');
+  const left = buyTotal - ret + cost - paid;
   return (
     <section className="dbb-panel sbuy-pay">
       <div className="dbb-bar"><span>{title}</span><b>{money(paid)}</b></div>
@@ -149,8 +151,10 @@ function PayTable({ title, rows, lastPay, buyTotal }) {
         ]}
         foot={rows.length ? { d: <b>Tổng</b>, a: <b>{money(sum(rows, 'amount'))}</b>, p: <b>{money(paid)}</b> } : null} />
       <div className="dbb-sum">
-        <span>Tổng nhập (gồm vận chuyển) <b>{money(buyTotal)}</b></span><span>− Đã trả <b className="good">{money(paid)}</b></span>
-        <span>= Còn lại <b className={buyTotal - paid > 0 ? 'bad' : 'good'}>{money(buyTotal - paid)}</b></span>
+        <span>Tổng nhập (gồm vận chuyển) <b>{money(buyTotal)}</b></span>
+        {ret ? <span>− Trả hàng <b>{money(ret)}</b></span> : null}{cost ? <span>+ Chi phí khác <b>{money(cost)}</b></span> : null}
+        <span>− Đã trả <b className="good">{money(paid)}</b></span>
+        <span>= Còn lại <b className={left > 0 ? 'bad' : 'good'}>{money(left)}</b></span>
       </div>
       <div className="muted small sbuy-pay-note">Tiền vào <b>TK Công ty</b> tính thực trả sau trừ 8%; tiền vào <b>TK Công ty</b> và <b>tiền mặt Mẹ</b> mặc định là đã trả xưởng.
         {lastPay ? <> Phiếu trả tiền ghi trên sổ đến {dmy(lastPay)}; các lần nhập sau ngày đó được tự tính theo ô “Tiền về đâu”.</> : null}</div>
@@ -169,6 +173,7 @@ export function SupplierBuysPage() {
   const [sid, setSid] = useState(lsGet);
   const { data: d, error } = useRpcData('rpt_supplier_buys', { year, supplier_id: sid || null });
   const { data: pd } = useRpcData('rpt_supplier_pays', { year, supplier_id: d?.supplier_id }, !!d?.supplier_id);
+  const xq = useRpcData('rpt_supplier_extras', { year, supplier_id: d?.supplier_id }, !!d?.supplier_id); // trả hàng, chi phí khác
   const pick = (v) => { setSid(v); lsSet(v); };
   const sup = d?.suppliers.find((s) => s.id === d.supplier_id);
   const supName = sup?.name || 'Thanh Hải Xưởng';
@@ -212,6 +217,8 @@ export function SupplierBuysPage() {
       return [{ key: 'auto:' + l.receipt_id, day: l.day, fund, amount, paid: isCty(fund) ? Math.round(amount / VAT_DIV) : amount, note: l.customer_name, auto: true }];
     })].sort((a, b) => (a.day < b.day ? -1 : a.day > b.day ? 1 : 0));
   const buyTotal = total + (month ? shipTotal : lines.filter((l, i, ls) => i === 0 || ls[i - 1].receipt_id !== l.receipt_id).reduce((t, l) => t + grp(l).ship, 0));
+  const xIn = (k) => (xq.data?.[k] || []).filter((x) => !month || Number(x.day.slice(5, 7)) === month).reduce((t, x) => t + x.amount, 0);
+  const xs = { ret: xIn('returns'), cost: xIn('costs') };
   const payTitle = month ? `THANH TOÁN T${pad(month)}.${year}` : `THANH TOÁN NĂM ${year}`;
 
   const lineCols = [{ key: 'day', label: 'Ngày', type: 'date' }, { key: 'customer_name', label: 'Khách hàng' }, { key: 'product_name', label: 'Tên hàng', width: 50 },
@@ -277,7 +284,8 @@ export function SupplierBuysPage() {
               foot={rows.length ? { d: <b>Tổng tháng {month}</b>, a: <b>{money(total)}</b>, gt: <b>{money(total)}</b>, gs: <b>{money(shipTotal)}</b>, gp: <b>{money(total + shipTotal)}</b> } : null} />
           </section>
         )}
-        {month > 0 && <PayTable title={payTitle} rows={payRows} lastPay={lastPay} buyTotal={buyTotal} />}
+        {month > 0 && <SupplierExtras q={xq} sid={d.supplier_id} supName={supName} year={year} month={month} />}
+        {month > 0 && <PayTable title={payTitle} rows={payRows} lastPay={lastPay} buyTotal={buyTotal} {...xs} />}
 
         {month === 0 && <>
           <div className="kpis kpis-4">
@@ -318,7 +326,8 @@ export function SupplierBuysPage() {
               ]} />
             </section>
           </div>
-          <PayTable title={payTitle} rows={payRows} lastPay={lastPay} buyTotal={buyTotal} />
+          <SupplierExtras q={xq} sid={d.supplier_id} supName={supName} year={year} month={0} />
+          <PayTable title={payTitle} rows={payRows} lastPay={lastPay} buyTotal={buyTotal} {...xs} />
         </>}
       </>}
     </div>
