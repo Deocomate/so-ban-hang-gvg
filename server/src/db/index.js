@@ -8,10 +8,11 @@ import { ctx, today, vnDate, daysBetween, nowIso } from '../lib/context.js';
 import { shipStatusLabel, codStatusLabel, carrierName } from '../lib/labels.js';
 import { can } from '../domain/access.js';
 import { addAnamtileBook, defaultDocs, VARIANTS } from '../domain/books.js';
+import { syncAllHoleProducts } from '../domain/hole-products.js';
 import { DEFAULT_ROLES, ADDED_ROLES } from '../lib/labels.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
-const SCHEMA_VERSION = 19;
+const SCHEMA_VERSION = 20;
 
 // Bảng ghi nhật ký chỉnh sửa; cột bỏ qua khi so sánh UPDATE (do hệ thống tự cập nhật)
 const AUDIT_TABLES = {
@@ -145,6 +146,7 @@ const ADDED_COLUMNS = [
   ['funds', 'account_owner', 'text'],   // tài khoản ngân hàng của công ty ('cong_ty') hay cá nhân ('ca_nhan'); tiền mặt để trống
   ['purchase_orders', 'src_delivery_id', 'text'],   // phiếu nhập tự lập khi NCC / xưởng giao thẳng cho khách (hóa đơn bán tương ứng)
   ['purchase_order_lines', 'customer_note', 'text'],   // tên khách ghi tay cho dòng hàng nhập (Mua hàng → Thanh Hải Xưởng); ưu tiên hơn khách của đơn bán liên kết
+  ['goods_receipts', 'fund_note', 'text'],   // "Tiền về đâu" chọn tay cho lần nhập (Mua hàng → Thanh Hải Xưởng): mảng JSON tên nơi nhận tiền
   ['users', 'phone', 'text'],
   ['users', 'status', "text not null default 'active' check (status in ('invited','active','disabled'))"],
   ['users', 'is_admin', 'integer not null default 0'],
@@ -426,5 +428,7 @@ export function openDb(file = ':memory:') {
   db.pragma(`user_version = ${SCHEMA_VERSION}`);
   ctx.db = db;
   if (from > 0 && from < 3) addAnamtileBook();
+  // Hàng khoan lỗ / có lỗ: lấy quy cách, định mức, đặc điểm của mã gốc; giá bán, bảng giá, giá vốn = mã gốc + 500 đ (một lần cho dữ liệu đang có)
+  if (from > 0 && from < 20) syncAllHoleProducts();
   return db;
 }

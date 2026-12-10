@@ -2,6 +2,7 @@
 import { ctx, fail, one, run, insert, uuid, nowIso, rnd, num, bool, nz, trimNz, coalesce, asDate, today, PRICE_KEYS } from '../lib/context.js';
 import { requirePerm, checkDate, nextCode, newMasterCode, once } from './access.js';
 import { costMethod, fixedCostOf } from './costing.js';
+import { syncHoleProducts } from './hole-products.js';
 import { checkTxnDate } from './order-rules.js';
 
 const qty6 = (x) => rnd(x, 6);
@@ -243,6 +244,7 @@ export function import_products(p) {
     }
     if (!i) fail('File không có dòng dữ liệu nào');
     const adj = ol.length ? doAdjust(b, d, 'dau_ky', p.note ?? 'Tồn đầu kỳ nhập từ Excel', ol) : null;
+    syncHoleProducts(b);
     return {
       created, updated, skipped_qty: skipped, opening_lines: ol.length,
       opening_qty: ol.reduce((s, x) => s + x.qty_delta, 0),

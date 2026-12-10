@@ -344,7 +344,8 @@ export function ProductForm({ id, copy_of, type: type0, onClose, onSaved }) {
         <div className="row gap" style={{ alignItems: 'flex-start' }}>
           <div className="grid grow">
             <Field label="Mã hàng" hint={id ? '' : 'Để trống: hệ thống tự cấp'}><Input value={f.sku} onChange={(v) => set('sku', v)} placeholder="Tự động" disabled={isNew && !!variants?.rows?.length} /></Field>
-            <Field label="Tên hàng" required wide><Input value={f.name} onChange={(v) => set('name', v)} placeholder="Bắt buộc" />
+            <Field label="Tên hàng" required wide hint={/\s(?:khoan\s+(?:\d+\s+)?lỗ|có\s+(?:\d+\s+)?lỗ|\d+\s+lỗ)(?=\s|$)/iu.test(f.name || '')
+              ? 'Hàng có lỗ: khi lưu, quy cách, định mức, đặc điểm lấy theo mã gốc (cùng tên không có chữ lỗ); giá bán, bảng giá, giá vốn = mã gốc + 500 đ' : ''}><Input value={f.name} onChange={(v) => set('name', v)} placeholder="Bắt buộc" />
               {isNew && settings.product_suggest && <Suggest name={f.name} items={all.data} onPick={(x) => setF((s) => ({ ...s, category: x.category || s.category, brand: x.brand || s.brand, unit: x.unit || s.unit,
                 size: x.size || s.size, color: x.color || s.color, pattern: x.pattern || s.pattern, material: x.material || s.material, description: x.description || s.description,
                 price1: x.price1, price2: x.price2, price3: x.price3, price4: x.price4, price5: x.price5, units_per_pack: x.units_per_pack ?? s.units_per_pack, pack_unit: x.pack_unit || s.pack_unit,

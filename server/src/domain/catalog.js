@@ -4,6 +4,7 @@ import { requirePerm, newMasterCode, nextCode, once, bookSettings, can } from '.
 import { json } from '../lib/context.js';
 import { doAdjust, saveUnits } from './stock.js';
 import { setFixedCost, setAvgCost } from './costing.js';
+import { syncHoleProducts } from './hole-products.js';
 
 // Trường thông tin khách hàng có thể đặt bắt buộc (Thiết lập → Khách hàng)
 export const CUSTOMER_FIELDS = { phone: 'Điện thoại', address: 'Địa chỉ', contact: 'Người liên hệ', kind: 'Nhóm khách', email: 'Email', birthday: 'Ngày sinh',
@@ -118,6 +119,7 @@ export function save_product(p) {
     requirePerm(b, 'owner');
     doAdjust(b, asDate(p.opening_date) || today(), 'dau_ky', `Tồn đầu kỳ khi tạo hàng ${s}`, [{ product_id: pid, qty_delta: openQty, unit_cost: cost ?? 0 }]);
   }
+  syncHoleProducts(b, [pid]);
   return { id: pid, sku: s };
 }
 
@@ -264,6 +266,7 @@ export function save_prices(p) {
     n += run(`update products set ${PRICE_KEYS.map((k) => `${k} = coalesce(?, ${k})`).join(', ')}, updated_at = ?
       where id = ? and book_id = ?`, ...ps, nowIso(), r.id, b).changes;
   }
+  syncHoleProducts(b, (p.rows || []).map((r) => r.id));
   return { updated: n };
 }
 

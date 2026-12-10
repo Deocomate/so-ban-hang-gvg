@@ -1,6 +1,7 @@
 // Bảng giá có tên (ngoài các mức giá chung theo khách): hiệu lực, công thức tính từ giá khác, phạm vi nhóm khách / người tạo giao dịch.
 import { ctx, fail, one, all, run, insert, uuid, nowIso, num, bool, nz, trimNz, rnd, asDate } from '../lib/context.js';
 import { requirePerm, can } from './access.js';
+import { syncHoleProducts } from './hole-products.js';
 
 const BASES = ['cost', 'last_in', 'tier1', 'tier2', 'tier3', 'tier4', 'tier5'];
 const list = (v) => (v == null ? null : (Array.isArray(v) ? v : []).map((x) => trimNz(x)).filter(Boolean));
@@ -74,6 +75,7 @@ export function save_price_book_items(p) {
     }
   }
   run(`update price_books set updated_at = ? where id = ?`, nowIso(), pb.id);
+  syncHoleProducts(b, (p.rows || []).map((r) => r.product_id));
   return { updated: n };
 }
 
@@ -96,6 +98,7 @@ export function import_price_book_items(p) {
   }
   if (!n && !missing.length) fail('File không có dòng giá nào');
   run(`update price_books set updated_at = ? where id = ?`, nowIso(), pb.id);
+  syncHoleProducts(b);
   return { updated: n, missing };
 }
 
@@ -134,6 +137,7 @@ export function apply_price_formula(p) {
     n++;
   }
   run(`update price_books set updated_at = ? where id = ?`, nowIso(), pb.id);
+  syncHoleProducts(b, ids);
   return { updated: n, skipped };
 }
 

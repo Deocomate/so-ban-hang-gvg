@@ -74,7 +74,7 @@ C('Đã sao lưu trước khi nâng cấp', fs.existsSync(`${file}.truoc-nang-ca
 const bak = new Database(`${file}.truoc-nang-cap-v1.bak`, { readonly: true });
 C('Bản sao lưu còn cấu trúc cũ', bak.prepare(`select 1 from pragma_table_info('products') where name = 'price4'`).get(), undefined);
 bak.close();
-C('Lên phiên bản mới', db.pragma('user_version', { simple: true }), 19);
+C('Lên phiên bản mới', db.pragma('user_version', { simple: true }), 20);
 C('Thông tin chứng từ nhận thêm bảng đối chiếu theo khách', /'customer'/.test(db.prepare(`select sql from sqlite_master where name = 'doc_info'`).get().sql), true);
 C('Đơn nhập kho ngay lúc lập thành phiếu nhập, đơn đặt giữ nguyên', db.prepare(`select id, mode from purchase_orders order by id`).all(), [{ id: 'po1', mode: 'nhap' }, { id: 'po2', mode: 'dat' }]);
 C('Giá trước giảm giá của dòng cũ bằng giá nhập', db.prepare(`select unit_price, discount from purchase_order_lines where id = 'pl2'`).get(), { unit_price: 120, discount: 0 });
@@ -170,6 +170,22 @@ C('Mai Hiếu lên đầu danh sách đơn vị', d19('b1').profiles.map((x) => 
 C('Loại chứng từ đang đứng tên công ty chuyển sang Mai Hiếu, giữ cài đặt khác', d19('b1').types, { hoa_don: { profile: 'mai_hieu', sep: ',' }, bao_gia: { profile: 'mai_hieu', sep: '.' } });
 C('Sổ không có Mai Hiếu giữ nguyên', d19('b2'), { profiles: [ent('rieng')], types: { bao_gia: { profile: 'rieng' } } });
 v19.close();
+
+G('Hàng khoan lỗ theo mã gốc + 500 đ (một lần khi nâng cấp)');
+const f4 = path.join(dir, 'so4.db');
+const o19 = openDb(f4);
+o19.prepare(`insert into books (id, name, short_name, settings, created_at) values ('b1', 'Sổ', 'TH', '{}', ?)`).run(ts);
+const insP = o19.prepare(`insert into products (id, book_id, sku, name, unit, price1, price2, units_per_pack, pack_unit, norm_m2, material, on_hand, stock_value, last_cost, created_at, updated_at)
+  values (?, 'b1', ?, ?, 'Viên', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`);
+insP.run('g', 'G1', 'Ngói dương 27 xanh đồng', 10000, 9000, 100, 'thùng', 22, 'Gốm', 0, 0, 6000, ts, ts);
+insP.run('h', 'H1', 'Ngói dương 27 xanh đồng khoan 1 lỗ', 12000, 0, null, 'hộp', null, null, 0, 0, 0, ts, ts);
+o19.pragma('user_version = 19');
+o19.close();
+const v20 = openDb(f4);
+C('Mã có lỗ lấy quy cách, định mức, đặc điểm của mã gốc; giá và giá vốn + 500 đ',
+  v20.prepare(`select price1, price2, units_per_pack, pack_unit, norm_m2, material, fixed_cost from products where id = 'h'`).get(),
+  { price1: 10500, price2: 9500, units_per_pack: 100, pack_unit: 'thùng', norm_m2: 22, material: 'Gốm', fixed_cost: 6500 });
+v20.close();
 
 fs.rmSync(dir, { recursive: true, force: true });
 finish('Nâng cấp CSDL');
