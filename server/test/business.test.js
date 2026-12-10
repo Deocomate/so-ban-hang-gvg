@@ -457,4 +457,27 @@ const pAD = (await api.q('products', TH, [['id', 'eq', PAD]]))[0];
 const pnAD = (await api.q('purchase_orders', TH, [['src_order_id', 'eq', sAD.id]]))[0];
 C('Lập bù nhóm hàng: tồn về 0, phiếu nhập gắn hóa đơn, chạy lại không lập thêm', [bc2.count, pAD.on_hand, pnAD?.supplier_id, (await bfc({})).count], [1, 0, Y, 0]);
 
+// Nút "Chỉnh sửa" ở hóa đơn HD của đơn đặt hàng: sửa riêng hóa đơn đó, giữ mã HD và khoản thu đã trừ vào hóa đơn
+G('Sửa riêng một hóa đơn của đơn đặt hàng');
+const PE1 = (await api.call('save_product', { book_id: TH, sku: 'SUA-HD-1', name: 'Ngói sửa hóa đơn 1', unit: 'Viên', price1: 10000, price2: 10000, price3: 10000 })).id;
+const PE2 = (await api.call('save_product', { book_id: TH, sku: 'SUA-HD-2', name: 'Ngói sửa hóa đơn 2', unit: 'Viên', price1: 5000, price2: 5000, price3: 5000 })).id;
+const sE = await api.call('save_sales_order', { book_id: TH, request_id: rid(), customer_id: B, kind: 'dat_hang', order_date: D(2), status: 'xac_nhan',
+  lines: [{ product_id: PE1, qty: 100, unit_price: 10000 }, { product_id: PE2, qty: 50, unit_price: 5000 }] });
+const eLines = await api.q('sales_order_lines', TH, [['order_id', 'eq', sE.id]], 'line_no');
+const hd1 = await api.call('deliver', { order_id: sE.id, request_id: rid(), date: D(1), lines: [{ order_line_id: eLines[0].id, qty: 60 }] });
+await api.call('deliver', { order_id: sE.id, request_id: rid(), date: D(1), lines: [{ order_line_id: eLines[0].id, qty: 20 }] });
+await api.call('create_payment', { book_id: TH, request_id: rid(), kind: 'thu_khach', date: D(1), fund_id: TM, party_id: B, amount: 300000,
+  allocations: [{ doc_type: 'hoa_don', doc_id: hd1.id, amount: 300000 }] });
+const onE1 = (await prod(PE1)).on_hand;
+await E('Không cho sửa hóa đơn thành rỗng', () => api.call('edit_delivery', { id: hd1.id, request_id: rid(), lines: [] }), 'ít nhất một mặt hàng');
+await E('Không lấy quá phần đơn còn lại', () => api.call('edit_delivery', { id: hd1.id, request_id: rid(), lines: [{ order_line_id: eLines[0].id, qty: 81 }] }), 'Giao vượt');
+const ed = await api.call('edit_delivery', { id: hd1.id, request_id: rid(), date: D(1), shipping_fee: 50000, note: 'sửa',
+  lines: [{ order_line_id: eLines[0].id, qty: 40 }, { order_line_id: eLines[1].id, qty: 10 }] });
+const iE = (await api.q('order_invoices', TH, [['id', 'eq', hd1.id]]))[0];
+const eL2 = await api.q('sales_order_lines', TH, [['order_id', 'eq', sE.id]], 'line_no');
+C('Sửa hóa đơn: giữ mã + id, hàng mới 40×10.000 + 10×5.000 + phí 50.000, ghi chú', [ed.code, iE?.code, iE?.total, iE?.shipping_fee, iE?.note], [hd1.code, hd1.code, 500000, 50000, 'sửa']);
+C('Sửa hóa đơn: kho trả lại 20 viên mã 1, đơn đặt còn đúng phần chưa giao', [(await prod(PE1)).on_hand - onE1, eL2[0].delivered_qty, eL2[1].delivered_qty], [20, 60, 10]);
+C('Sửa hóa đơn: khoản thu vẫn trừ vào hóa đơn', iE?.paid, 300000);
+C('Sửa hóa đơn: đơn vẫn 2 hóa đơn', (await api.q('order_invoices', TH, [['order_id', 'eq', sE.id]])).length, 2);
+
 finish('Nghiệp vụ bán hàng');

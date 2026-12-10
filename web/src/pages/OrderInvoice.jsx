@@ -1,7 +1,7 @@
 // Chi tiết một hóa đơn HD lập từ đơn đặt hàng (một đợt giao): đúng dòng hàng, số tiền, đã thu / còn nợ của riêng hóa đơn đó,
 // dùng như một hóa đơn bán hàng thông thường (như KiotViet): thẻ Thông tin · Lịch sử thanh toán · Lịch sử trả hàng; sửa ngày bán,
 // người bán, kênh bán (của đơn), ghi chú (của hóa đơn) rồi Lưu. Nút như KiotViet: Hủy · Sao chép · Xuất file … Chỉnh sửa · Lưu · Trả hàng · In
-// (Chỉnh sửa = sửa đơn đặt hàng gốc, hóa đơn tự cập nhật theo). Mã đặt hàng là liên kết sang đơn đặt hàng.
+// (Chỉnh sửa = sửa riêng hóa đơn này trên màn hình bán hàng: số lượng, hàng, ngày, phí vận chuyển). Mã đặt hàng là liên kết sang đơn đặt hàng.
 import React, { useState } from 'react';
 import { useApp, useQ, useAction } from '../lib/store.jsx';
 import { money, qty as fq, dmy, todayVN } from '../lib/format.js';
@@ -82,8 +82,8 @@ export function OrderInvoiceDetail({ id, onClose }) {
         <span className="grow" />
         {can('thu_tien') && live && inv.debt > 0 && <Btn kind="soft" icon="in" onClick={() => open('payment', { kind: 'thu_khach', party_id: inv.customer_id,
           alloc: { doc_type: 'hoa_don', doc_id: id, code: inv.code, amount: inv.debt } })}>Thu tiền</Btn>}
-        {canSell && <Btn kind="primary" icon="edit" onClick={() => { onClose(); open('order-form', { id: inv.order_id }); }}
-          title={`Sửa hàng, số lượng, giá trên đơn đặt hàng ${inv.order_code} — hóa đơn ${inv.code} tự cập nhật theo`}>Chỉnh sửa</Btn>}
+        {canSell && <Btn kind="primary" icon="edit" disabled={rets.length > 0} onClick={() => { onClose(); open('order-process', { id: inv.order_id, deliveryId: id }); }}
+          title={rets.length ? `Hóa đơn ${inv.code} đã có hàng khách trả lại nên không sửa được` : `Sửa hàng, số lượng của riêng hóa đơn ${inv.code}`}>Chỉnh sửa</Btn>}
         {canSell && <Btn icon="check" busy={busy} disabled={!orderDirty && !noteDirty} onClick={saveInfo} title="Lưu người bán, kênh bán, ghi chú vừa sửa">Lưu</Btn>}
         <PurchaseFromInvoice orderId={inv.order_id} deliveryId={id} code={inv.code} date={inv.delivery_date} live={live} />
         {canSell && o && lines.some((l) => l.returnable_qty > 0) && <Btn icon="return" onClick={() => open('return', { order: o, deliveryId: id, invoiceCode: inv.code })}>Trả hàng</Btn>}

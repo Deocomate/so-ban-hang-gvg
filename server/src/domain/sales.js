@@ -46,7 +46,8 @@ function directReceipts(o, req, date, redo) {
     `Tự nhập: NCC / xưởng giao thẳng cho khách theo đơn ${o.code}`, null, redo));
 }
 
-export function doDeliver(orderId, date, lines, ship, note, override, depositUsed, redo = false) {
+// keep: sửa lại một hóa đơn đã có (edit_delivery) — giữ nguyên id, mã HD, thời điểm tạo của hóa đơn cũ
+export function doDeliver(orderId, date, lines, ship, note, override, depositUsed, redo = false, keep = null) {
   const o = one(`select * from sales_orders where id = ?`, orderId);
   if (!o) fail('Không tìm thấy đơn hàng');
   if (o.status === 'nhap') fail(`Đơn ${o.code} đang là nháp — hãy xác nhận đơn trước khi giao`);
@@ -103,9 +104,9 @@ export function doDeliver(orderId, date, lines, ship, note, override, depositUse
   // Như KiotViet: xử lý đơn đặt hàng tạo hóa đơn mã HD… (chung dãy với hóa đơn bán ngay); hóa đơn bán ngay chỉ có một mã HD,
   // phiếu giao của nó mang luôn mã hóa đơn (giao thêm đợt sau thì thêm hậu tố -2, -3…), không sinh mã phiếu giao riêng
   const nDel = one(`select count(*) as n from deliveries where order_id = ?`, o.id).n;
-  const dcode = o.kind === 'dat_hang' ? salesOrderCode(o.book_id, 'ban_san') : nDel ? `${o.code}-${nDel + 1}` : o.code; const dlv = uuid();
+  const dcode = keep?.code || (o.kind === 'dat_hang' ? salesOrderCode(o.book_id, 'ban_san') : nDel ? `${o.code}-${nDel + 1}` : o.code); const dlv = keep?.id || uuid();
   insert('deliveries', { id: dlv, book_id: o.book_id, code: dcode, order_id: o.id, delivery_date: date,
-    shipping_fee: rnd(ship ?? Math.max(o.shipping_fee - shipped, 0)), note: note ?? null, deposit_used: dep, created_by: ctx.uid, created_at: nowIso() });
+    shipping_fee: rnd(ship ?? Math.max(o.shipping_fee - shipped, 0)), note: note ?? null, deposit_used: dep, created_by: keep ? keep.created_by : ctx.uid, created_at: keep?.created_at || nowIso() });
   if (direct.length) run(`update goods_receipts set delivery_id = ? where id in (select value from json_each(?))`, dlv, JSON.stringify(direct.map((g) => g.id)));
 
   let lastDl = null;
@@ -137,7 +138,7 @@ export function doDeliver(orderId, date, lines, ship, note, override, depositUse
     if (diff !== 0) run(`update delivery_lines set revenue = revenue + ? where id = ? and revenue + ? >= 0`, diff, lastDl, diff);
   }
   const dd = one(`select shipping_fee from deliveries where id = ?`, dlv);
-  logOrder(o.id, 'giao', `Giao hàng – phiếu ${dcode}, ngày ${date.split('-').reverse().join('/')}`, [
+  if (!keep) logOrder(o.id, 'giao', `Giao hàng – phiếu ${dcode}, ngày ${date.split('-').reverse().join('/')}`, [
     ...deliveryLinesText(dlv), direct.length ? `Tự lập phiếu nhập hàng ${direct.map((g) => g.code).join(', ')} (NCC / xưởng giao thẳng cho khách)` : null,
     dd.shipping_fee ? `Phí vận chuyển: ${vnd(dd.shipping_fee)}` : null, dep ? `Khấu trừ tiền cọc: ${vnd(dep)}` : null, note ? `Ghi chú: ${note}` : null].filter(Boolean));
   earnPoints(o.book_id, o.customer_id, one(`select coalesce(sum(revenue), 0) as r from delivery_lines where delivery_id = ?`, dlv).r, 'giao', dlv, dcode, date);
@@ -556,9 +557,49 @@ export function cancel_delivery(p) {
   });
 }
 
+// Nút "Chỉnh sửa" ở chi tiết hóa đơn HD của đơn đặt hàng: sửa riêng hóa đơn này (số lượng từng dòng, thêm / bỏ dòng của đơn, ngày,
+// phí vận chuyển, ghi chú). Giữ nguyên mã HD; hàng nhập lại kho rồi xuất lại theo số mới; khoản thu đã trừ vào hóa đơn, vận đơn, chuyến xe,
+// thông tin in vẫn gắn với hóa đơn. Hàng thêm mới / lấy vượt số đặt: giao diện ghi vào đơn đặt (save_sales_order) trước rồi mới gọi lệnh này.
+export function edit_delivery(p) {
+  const d = one(`select * from deliveries where id = ?`, p.id);
+  if (!d) fail('Không tìm thấy hóa đơn');
+  requirePerm(d.book_id, 'ban_hang');
+  return once(p, d.book_id, 'edit_delivery', () => {
+    const o = one(`select * from sales_orders where id = ?`, d.order_id);
+    if (o.status === 'huy') fail('Đơn đã hủy, không thể sửa');
+    checkEinvoiceLock(o);
+    if (one(`select 1 from delivery_lines where delivery_id = ? and returned_qty > 0`, d.id)) fail(`Hóa đơn ${d.code} đã có hàng khách trả lại nên không sửa được — dùng "Trả hàng" cho phần khách trả`);
+    if (!(p.lines || []).some((l) => (num(l.qty) ?? 0) > 0)) fail('Hóa đơn phải còn ít nhất một mặt hàng — muốn bỏ cả hóa đơn thì dùng "Hủy"');
+    const date = asDate(p.date) || d.delivery_date;
+    if (date !== d.delivery_date) checkDateChange(o.book_id, d.delivery_date, date);
+    const ship = p.shipping_fee === undefined ? d.shipping_fee : rnd(num(p.shipping_fee) ?? 0);
+    if (ship < 0) fail('Phí vận chuyển không được âm');
+    const note = p.note === undefined ? d.note : trimNz(p.note);
+    const before = deliveryLinesText(d.id);
+    const allocs = all(`select id from payment_allocations where delivery_id = ?`, d.id).map((r) => r.id);
+    const u = undoDelivery(d, null, true);
+    const v = one(`select paid_net, deposit_used from v_sales_orders where id = ?`, o.id);
+    const g = doDeliver(o.id, date, p.lines, ship, note, false, Math.min(d.deposit_used, Math.max(rnd(v.paid_net - v.deposit_used), 0)), true,
+      { id: d.id, code: d.code, created_at: d.created_at, created_by: d.created_by });
+    if (allocs.length) run(`update payment_allocations set delivery_id = ? where id in (select value from json_each(?))`, d.id, JSON.stringify(allocs));
+    if (u.shipments.length) run(`update shipments set delivery_id = ? where id in (select value from json_each(?))`, d.id, JSON.stringify(u.shipments));
+    if (u.trips.length) run(`update driver_trips set delivery_id = ? where id in (select value from json_each(?))`, d.id, JSON.stringify(u.trips));
+    const after = deliveryLinesText(d.id);
+    const fmt = (x) => x.split('-').reverse().join('/');
+    logOrder(o.id, 'sua', `Sửa hóa đơn ${d.code}`, [
+      ...(before.join('|') !== after.join('|') ? ['Trước: ' + before.join('; '), 'Sau: ' + after.join('; ')] : []),
+      date !== d.delivery_date ? `Ngày: ${fmt(d.delivery_date)} → ${fmt(date)}` : null,
+      ship !== d.shipping_fee ? `Phí vận chuyển: ${vnd(d.shipping_fee)} → ${vnd(ship)}` : null,
+      (note ?? null) !== (d.note ?? null) ? `Ghi chú: ${d.note || '—'} → ${note || '—'}` : null,
+      g.receipts.length ? `Tự lập phiếu nhập hàng ${g.receipts.join(', ')} (NCC / xưởng giao thẳng cho khách)` : null].filter(Boolean));
+    return { id: d.id, code: d.code, receipts: g.receipts };
+  });
+}
+
 // Hủy hẳn một phiếu giao: hàng nhập lại kho đúng giá vốn đã xuất, số đã giao của đơn giảm, điểm tích của đợt bị trừ.
 // Vận đơn / chuyến lái xe được tách ra (trả về để gắn lại nếu giao lại ngay).
-function undoDelivery(d, reason) {
+// edit: tháo tạm để sửa hóa đơn (edit_delivery ghi lại ngay cùng mã) — giữ thông tin in, bỏ hẳn điểm tích cũ, không ghi lịch sử hủy
+function undoDelivery(d, reason, edit = false) {
   checkDate(d.book_id, d.delivery_date);
   if (one(`select 1 from delivery_lines where delivery_id = ? and returned_qty > 0`, d.id)) fail(`Phiếu giao ${d.code} đã có hàng khách trả lại — không hủy được`);
   const text = deliveryLinesText(d.id);
@@ -574,11 +615,11 @@ function undoDelivery(d, reason) {
   const trips = all(`select id from driver_trips where delivery_id = ?`, d.id).map((r) => r.id);
   run(`update shipments set delivery_id = null where delivery_id = ?`, d.id);
   run(`update driver_trips set delivery_id = null where delivery_id = ?`, d.id);
-  run(`delete from doc_info where ref_type = 'delivery' and ref_id = ?`, d.id);
-  cancelPoints(d.id, today());
+  if (!edit) run(`delete from doc_info where ref_type = 'delivery' and ref_id = ?`, d.id);
+  if (edit) run(`delete from point_moves where doc_id = ?`, d.id); else cancelPoints(d.id, today());
   run(`update payment_allocations set delivery_id = null where delivery_id = ?`, d.id); // tiền đã thu quay về đơn đặt
   run(`delete from deliveries where id = ?`, d.id);
-  logOrder(d.order_id, 'huy_giao', `Hủy phiếu giao ${d.code} (giao ngày ${d.delivery_date.split('-').reverse().join('/')})`,
+  if (!edit) logOrder(d.order_id, 'huy_giao', `Hủy phiếu giao ${d.code} (giao ngày ${d.delivery_date.split('-').reverse().join('/')})`,
     [...(trimNz(reason) ? [`Lý do: ${reason}`] : []), ...text, 'Hàng đã nhập lại kho, doanh thu đợt này đã bỏ',
       ...(autoIn.length ? [`Đã hủy phiếu nhập ${autoIn.map((g) => g.code).join(', ')} lập kèm (NCC giao thẳng)`] : [])]);
   return { shipments, trips };

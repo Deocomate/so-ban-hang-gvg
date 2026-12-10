@@ -4,6 +4,8 @@
 // - LƯU: chỉ ghi các thay đổi vào đơn đặt hàng, chưa tạo hóa đơn;
 // - TẠO HÓA ĐƠN / IN: ghi thay đổi (nếu có), tạo hóa đơn HD… (trừ kho, ghi doanh thu), khấu trừ tiền khách đã trả trước
 //   và lập phiếu thu phần khách thanh toán. Đơn còn hàng chưa lấy thì lần sau xử lý tiếp.
+// Mở với deliveryId (nút "Chỉnh sửa" ở chi tiết hóa đơn HD): sửa riêng hóa đơn đó — điền sẵn đúng các dòng của hóa đơn,
+// sửa số lượng / thêm / bỏ hàng, ngày, phí vận chuyển, ghi chú rồi LƯU HÓA ĐƠN (giữ nguyên mã HD, tiền đã thu theo hóa đơn).
 import { tripFigures, isProgress, payRatio, payTermLabel } from '../lib/pay-term.js';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useApp, useAction, useQ } from '../lib/store.jsx';
@@ -20,15 +22,17 @@ const METHODS = ['Tiền mặt', 'Chuyển khoản', 'Thẻ', 'Ví'];
 let seq = 0;
 const rid = () => crypto.randomUUID?.() || String(Date.now() + Math.random());
 
-// Dòng trên màn hình từ một dòng đơn còn phải giao; số lượng, giá theo đơn vị bán của dòng
-const fromLine = (l) => {
-  const c = l.unit_conv || 1;
+// Dòng trên màn hình từ một dòng đơn còn phải giao; số lượng, giá theo đơn vị bán của dòng.
+// mine: số (đơn vị gốc) của dòng đang nằm trong hóa đơn đang sửa — coi như chưa giao, lấy lại được
+const fromLine = (l, mine = 0, qty = null) => {
+  const c = l.unit_conv || 1; const rem = l.remaining_qty + mine; const other = l.delivered_qty - mine;
   return { key: l.id, id: l.id, product_id: l.product_id, sku: l.sku, name: l.product_name, unit: l.unit_name || l.unit, conv: c, note: l.note,
-    qty: l.remaining_qty / c, rem: l.remaining_qty / c, ordered: (l.qty - (l.cancelled_qty || 0)) / c, delivered: l.delivered_qty / c,
-    price: l.unit_price * c, price0: l.unit_price * c, disc: l.discount_pct || 0, disc0: l.discount_pct || 0, lockPrice: l.delivered_qty > 0 };
+    qty: (qty ?? rem) / c, rem: rem / c, ordered: (l.qty - (l.cancelled_qty || 0)) / c, delivered: other / c,
+    price: l.unit_price * c, price0: l.unit_price * c, disc: l.discount_pct || 0, disc0: l.discount_pct || 0, lockPrice: other > 0 };
 };
 
-export function OrderProcess({ id, onClose }) {
+export function OrderProcess({ id, deliveryId, onClose }) {
+  const editing = !!deliveryId;
   const { open, can, rpc, toast, refresh, settings } = useApp();
   const { run, busy } = useAction();
   const o = useQ('sales_orders', [['id', 'eq', id]]);
@@ -38,6 +42,12 @@ export function OrderProcess({ id, onClose }) {
   // Hàng trong đơn đã ngừng kinh doanh không có trong danh sách trên: tải riêng để vẫn tính được cân
   const lineIds = [...new Set((ls.data || []).map((l) => l.product_id).filter(Boolean))];
   const lineProds = useQ('products', [['id', 'in', lineIds]], undefined, undefined, lineIds.length > 0);
+  // Sửa hóa đơn: các dòng, ngày, phí vận chuyển, ghi chú đang có của hóa đơn
+  const iq = useQ('order_invoices', [['id', 'eq', deliveryId]], 'id', 1, editing);
+  const dq = useQ('delivery_lines', [['delivery_id', 'eq', deliveryId]], 'id', 500, editing);
+  const inv = iq.data?.[0];
+  const mineOf = useMemo(() => { const m = new Map(); for (const x of dq.data || []) m.set(x.order_line_id, (m.get(x.order_line_id) || 0) + x.qty); return m; }, [dq.data]);
+  const mine = (l) => (editing ? mineOf.get(l.id) || 0 : 0);
   const priceBooks = usePriceBooks();
   const canPay = can('thu_tien');
   const funds = useFunds(canPay);
@@ -54,8 +64,14 @@ export function OrderProcess({ id, onClose }) {
   const setP = (k, v) => setPay((s) => ({ ...s, [k]: v }));
   const setRow = (key, patch) => setRows((rs) => rs.map((r) => (r.key === key ? { ...r, ...patch } : r)));
 
-  useEffect(() => { if (ls.data && !rows) setRows(ls.data.filter((l) => l.remaining_qty > 0).map(fromLine)); }, [ls.data]);
-  useEffect(() => { if (d && ship === null) setShip(Math.max(0, d.shipping_fee - d.ship_billed)); }, [d]);
+  const pending = () => ls.data.filter((l) => l.remaining_qty > 0).map((l) => fromLine(l));
+  useEffect(() => {
+    if (!ls.data || rows) return;
+    if (!editing) setRows(pending());
+    else if (dq.data) setRows(ls.data.filter((l) => mineOf.get(l.id) > 0).map((l) => fromLine(l, mineOf.get(l.id), mineOf.get(l.id))));
+  }, [ls.data, dq.data]);
+  useEffect(() => { if (!editing && d && ship === null) setShip(Math.max(0, d.shipping_fee - d.ship_billed)); }, [d]);
+  useEffect(() => { if (inv && ship === null) { setShip(inv.shipping_fee || 0); setDate(inv.delivery_date); setNote(inv.note || ''); } }, [inv]);
   useEffect(() => { if (funds.data?.length && !funds.data.some((f) => f.id === pay.fund_id)) setP('fund_id', funds.data[0].id); }, [funds.data]);
   useEffect(() => { if (!armClose) return undefined; const t = setTimeout(() => setArmClose(false), 4000); return () => clearTimeout(t); }, [armClose]);
   useEffect(() => {
@@ -65,9 +81,10 @@ export function OrderProcess({ id, onClose }) {
   }, []);
   const sellable = useMemo(() => (products.data || []).filter((p) => p.sell_direct), [products.data]);
 
-  if (!d || !ls.data || !rows || !products.data) {
+  if (!d || !ls.data || !rows || !products.data || (editing && !inv)) {
+    const err = o.error || ls.error || iq.error || dq.error;
     return <div className="pos-overlay" ref={rootRef}><div className="pos-top"><span className="grow" /><button className="pos-close" onClick={onClose}><Icon name="x" /></button></div>
-      {o.error || ls.error ? <ErrorBox error={o.error || ls.error} /> : <Loading />}</div>;
+      {err ? <ErrorBox error={err} /> : <Loading />}</div>;
   }
   const cust = customers.data?.find((c) => c.id === d.customer_id);
   const tier = levelTier(d.price_level, cust?.price_tier || 1);
@@ -75,6 +92,9 @@ export function OrderProcess({ id, onClose }) {
   const addProduct = (p) => setRows((rs) => {
     const ex = rs.find((r) => r.product_id === p.id && (r.conv || 1) === 1);
     if (ex) return rs.map((r) => (r === ex ? { ...r, qty: (Number(r.qty) || 0) + 1 } : r));
+    // Hàng đã có trong đơn đặt (chưa có trên màn hình): lấy đúng dòng đó của đơn, không thêm dòng mới
+    const ol = ls.data.find((l) => l.product_id === p.id && (l.unit_conv || 1) === 1 && !rs.some((r) => r.id === l.id));
+    if (ol) return [...rs, fromLine(ol, mine(ol), 1)];
     const price = priceOf(p, { tier, book: pbook });
     return [...rs, { key: 'n' + (++seq), product_id: p.id, sku: p.sku, name: p.name, unit: p.unit, conv: 1, note: p.order_note || null,
       qty: 1, rem: 0, ordered: 0, delivered: 0, price, price0: price, disc: 0, disc0: 0, isNew: true }];
@@ -87,7 +107,7 @@ export function OrderProcess({ id, onClose }) {
   // Tiền hàng đợt này: giảm giá cả đơn chia theo tỷ lệ như máy chủ tính doanh thu từng phiếu giao
   const orderGross = ls.data.reduce((t, l) => {
     const r = rows.find((x) => x.id === l.id);
-    const q = r ? Math.max(l.qty - (l.cancelled_qty || 0), l.delivered_qty + (Number(r.qty) || 0) * r.conv) : l.qty - (l.cancelled_qty || 0);
+    const q = r ? Math.max(l.qty - (l.cancelled_qty || 0), l.delivered_qty - mine(l) + (Number(r.qty) || 0) * r.conv) : l.qty - (l.cancelled_qty || 0);
     return t + q * (r ? (Number(r.price) || 0) / r.conv : l.unit_price) * (1 - (r ? Number(r.disc) || 0 : l.discount_pct || 0) / 100);
   }, 0) + rows.filter((r) => r.isNew).reduce((t, r) => t + lineAmt(r), 0);
   const factor = orderGross > 0 ? Math.max(0, 1 - (d.discount || 0) / orderGross) : 1;
@@ -105,7 +125,7 @@ export function OrderProcess({ id, onClose }) {
   const noWeight = rows.filter((r, i) => wRows[i] === null && Number(r.qty) > 0).length;
   // Đơn thanh toán trên hóa đơn giao một lần (đợt này lấy hết, chưa có hóa đơn nào): hóa đơn trừ thẳng tiền cọc và các khoản khách đã trả cho đơn.
   // Còn lại tiền của đơn ghi riêng, không trừ vào hóa đơn này: khách cần trả đủ giá trị hóa đơn.
-  const single = !isProgress(d) && !d.delivery_count && rows.every((r) => r.isNew || (Number(r.qty) || 0) >= r.rem - 1e-9);
+  const single = !editing && !isProgress(d) && !d.delivery_count && rows.every((r) => r.isNew || (Number(r.qty) || 0) >= r.rem - 1e-9);
   const prepaid = single ? Math.max(0, d.paid_net || 0) : Math.max(0, d.paid_net - d.delivered_value);
   // Theo tiến độ giao hàng: chuyến này đến hạn tỷ lệ % giá trị hàng thực giao + tiền vận chuyển (tiền cọc chỉ dùng khi chủ sổ cấn trừ)
   const suggest = isProgress(d) ? tripFigures(total, shipAmt, payRatio(d)).due : null;
@@ -123,7 +143,7 @@ export function OrderProcess({ id, onClose }) {
       const eff = l.qty - (l.cancelled_qty || 0);
       if (eff <= 0 && !(l.delivered_qty > 0) && !r) continue;
       sent.push({ row: r, line: { id: l.id, product_id: l.product_id,
-        qty: r ? Math.max(eff, l.delivered_qty + (Number(r.qty) || 0) * r.conv) : eff,
+        qty: r ? Math.max(eff, l.delivered_qty - mine(l) + (Number(r.qty) || 0) * r.conv) : eff,
         unit_price: r ? (Number(r.price) || 0) / r.conv : l.unit_price, unit_name: l.unit_name || null,
         discount_pct: r ? Number(r.disc) || 0 : l.discount_pct, po_line_id: l.po_line_id || null, note: l.note || null,
         custom_price: !!l.custom_price || (!!r && Number(r.price) !== r.price0) } });
@@ -175,6 +195,22 @@ export function OrderProcess({ id, onClose }) {
       if (print) open('doc', { kind: 'delivery', id: r.id, type: 'hoa_don' });
     } finally { setSaving(false); }
   };
+  // Lưu hóa đơn đang sửa: ghi thay đổi vào đơn đặt (hàng mới, giá, lấy vượt) rồi ghi lại hóa đơn theo số mới, giữ nguyên mã HD
+  const saveInvoice = async (print) => {
+    if (!takes.length) { toast('Hóa đơn phải còn ít nhất một mặt hàng — muốn bỏ cả hóa đơn thì dùng "Hủy" ở chi tiết hóa đơn', 'err'); return; }
+    setSaving(true);
+    try {
+      let ids = null;
+      if (dirty) { const s = await saveOrder(true); if (!s) return; ids = s.ids; }
+      const lines = takes.map((r) => ({ order_line_id: ids ? ids.get(r.key) : r.id, qty: (Number(r.qty) || 0) * r.conv }));
+      const r = await run('edit_delivery', { id: deliveryId, date, shipping_fee: shipAmt, note: note.trim() || null, lines },
+        (x) => `Đã sửa hóa đơn ${x.code}${x.receipts?.length ? ' · tự lập phiếu nhập ' + x.receipts.join(', ') + ' (NCC giao thẳng)' : ''}`);
+      if (!r) { if (dirty) { toast('Đã lưu thay đổi vào đơn đặt hàng nhưng chưa sửa được hóa đơn', 'err'); onClose(); } return; }
+      refresh();
+      onClose();
+      open(print ? 'doc' : 'sale-invoice', print ? { kind: 'delivery', id: deliveryId, type: 'hoa_don' } : { orderId: id, deliveryId });
+    } finally { setSaving(false); }
+  };
   const save = async () => {
     if (!dirty) { onClose(); return; }
     setSaving(true);
@@ -184,13 +220,13 @@ export function OrderProcess({ id, onClose }) {
   const working = busy || saving;
 
   return (
-    <div className="pos-overlay" ref={rootRef} role="dialog" aria-modal="true" aria-label={`Xử lý đơn hàng ${d.code}`}>
+    <div className="pos-overlay" ref={rootRef} role="dialog" aria-modal="true" aria-label={editing ? `Sửa hóa đơn ${inv.code}` : `Xử lý đơn hàng ${d.code}`}>
       <div className="pos-top">
         <ProductSearch products={sellable} tier={tier} book={pbook} onPick={addProduct} inputRef={searchRef} />
-        <div className="pos-tab"><Icon name="bag" size={17} /><b>{d.code}</b></div>
+        <div className="pos-tab"><Icon name={editing ? 'edit' : 'bag'} size={17} /><b>{editing ? `Sửa ${inv.code}` : d.code}</b></div>
         <span className="grow" />
         <PosMenu screen="sale" dirty onClose={onClose} keys={[['F3', 'Tìm hàng hóa']]} />
-        <button className={`pos-close${armClose ? ' armed' : ''}`} onClick={tryClose} title="Đóng">{armClose ? <span className="small">Chưa tạo hóa đơn. Bấm lần nữa để đóng</span> : <Icon name="x" />}</button>
+        <button className={`pos-close${armClose ? ' armed' : ''}`} onClick={tryClose} title="Đóng">{armClose ? <span className="small">{editing ? 'Chưa lưu hóa đơn' : 'Chưa tạo hóa đơn'}. Bấm lần nữa để đóng</span> : <Icon name="x" />}</button>
       </div>
       {ask && <Modal title="Xác nhận tạo hóa đơn" size="sm" onClose={() => setAsk(null)}
         footer={<><Btn onClick={() => setAsk(null)}>Quay lại</Btn><Btn kind="primary" busy={working} onClick={() => { const a = ask; setAsk(null); create(a.print, true); }}>Tạo hóa đơn</Btn></>}>
@@ -205,13 +241,14 @@ export function OrderProcess({ id, onClose }) {
         <div className="pos-left">
           <div className="pos-lines">
             {d.status === 'nhap' && <div className="pos-edit-note"><Icon name="alert" size={16} /><span>Đơn đang là phiếu tạm: khi tạo hóa đơn, đơn được xác nhận luôn.</span></div>}
-            {d.delivery_count > 0 && <div className="pos-edit-note"><Icon name="alert" size={16} /><span>Đơn đã tạo {d.delivery_count} hóa đơn trước. Dưới đây là phần hàng còn lại chưa giao.</span></div>}
+            {editing && <div className="pos-edit-note"><Icon name="edit" size={16} /><span>Đang sửa hóa đơn {inv.code} (đơn đặt hàng {d.code}). Bớt hàng thì phần bớt quay lại đơn đặt, chưa giao; thêm hàng của đơn bằng ô tìm kiếm (F3).</span></div>}
+            {!editing && d.delivery_count > 0 && <div className="pos-edit-note"><Icon name="alert" size={16} /><span>Đơn đã tạo {d.delivery_count} hóa đơn trước. Dưới đây là phần hàng còn lại chưa giao.</span></div>}
             {rows.length === 0 && (
               <div className="pos-empty">
                 <Icon name="search" size={34} />
                 <div><b>Chưa có hàng nào trong hóa đơn này</b></div>
                 <div className="muted">Gõ tên hoặc mã hàng vào ô tìm kiếm phía trên (F3) để thêm.</div>
-                {ls.data.some((l) => l.remaining_qty > 0) && <button className="link-btn" onClick={() => setRows(ls.data.filter((l) => l.remaining_qty > 0).map(fromLine))}>Lấy lại các dòng còn phải giao của đơn</button>}
+                {!editing && ls.data.some((l) => l.remaining_qty > 0) && <button className="link-btn" onClick={() => setRows(ls.data.filter((l) => l.remaining_qty > 0).map(fromLine))}>Lấy lại các dòng còn phải giao của đơn</button>}
               </div>
             )}
             {rows.map((r, i) => {
@@ -224,7 +261,7 @@ export function OrderProcess({ id, onClose }) {
                   <div className="pos-line-info">
                     <div className="pos-line-name"><span className="muted">{r.sku}</span> <b>{r.name}</b></div>
                     {r.isNew ? <div className="small accent">Hàng thêm mới — khi lưu sẽ thêm vào đơn đặt hàng</div>
-                      : <div className={`small ${v > r.rem ? 'warn' : 'muted'}`}>Đặt {fq(r.ordered)} · đã giao {fq(r.delivered)} · còn {fq(r.rem)} {r.unit}{v > r.rem ? ` — lấy thêm ${fq(v - r.rem)}, đơn tăng theo` : ''}</div>}
+                      : <div className={`small ${v > r.rem ? 'warn' : 'muted'}`}>Đặt {fq(r.ordered)} · {editing ? 'hóa đơn khác đã giao' : 'đã giao'} {fq(r.delivered)} · {editing ? 'lấy được' : 'còn'} {fq(r.rem)} {r.unit}{v > r.rem ? ` — lấy thêm ${fq(v - r.rem)}, đơn tăng theo` : ''}</div>}
                     {/* Không hiện ghi chú dòng của đơn đặt (ghi chú tính khối lượng…): thay bằng chia thùng tự động */}
                     {(() => { const p = pmap[r.product_id]; const ps = packSpec(p); const t = (r.conv || 1) === 1 && p ? packing(Number(r.qty) || 0, ps.per, ps.unit, p.unit).text : '';
                       return t || wRows[i] !== null ? <div className="pos-split">{t && <span className="pos-pack">{t}</span>}{wRows[i] !== null && <span className="pos-kg">{fmtKg(wRows[i])}</span>}</div> : null; })()}
@@ -276,7 +313,7 @@ export function OrderProcess({ id, onClose }) {
             {!single && prepaid > 0 && <><span className="muted small">Tiền cọc của đơn (ghi riêng, không trừ vào hóa đơn)</span><span className="r muted small">{money(prepaid)}</span></>}
             {suggest !== null && <><span className="small" title={payTermLabel(d)}>Theo tiến độ · chuyến này đến hạn {fq(payRatio(d))}%</span><b className="r">{money(suggest)}</b></>}
           </div>
-          {canPay && (
+          {canPay && !editing && (
             <div className="pos-pay">
               <div className="pos-sum">
                 <b>Khách thanh toán</b>
@@ -294,11 +331,14 @@ export function OrderProcess({ id, onClose }) {
           <div className="pos-links">
             <button className="link-btn small" disabled={working} onClick={() => { onClose(); open('order-form', { id }); }}>Sửa đơn đặt hàng (đổi khách, giảm giá cả đơn…)</button>
           </div>
-          <div className="pos-actions pos-actions-3">
+          {editing ? <div className="pos-actions">
+            <button className="pos-btn pos-btn-print" disabled={working} onClick={() => saveInvoice(true)} title="Lưu hóa đơn và in">IN</button>
+            <button className="pos-btn pos-btn-main" disabled={working || !takes.length} onClick={() => saveInvoice(false)}>{working ? <span className="spin" /> : 'LƯU HÓA ĐƠN'}</button>
+          </div> : <div className="pos-actions pos-actions-3">
             <button className="pos-btn pos-btn-print" disabled={working} onClick={() => create(true)} title="Tạo hóa đơn và in">IN</button>
             <button className="pos-btn pos-btn-main" disabled={working || !takes.length} onClick={() => create(false)}>{working ? <span className="spin" /> : 'TẠO HÓA ĐƠN'}</button>
             <button className="pos-btn pos-btn-save" disabled={working} onClick={save} title="Lưu thay đổi vào đơn đặt hàng, chưa tạo hóa đơn">LƯU</button>
-          </div>
+          </div>}
         </div>
       </div>
     </div>
