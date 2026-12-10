@@ -477,9 +477,12 @@ function baseFields(type, data, info) {
     { key: 'ddh_a_tai_khoan', label: 'Tài khoản bên A', wide: true, placeholder: 'VD: 9368299999 – Ngân hàng MB – Chi nhánh Tây Hà Nội' },
     { key: 'ddh_b_dai_dien', label: 'Đại diện bên B', hint: 'Ghi cả "Ông / Bà"' },
     { key: 'ddh_vat', label: 'Thuế VAT (%)', kind: 'num', placeholder: '0', hint: 'Ghi 0 hoặc để trống thì không có dòng VAT.' },
+    { key: 'ddh_ghi_chu_gia', label: 'Ghi chú đơn giá (dòng đậm dưới bảng hàng)', wide: true, hint: 'Để trống thì không in dòng này.' },
     { key: 'ddh_tra_truoc', label: 'Thanh toán ngay sau khi chấp thuận đơn (đ)', kind: 'money', blank: true, hint: 'Để trống thì in chỗ chấm để ghi tay.' },
     { key: 'ddh_giao_nhan', label: 'II. Điều khoản giao nhận', kind: 'area', wide: true, hint: 'Mỗi ý một dòng, bắt đầu bằng "- "; ý con bắt đầu bằng "+ ".' },
-    { key: 'ddh_thanh_toan', label: 'III. Điều khoản thanh toán (sau dòng số tiền thanh toán trước)', kind: 'area', wide: true }, NOTE];
+    { key: 'ddh_tt_dau', label: 'III. Dòng đầu điều khoản thanh toán', wide: true, placeholder: 'Để trống thì tự ghi theo số tiền ở ô trên',
+      hint: 'Để trống thì tự ghi "- Thanh toán … đồng (Bằng chữ: …) ngay sau khi chấp thuận đơn đặt hàng." theo số tiền ở ô trên; ghi nội dung khác thì in đúng nội dung đó.' },
+    { key: 'ddh_thanh_toan', label: 'III. Điều khoản thanh toán (các dòng tiếp theo)', kind: 'area', wide: true }, NOTE];
   if (type === 'bien_ban') return [D, { key: 'place', label: 'Nơi lập biên bản', wide: true }, { key: 'handover_rep', label: 'Đại diện bên giao' },
     { key: 'driver_name', label: 'Bên vận chuyển / lái xe', kind: 'driver' }, { key: 'driver_phone', label: 'SĐT lái xe' }, { key: 'recv_party', label: 'Bên nhận hàng', wide: true },
     { key: 'recv_address', label: 'Địa chỉ giao hàng', wide: true }, { key: 'recv_phone', label: 'SĐT nhận hàng' }, { key: 'recv_name', label: 'Người nhận hàng' },
@@ -537,7 +540,7 @@ export function defaults(type, data, ds) {
   // Giấy chứng nhận xuất xưởng: đơn vị mua theo thông tin xuất hóa đơn của khách, địa điểm là nơi giao hàng
   const cert = type === 'cn_xuat_xuong' ? { cert_buyer: String(x.tax_name || o.customer_name || '').toUpperCase(), cert_address: x.tax_address || c.address || o.customer_address || '',
     cert_project: '', cert_site: data.orderInfo?.recv_address || o.customer_address || '', cert_result: 'Sản phẩm đủ tiêu chuẩn xuất xưởng.' } : {};
-  return { ...vat, ...cert, ...(type === 'don_dat_hang' ? orderFormDefaults(data, prof, docDate) : {}),
+  return { ...vat, ...cert, ...(type === 'don_dat_hang' ? orderFormDefaults(data, prof, docDate, ds) : {}),
     [`date_${type}`]: docDate, recv_phone: o.customer_phone || '', recv_address: o.customer_address || '', recv_name: o.customer_name || '', recv_party: o.customer_name || '',
     box_total: '', old_debt: String(Math.round(oldDebt)), note: o.note || '',
     place: type === 'phieu_xuat_kho' ? 'Kho hàng' : `kho hàng thuộc ${prof.legal_name || prof.name}`, handover_rep: prof.representative || '',
@@ -559,7 +562,7 @@ function custMark(name) {
   return initials((/^công ty/i.test(n) ? w.slice(-2) : w.slice(-3)).join(' '));
 }
 // Giá trị mặc định của đơn đặt hàng: bên A theo thông tin xuất hóa đơn của khách (hoặc hợp đồng của đơn), bên B theo đơn vị đứng tên
-function orderFormDefaults(data, prof, docDate) {
+function orderFormDefaults(data, prof, docDate, ds) {
   const o = data.o; const c = data.cust || {}; const x = custExtra(c); const k = data.k;
   const [y, m, d] = String(docDate || '').slice(0, 10).split('-');
   const legal = String(prof.legal_name || prof.name || '');
@@ -576,7 +579,9 @@ function orderFormDefaults(data, prof, docDate) {
     ddh_tra_truoc: Number(o.paid_net) > 0 ? String(Math.round(Number(o.paid_net))) : '',
     // Địa chỉ nhận hàng đã sửa riêng cho đơn thì ghi vào điều khoản, không thì "Theo yêu cầu bên A" như mẫu
     ddh_giao_nhan: recv && recv !== String(o.customer_address || '').trim() ? DDH_GIAO_NHAN.replace('Theo yêu cầu bên A', recv) : DDH_GIAO_NHAN,
-    ddh_thanh_toan: DDH_THANH_TOAN,
+    ddh_thanh_toan: DDH_THANH_TOAN, ddh_tt_dau: '',
+    // Ghi chú đơn giá: mặc định theo Cài đặt → Mẫu in, sửa riêng được cho từng đơn
+    ddh_ghi_chu_gia: ds?.types?.don_dat_hang?.text?.order_footer ?? DEFAULT_TEXTS.order_footer,
   };
 }
 

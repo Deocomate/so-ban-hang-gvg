@@ -348,9 +348,10 @@ function orderForm(data, info, N, legal, net, orderVat, ds) {
     Ben_A_Dai_Dien: k(a.head), Ben_A_Ky_Ten: a.sign, Ben_A_Chuc_Vu: k(info.ddh_a_chuc_vu), Ben_A_Dia_Chi: k(info.ddh_a_dia_chi ?? (c.address || o.customer_address)),
     Ben_A_MST: k(info.ddh_a_mst), Ben_A_Dien_Thoai: k(info.ddh_a_dien_thoai ?? phoneFmt(o.customer_phone)), Ben_A_Tai_Khoan: k(info.ddh_a_tai_khoan),
     Ben_B_Dai_Dien: b.head, Ben_B_Ky_Ten: b.sign,
-    Ghi_Chu_Don_Gia: ft !== undefined && ft !== null ? ft : DEFAULT_TEXTS.order_footer,
+    Ghi_Chu_Don_Gia: info.ddh_ghi_chu_gia !== undefined && info.ddh_ghi_chu_gia !== null ? String(info.ddh_ghi_chu_gia) : ft !== undefined && ft !== null ? ft : DEFAULT_TEXTS.order_footer,
     Dieu_Khoan_Giao_Nhan: ddhTerms(String(info.ddh_giao_nhan ?? '').split('\n')),
-    Dieu_Khoan_Thanh_Toan: ddhTerms([first, ...String(info.ddh_thanh_toan ?? '').split('\n')]),
+    // Dòng đầu sửa tay thì in đúng nội dung đó; để trống thì tự ghi theo số tiền thanh toán trước
+    Dieu_Khoan_Thanh_Toan: ddhTerms([String(info.ddh_tt_dau ?? '').trim() || first, ...String(info.ddh_thanh_toan ?? '').split('\n')]),
   } };
 }
 
