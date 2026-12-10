@@ -117,6 +117,47 @@ function FundCell({ g, options, canEdit }) {
   </>;
 }
 
+// Bảng THANH TOÁN (như sổ công nợ): mỗi tài khoản một màu; tiền vào tài khoản công ty tính thực trả sau trừ 8% (chia 1,08)
+const VAT_DIV = 1.08;
+const isCty = (n) => /công ty|cty/i.test(n || '');
+const isMe = (n) => /mẹ/i.test(n || '');
+const PAY_TONES = ['pay-c1', 'pay-c2', 'pay-c3', 'pay-c4', 'pay-c5'];
+function payTone(n) {
+  if (isCty(n)) return 'pay-cty';
+  if (isMe(n)) return 'pay-me';
+  if (/tiền mặt/i.test(n || '')) return 'pay-cash';
+  if (/mai|mbv|hkd/i.test(n || '')) return 'pay-mai';
+  let h = 0; for (const ch of String(n || '')) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+  return PAY_TONES[h % PAY_TONES.length];
+}
+const FundTag = ({ name }) => <span className={`pay-tag ${payTone(name)}`}>{name}</span>;
+
+function PayTable({ title, rows, lastPay, buyTotal }) {
+  const { open } = useApp();
+  const paid = sum(rows, 'paid');
+  return (
+    <section className="dbb-panel sbuy-pay">
+      <div className="dbb-bar"><span>{title}</span><b>{money(paid)}</b></div>
+      <Table dense rowKey="key" rows={rows} onRow={(r) => r.id && open('pay-detail', { id: r.id })} empty="Chưa có khoản trả tiền xưởng"
+        rowClass={(r) => (r.auto ? 'pay-auto' : '')}
+        columns={[
+          { key: 'd', label: 'Ngày', className: 'nowrap', render: (r) => dmy(r.day) },
+          { key: 'f', label: 'Tài khoản', render: (r) => <FundTag name={r.fund} /> },
+          { key: 'a', label: 'Số tiền', align: 'right', render: (r) => money(r.amount) },
+          { key: 'p', label: 'Thực trả', align: 'right', render: (r) => <b>{money(r.paid)}</b> },
+          { key: 'n', label: 'Ghi chú', render: (r) => <>{r.note || <span className="muted">—</span>}{r.auto && <span className="cell-sub">Tự tính theo nơi nhận tiền của khách</span>}</> },
+        ]}
+        foot={rows.length ? { d: <b>Tổng</b>, a: <b>{money(sum(rows, 'amount'))}</b>, p: <b>{money(paid)}</b> } : null} />
+      <div className="dbb-sum">
+        <span>Tổng nhập (gồm vận chuyển) <b>{money(buyTotal)}</b></span><span>− Đã trả <b className="good">{money(paid)}</b></span>
+        <span>= Còn lại <b className={buyTotal - paid > 0 ? 'bad' : 'good'}>{money(buyTotal - paid)}</b></span>
+      </div>
+      <div className="muted small sbuy-pay-note">Tiền vào <b>TK Công ty</b> tính thực trả sau trừ 8%; tiền vào <b>TK Công ty</b> và <b>tiền mặt Mẹ</b> mặc định là đã trả xưởng.
+        {lastPay ? <> Phiếu trả tiền ghi trên sổ đến {dmy(lastPay)}; các lần nhập sau ngày đó được tự tính theo ô “Tiền về đâu”.</> : null}</div>
+    </section>
+  );
+}
+
 export function SupplierBuysPage() {
   const { open, can } = useApp();
   const [edit, setEdit] = useState(null);
@@ -127,6 +168,7 @@ export function SupplierBuysPage() {
   const [month, setMonth] = useState(Number(today.slice(5, 7))); // 0 = tổng hợp cả năm
   const [sid, setSid] = useState(lsGet);
   const { data: d, error } = useRpcData('rpt_supplier_buys', { year, supplier_id: sid || null });
+  const { data: pd } = useRpcData('rpt_supplier_pays', { year, supplier_id: d?.supplier_id }, !!d?.supplier_id);
   const pick = (v) => { setSid(v); lsSet(v); };
   const sup = d?.suppliers.find((s) => s.id === d.supplier_id);
   const supName = sup?.name || 'Thanh Hải Xưởng';
@@ -158,6 +200,20 @@ export function SupplierBuysPage() {
     : l);
   const openPo = (r) => r.po_id && open('po', { id: r.po_id });
 
+  // Thanh toán trong kỳ đang xem: phiếu trả tiền trên sổ + lần nhập sau ngày trả tiền gần nhất có tiền về TK Công ty / tiền mặt Mẹ (mặc định đã trả xưởng)
+  const inPeriod = (day) => !month || Number(day.slice(5, 7)) === month;
+  const lastPay = pd?.last_pay_date || null;
+  const payRows = [...(pd?.pays || []).filter((p) => inPeriod(p.day)).map((p) => ({ ...p, key: p.id })),
+    ...shown.filter((l, i, ls) => i === 0 || ls[i - 1].receipt_id !== l.receipt_id).flatMap((l) => {
+      if (lastPay && l.day <= lastPay) return [];
+      const g = grp(l); const fund = fundsOf(g).find((n) => isCty(n) || isMe(n));
+      if (!fund) return [];
+      const amount = sum(shown.filter((x) => x.receipt_id === l.receipt_id)) + g.ship;
+      return [{ key: 'auto:' + l.receipt_id, day: l.day, fund, amount, paid: isCty(fund) ? Math.round(amount / VAT_DIV) : amount, note: l.customer_name, auto: true }];
+    })].sort((a, b) => (a.day < b.day ? -1 : a.day > b.day ? 1 : 0));
+  const buyTotal = total + (month ? shipTotal : lines.filter((l, i, ls) => i === 0 || ls[i - 1].receipt_id !== l.receipt_id).reduce((t, l) => t + grp(l).ship, 0));
+  const payTitle = month ? `THANH TOÁN T${pad(month)}.${year}` : `THANH TOÁN NĂM ${year}`;
+
   const lineCols = [{ key: 'day', label: 'Ngày', type: 'date' }, { key: 'customer_name', label: 'Khách hàng' }, { key: 'product_name', label: 'Tên hàng', width: 50 },
     { key: 'unit', label: 'ĐVT' }, { key: 'qty', label: 'Số lượng' }, { key: 'price', label: 'Đơn giá' }, { key: 'amount', label: 'Thành tiền', width: 14 },
     { key: 'g_total', label: 'Tổng tiền', width: 14 }, { key: 'g_ship', label: 'Vận chuyển', width: 12 }, { key: 'g_pay', label: 'Tổng thanh toán', width: 16 }, { key: 'g_funds', label: 'Tiền về đâu', width: 18 },
@@ -170,6 +226,7 @@ export function SupplierBuysPage() {
     { name: 'Theo mặt hàng', rows: withTotal(products), columns: [{ key: 'product_name', label: 'Tên hàng', width: 50 }, { key: 'unit', label: 'ĐVT' }, { key: 'qty', label: 'Số lượng' }, { key: 'amount', label: 'Thành tiền', width: 16 }] },
     { name: 'Theo khách hàng', rows: withTotal(customers).map((c) => ({ ...c, customer_name: c.product_name === 'TỔNG CỘNG' ? 'TỔNG CỘNG' : c.customer_name || '(không theo đơn khách)' })),
       columns: [{ key: 'customer_name', label: 'Khách hàng', width: 30 }, { key: 'receipts', label: 'Số lần nhập' }, { key: 'amount', label: 'Thành tiền', width: 16 }] },
+    { name: 'Thanh toán', rows: pd?.pays || [], columns: [{ key: 'day', label: 'Ngày', type: 'date' }, { key: 'fund', label: 'Tài khoản', width: 18 }, { key: 'amount', label: 'Số tiền', width: 16 }, { key: 'paid', label: 'Thực trả', width: 16 }, { key: 'note', label: 'Ghi chú', width: 30 }] },
     ...byMonth.filter((m) => m.lines.length).map((m) => ({ name: `T${pad(m.month)}.${year}`, rows: [...m.lines.map(exRow), { product_name: 'TỔNG CỘNG', amount: sum(m.lines), g_total: sum(m.lines), g_ship: m.lines.filter((l, i, ls) => i === 0 || ls[i - 1].receipt_id !== l.receipt_id).reduce((t, l) => t + grp(l).ship, 0) }].map((x) => (x.product_name === 'TỔNG CỘNG' ? { ...x, g_pay: x.g_total + x.g_ship } : x)), columns: lineCols })),
   ]);
 
@@ -220,6 +277,7 @@ export function SupplierBuysPage() {
               foot={rows.length ? { d: <b>Tổng tháng {month}</b>, a: <b>{money(total)}</b>, gt: <b>{money(total)}</b>, gs: <b>{money(shipTotal)}</b>, gp: <b>{money(total + shipTotal)}</b> } : null} />
           </section>
         )}
+        {month > 0 && <PayTable title={payTitle} rows={payRows} lastPay={lastPay} buyTotal={buyTotal} />}
 
         {month === 0 && <>
           <div className="kpis kpis-4">
@@ -260,6 +318,7 @@ export function SupplierBuysPage() {
               ]} />
             </section>
           </div>
+          <PayTable title={payTitle} rows={payRows} lastPay={lastPay} buyTotal={buyTotal} />
         </>}
       </>}
     </div>

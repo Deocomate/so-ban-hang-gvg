@@ -1855,3 +1855,14 @@ tr:hover .sbuy-fund, .sbuy-fund:focus-visible, .sbuy-fund.on { border-color: var
 .sd-vf input { width: 88px; }
 @media (max-width: 900px) { .sd-vol { grid-template-columns: minmax(0, 1fr); } }
 .sd-vf.sd-vn input { width: 70px; }
+/* Bảng THANH TOÁN (Thanh Hải Xưởng): mỗi tài khoản một màu như sổ công nợ */
+.pay-tag { display: inline-block; padding: 2px 10px; border-radius: 999px; font-size: 12.5px; font-weight: 600; white-space: nowrap; background: var(--surface-2); color: var(--ink); }
+.pay-cty { background: #cfe6fa; color: #12406b; }
+.pay-cash { background: #1f5a6b; color: #fff; }
+.pay-mai { background: #d4efc9; color: #24501a; }
+.pay-me { background: #fde0c2; color: #7a3d06; }
+.pay-c1 { background: #e6dcfa; color: #3d2580; } .pay-c2 { background: #fbd7e3; color: #7a1d43; } .pay-c3 { background: #fff1b8; color: #5c4a00; }
+.pay-c4 { background: #d2f2ee; color: #0f514a; } .pay-c5 { background: #e3e6ea; color: #333; }
+.sbuy-pay tr.pay-auto td { background: color-mix(in srgb, var(--warn-bg, #fff6e0) 60%, transparent); }
+.sbuy-pay .dbb-sum { border: 0; border-top: 1px solid var(--line); border-radius: 0; }
+.sbuy-pay-note { padding: 8px 14px 12px; }
