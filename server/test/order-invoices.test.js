@@ -65,4 +65,23 @@ const hd = await api.call('save_sales_order', { book_id: TH, request_id: rid(), 
 const hdDel = (await api.q('deliveries', TH, [['order_id', 'eq', hd.id]]))[0];
 C('Mã hóa đơn HD, phiếu giao cùng mã', [hd.code.slice(0, 2), hdDel.code], ['HD', hd.code]);
 
+G('Sửa đơn đặt: ô tiền cọc là tổng khách đã trả (sửa lên thu thêm, sửa xuống bớt phiếu cọc)');
+const dl = [{ product_id: P, qty: 10, unit_price: 1000 }];
+const od = await api.call('save_sales_order', { book_id: TH, request_id: rid(), customer_id: A, kind: 'dat_hang', status: 'xac_nhan', order_date: D(0), lines: dl,
+  deposit: { amount: 5000, fund_id: TM } });
+const odl = async () => (await api.q('sales_order_lines', TH, [['order_id', 'eq', od.id]])).map((l) => ({ id: l.id, product_id: l.product_id, qty: l.qty, unit_price: l.unit_price }));
+const edit = async (total) => api.call('save_sales_order', { id: od.id, book_id: TH, request_id: rid(), customer_id: A, kind: 'dat_hang', status: 'xac_nhan', order_date: D(0),
+  lines: await odl(), deposit: { total, fund_id: TM } });
+await edit(4000);
+C('Sửa cọc 5.000 → 4.000: đơn đã thu 4.000', (await order(od.id)).paid_net, 4000);
+const pd = await api.one('payments', TH, [['code', 'eq', od.payment_code]]);
+C('Phiếu cọc cũ giảm còn 4.000 (không lập phiếu mới)', pd.amount, 4000);
+await edit(7000);
+C('Sửa cọc 4.000 → 7.000: thu thêm 3.000', (await order(od.id)).paid_net, 7000);
+await edit(10000);
+C('Sửa cọc bằng tổng đơn: không báo vượt số còn phải trả', (await order(od.id)).paid_net, 10000);
+await E('Không thu quá tổng đơn', () => edit(12000), /vượt số còn phải trả/);
+await edit(0);
+C('Sửa cọc về 0: các phiếu thu của đơn bị hủy', (await order(od.id)).paid_net, 0);
+
 finish('Công nợ theo từng hóa đơn HD của đơn đặt hàng');

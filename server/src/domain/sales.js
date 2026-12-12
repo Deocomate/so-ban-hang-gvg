@@ -4,7 +4,7 @@ import { requirePerm, isOwner, checkDate, nextCode, salesOrderCode, once, bookSe
 import { postMove, doAdjust, lineUnit } from './stock.js';
 import { dropDocMoves } from './costing.js';
 import { checkPriceBook, priceLevel } from './price-books.js';
-import { doPayment, moveDocPayments, void_payment } from './cash.js';
+import { doPayment, moveDocPayments, void_payment, logPayEdit, paySnapshot } from './cash.js';
 import { notifyOrderConfirmed } from './notify.js';
 import { saveOrderTrip } from './drivers.js';
 import { logOrder, orderSnapshot, describeChanges, deliveryLinesText } from './order-log.js';
@@ -211,6 +211,51 @@ function linkedDocNotices(o, prev, droppedPo) {
   return out;
 }
 
+// Sửa đơn: đưa tiền đã thu của đơn về target. Ít hơn số đã thu thì bớt dần các phiếu thu chỉ dành riêng cho đơn này (mới nhất trước,
+// bớt hết thì hủy phiếu). Trả về số tiền cần thu thêm (target lớn hơn số đã thu), 0 nếu không cần.
+function adjustOrderPaid(b, o, target, notices) {
+  if (target == null || target < 0) fail('Số tiền khách trả không hợp lệ');
+  const v = one(`select paid_net, deposit_used from v_sales_orders where id = ?`, o.id);
+  const paid = rnd(v.paid_net || 0);
+  if (target >= paid) return target - paid;
+  if (target < (v.deposit_used || 0)) fail(`Đơn ${o.code} đã trừ ${vnd(v.deposit_used)} tiền cọc vào hóa đơn giao hàng — không giảm tiền khách trả xuống dưới số này được`);
+  let need = paid - target;
+  const own = all(`select p.* from payments p where p.book_id = ? and p.kind = 'thu_khach' and p.voided = 0
+      and exists (select 1 from payment_allocations a where a.payment_id = p.id and a.doc_type = 'don_ban' and a.doc_id = ?)
+      and not exists (select 1 from payment_allocations a where a.payment_id = p.id and not (a.doc_type = 'don_ban' and a.doc_id = ?))
+      and not exists (select 1 from bank_txns t where t.book_id = p.book_id and exists (select 1 from json_each(t.payment_ids) where value = p.id))
+      and not exists (select 1 from shipments s where s.book_id = p.book_id and exists (select 1 from json_each(s.cod_payment_ids) where value = p.id))
+      order by p.pay_date desc, p.created_at desc`, b, o.id, o.id);
+  for (const pay of own) {
+    if (need <= 0) break;
+    const has = one(`select coalesce(sum(amount), 0) as t from payment_allocations where payment_id = ?`, pay.id).t;
+    checkDate(b, pay.pay_date);
+    if (need >= has && has === pay.amount) {
+      run(`update payments set voided = 1, void_reason = ?, voided_at = ? where id = ?`, `Bớt tiền khách trả khi sửa đơn ${o.code}`, nowIso(), pay.id);
+      run(`update expenses set voided = 1, void_reason = ? where settled_payment_id = ?`, 'Hủy theo phiếu ' + pay.code, pay.id);
+      logOrder(o.id, 'huy_phieu', `Hủy phiếu ${pay.code} (${vnd(pay.amount)}) khi sửa tiền khách trả`, []);
+      notices.push(`Đã hủy phiếu thu ${pay.code} (${vnd(pay.amount)})`);
+      need -= has;
+      continue;
+    }
+    const cut = Math.min(need, has, pay.amount - (pay.fee || 0) - 1);
+    if (cut <= 0) continue;
+    const amt = pay.amount - cut;
+    let left = has - cut;
+    const al = all(`select delivery_id, amount, purpose from payment_allocations where payment_id = ? order by amount desc`, pay.id)
+      .map((a) => { const x = Math.min(a.amount, left); left -= x; return { doc_type: a.delivery_id ? 'hoa_don' : 'don_ban', doc_id: a.delivery_id || o.id, amount: x, purpose: a.purpose }; })
+      .filter((a) => a.amount > 0);
+    const before = paySnapshot(pay.id);
+    doPayment(b, { kind: pay.kind, date: pay.pay_date, fund_id: pay.fund_id, party_id: pay.party_id, amount: amt, fee: pay.fee, method: pay.method,
+      note: pay.note, ref_no: pay.ref_no, allocations: al }, pay);
+    logPayEdit(pay, before, `Sửa tiền khách trả khi sửa đơn ${o.code}`);
+    notices.push(`Phiếu thu ${pay.code}: ${vnd(pay.amount)} → ${vnd(amt)}`);
+    need -= cut;
+  }
+  if (need > 0) fail(`Đơn ${o.code} đã thu ${vnd(paid)}. Không tự bớt thêm ${vnd(need)} được (phiếu thu chung với đơn khác / từ ngân hàng / COD) — hãy sửa hoặc hủy phiếu thu trong Sổ quỹ`);
+  return 0;
+}
+
 export function save_sales_order(p) {
   const b = p.book_id;
   requirePerm(b, 'ban_hang');
@@ -374,7 +419,12 @@ export function save_sales_order(p) {
     }
 
     let dep = null, dlv = null;
-    const depAmt = num(p.deposit?.amount) ?? 0;
+    let depAmt = num(p.deposit?.amount) ?? 0;
+    // Sửa đơn: ô "Khách đặt cọc / thanh toán" là TỔNG tiền khách đã trả cho đơn — nhiều hơn số đã thu thì thu thêm phần chênh, ít hơn thì giảm phiếu thu của đơn
+    if (prev && p.deposit && num(p.deposit.total) != null) {
+      requirePerm(b, 'thu_tien');
+      depAmt = adjustOrderPaid(b, o, rnd(num(p.deposit.total)), notices);
+    }
     if (depAmt > 0) {
       requirePerm(b, 'thu_tien');
       dep = doPayment(b, { kind: 'thu_khach', date: d, fund_id: p.deposit.fund_id, party_id: cust.id, amount: depAmt, fee: p.deposit.fee,

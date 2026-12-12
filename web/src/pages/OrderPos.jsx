@@ -180,6 +180,8 @@ export function OrderPos({ id, copy_id, copy_delivery_id, kind: kind0, customer_
       if (saved?.f?.lines) seq = Math.max(seq, ...saved.f.lines.map((l) => Number(l.key) || 0));
       setF((s) => { const server = { ...s, kind: o.kind, customer_id: o.customer_id, channel: o.channel || '', order_date: o.order_date, due_date: o.due_date || '', staff: o.staff || '',
         note: o.note || '', discount: Math.max(0, (o.discount || 0) - promoSum), shipping_fee: o.shipping_fee, vat_rate: o.vat_rate || 0, price_book_id: o.price_book_id || '', price_level: o.price_level || '', pay_term: o.pay_term || 'mac_dinh', pay_ratio: o.pay_ratio || 70, transport: trip ? { driver_id: trip.driver_id, amount: trip.amount, payer: trip.payer, collect: trip.collect, note: trip.note || '' } : null, status0: o.status, code: o.code, delivery_count: o.delivery_count || 0, paid_net: o.paid_net || 0, customer0: o.customer_id,
+        // Sửa đơn: ô tiền khách trả là tổng đã trả cho đơn (sửa lên = thu thêm, sửa xuống = bớt phiếu thu của đơn)
+        pay: { ...s.pay, amount: o.paid_net > 0 ? o.paid_net : null },
         delivered0: ls.filter((l) => l.delivered_qty > 0).map((l) => ({ id: l.id, sku: l.sku, product_id: l.product_id, delivered: l.delivered_qty })),
         lines: ls.filter((l) => l.qty - (l.cancelled_qty || 0) > 0 || l.delivered_qty > 0).map((l) => { const c = l.unit_conv || 1; return { key: ++seq, id: l.id, product_id: l.product_id,
           qty: (l.qty - (l.cancelled_qty || 0)) / c, unit_price: l.unit_price * c, unit: l.unit_name || l.unit, conv: c, delivered: l.delivered_qty || 0,
@@ -372,7 +374,9 @@ export function OrderPos({ id, copy_id, copy_delivery_id, kind: kind0, customer_
       lines: lines.map((l) => ({ id: l.id || null, product_id: l.product_id, qty: baseQty(l), unit_price: (Number(l.unit_price) || 0) / (l.conv || 1),
         unit_name: (l.conv || 1) !== 1 ? l.unit : null, discount_pct: Number(l.discount_pct) || 0,
         po_line_id: l.po_line_id || null, note: (l.note || '').trim() || null, pack_note: (l.pack_note || '').trim() || null, custom_price: !!l.deal })),
-      deposit: payAmt > 0 && mode !== 'draft' ? { amount: Math.min(payAmt, mode === 'deliver' ? total : payAmt), fund_id: f.pay.fund_id, method: f.pay.method, fee: f.pay.fee || 0 } : null,
+      deposit: mode === 'draft' ? null
+        : editing ? (payAmt !== (f.paid_net || 0) ? { total: Math.min(payAmt, mode === 'deliver' ? total : payAmt), fund_id: f.pay.fund_id, method: f.pay.method, fee: f.pay.fee || 0 } : null)
+        : payAmt > 0 ? { amount: Math.min(payAmt, mode === 'deliver' ? total : payAmt), fund_id: f.pay.fund_id, method: f.pay.method, fee: f.pay.fee || 0 } : null,
     };
     const r = await run('save_sales_order', p, (r2) => `Đã lưu đơn ${r2.code}${r2.delivery_code ? ' · đã giao (' + r2.delivery_code + ')' : ''}${r2.payment_code ? ' · phiếu thu ' + r2.payment_code : ''}`);
     if (r && placeSource) {
@@ -584,6 +588,7 @@ export function OrderPos({ id, copy_id, copy_delivery_id, kind: kind0, customer_
                 {payAmt > total && !isDat ? <><span>Tiền thừa trả khách</span><b className="r">{money(payAmt - total)}</b></>
                   : <><span>{isDat ? 'Còn lại khi giao' : 'Ghi nợ khách'}</span><b className={`r ${total - payAmt > 0 && !isDat ? 'bad' : ''}`}>{money(Math.max(0, total - payAmt))}</b></>}
               </div>
+              {editing && f.paid_net > 0 && <div className="muted small">Đã thu {money(f.paid_net)} đ. Sửa số trên là tổng khách đã trả: tăng thì thu thêm phần chênh (vào quỹ chọn dưới), giảm thì phần mềm tự bớt phiếu thu của đơn.</div>}
               {payAmt > 0 && <>
                 <div className="pos-methods">{METHODS.map((m) => <button key={m} className={`pos-chip${f.pay.method === m ? ' on' : ''}`} onClick={() => setPay('method', m)}>{m}</button>)}</div>
                 <div className="pos-grid2">
