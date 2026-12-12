@@ -37,12 +37,19 @@ C('Chỉ chi phí của xưởng, bỏ khoản đã hủy', r.costs.map((x) => [
 C('Chi phí khác cộng vào công nợ phải trả', (await api.q('suppliers', TH)).find((s) => s.id === X).payable - before, 300000);
 C('Năm khác không có dòng nào', (await api.call('rpt_supplier_extras', { book_id: TH, supplier_id: X, year: year - 1 })).returns.length, 0);
 
+G('Ghi nợ / giảm nợ theo sổ công nợ');
+await api.call('save_opening_debt', { book_id: TH, party_type: 'ncc', party_id: X, amount: 14370000, debt_date: d, note: 'Lương tháng 4' });
+await api.call('save_opening_debt', { book_id: TH, party_type: 'ncc', party_id: X, amount: -6130000, debt_date: d, note: 'Hàng trả theo sổ' });
+r = await api.call('rpt_supplier_extras', { book_id: TH, supplier_id: X, year });
+C('Ghi nợ vào chi phí khác', r.costs.filter((x) => x.adjust).map((x) => [x.description, x.amount]), [['Lương tháng 4', 14370000]]);
+C('Giảm nợ vào trả hàng', r.returns.filter((x) => x.adjust).map((x) => [x.product_name, x.amount]), [['Hàng trả theo sổ', 6130000]]);
+
 G('Quyền');
 await api.user('nv@gomsu.vn');
 await api.call('upsert_member', { book_id: TH, email: 'nv@gomsu.vn', role: 'staff', perms: { xem_nhap_hang: true, xem_chi_phi: false } });
 api.as(await api.user('nv@gomsu.vn'));
 r = await api.call('rpt_supplier_extras', { book_id: TH, supplier_id: X, year });
-C('Không có quyền xem chi phí: không thấy chi phí khác', [r.returns.length, r.costs], [2, null]);
+C('Không có quyền xem chi phí: không thấy chi phí khác', [r.returns.length, r.costs.map((x) => x.description)], [3, ['Lương tháng 4']]);
 api.as(owner);
 await api.call('upsert_member', { book_id: TH, email: 'nv@gomsu.vn', role: 'staff', perms: { xem_nhap_hang: false, nhap_hang: false } });
 api.as(await api.user('nv@gomsu.vn'));

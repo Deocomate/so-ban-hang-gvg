@@ -52,7 +52,7 @@ export function SupplierExtras({ q, sid, supName, year, month }) {
   const tag = month ? `T${pad(month)}.${year}` : `NĂM ${year}`;
   // Như bảng nhập hàng: ngày và mã phiếu chỉ ghi ở dòng đầu của mỗi phiếu trả
   let last = null;
-  const rets = (d?.returns || []).filter(inPeriod).map((r) => { const first = r.return_id !== last; last = r.return_id; return { ...r, first }; });
+  const rets = (d?.returns || []).filter(inPeriod).map((r) => { const k = r.return_id || r.id; const first = k !== last; last = k; return { ...r, first }; });
   const costs = d?.costs ? d.costs.filter(inPeriod) : null;
   const retTotal = sum(rets);
   return <>
@@ -63,7 +63,7 @@ export function SupplierExtras({ q, sid, supName, year, month }) {
         <span className="row gap-s" style={{ alignItems: 'center' }}>
           {can('nhap_hang') && <Btn small icon="return" onClick={() => open('po-return', { supplier_id: sid })}>Trả hàng</Btn>}
           <b>{retTotal ? `−${money(retTotal)}` : money(0)}</b></span></div>
-      <Table dense rowKey="id" rows={d ? rets : null} onRow={(r) => open('sret', { id: r.return_id })} rowClass={(r) => (r.first ? 'sbuy-first' : '')}
+      <Table dense rowKey="id" rows={d ? rets : null} onRow={(r) => r.return_id && open('sret', { id: r.return_id })} rowClass={(r) => (r.first ? 'sbuy-first' : '')}
         empty={month ? `Không trả hàng trong tháng ${month}/${year}` : `Không trả hàng trong năm ${year}`}
         columns={[
           { key: 'd', label: 'Ngày', className: 'nowrap', render: (r) => (r.first ? dmy(r.day) : '') },
@@ -81,17 +81,15 @@ export function SupplierExtras({ q, sid, supName, year, month }) {
         <span className="row gap-s" style={{ alignItems: 'center' }}>
           {can('chi_phi') && <Btn small icon="plus" onClick={() => setAdding(true)}>Ghi chi phí khác</Btn>}
           <b>{money(sum(costs))}</b></span></div>
-      <Table dense rowKey="id" rows={costs} onRow={(r) => open('expense', { id: r.id, service: true })}
+      <Table dense rowKey="id" rows={costs} onRow={(r) => !r.adjust && open('expense', { id: r.id, service: true })}
         empty={month ? `Chưa có chi phí khác trong tháng ${month}/${year}` : `Chưa có chi phí khác trong năm ${year}`}
         columns={[
           { key: 'd', label: 'Ngày', className: 'nowrap', render: (r) => dmy(r.day) },
-          { key: 'n', label: 'Nội dung', render: (r) => <>{r.description || r.category}{r.description && r.category !== 'Chi phí khác' && <div className="cell-sub">{r.category}</div>}</> },
+          { key: 'n', label: 'Nội dung', render: (r) => <>{r.description || r.category}{r.adjust ? <div className="cell-sub">Ghi nợ theo sổ công nợ</div> : r.description && r.category !== 'Chi phí khác' && <div className="cell-sub">{r.category}</div>}</> },
           { key: 'c', label: 'Mã phiếu', className: 'nowrap', render: (r) => <span className="muted">{r.code}</span> },
           { key: 'a', label: 'Số tiền', align: 'right', render: (r) => <b>{money(r.amount)}</b> },
-          { key: 'p', label: 'Đã trả', align: 'right', render: (r) => (r.paid ? money(r.paid) : '—') },
-          { key: 'u', label: 'Còn phải trả', align: 'right', render: (r) => (r.amount - r.paid > 0.5 ? <span className="bad">{money(r.amount - r.paid)}</span> : <span className="good">Đã trả đủ</span>) },
         ]}
-        foot={costs.length ? { d: <b>Tổng</b>, a: <b>{money(sum(costs))}</b>, p: <b>{money(sum(costs, 'paid'))}</b>, u: <b>{money(sum(costs) - sum(costs, 'paid'))}</b> } : null} />
+        foot={costs.length ? { d: <b>Tổng</b>, a: <b>{money(sum(costs))}</b> } : null} />
     </section>}
   </>;
 }
