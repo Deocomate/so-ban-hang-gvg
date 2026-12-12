@@ -156,7 +156,7 @@ const BUILDERS = {
       + noteHtml + sign([{ title: 'Người mua hàng' }, { title: 'Người bán hàng' }], { size: 9.5, space: 2, mt: 10 });
   },
   // Đơn đặt hàng theo mẫu Word "Đơn đặt hàng" của công ty: logo + tên, địa chỉ, điện thoại, email; số đơn; thông tin bên A / bên B;
-  // bảng hàng có Tổng tiền hàng → VAT → Tổng thanh toán, dòng bằng chữ; ghi chú đơn giá; điều khoản giao nhận, thanh toán; ngày và chữ ký hai bên
+  // bảng hàng có Tổng tiền hàng → VAT → Tổng thanh toán → Đặt cọc → Còn thanh toán, dòng bằng chữ; ghi chú đơn giá; điều khoản giao nhận, thanh toán; ngày và chữ ký hai bên
   don_dat_hang() {
     const LH = 'line-height:1.5'; const s = `font-size:13pt; ${LH}`;
     const ln = (h, st = '') => P(h, `${s}${st ? '; ' + st : ''}`);
@@ -177,8 +177,9 @@ const BUILDERS = {
         head(['STT', 'Tên hàng', 'ĐVT', 'Số lượng', 'Đơn giá', 'Thành tiền']),
         [C('{STT}'), L(`{Ten_Hang}<br>${I('{Quy_Cach_Ghi_Chu}')}`), C('{Don_Vi_Tinh}'), R('{So_Luong}'), R('{Don_Gia}'), R('{Thanh_Tien}')],
         sumRow('Tổng tiền hàng', '{Tong_Tien_Hang}'), sumRow('Chiết khấu', '{Chiet_Khau}'), sumRow('Tiền vận chuyển', '{Phi_Van_Chuyen}'),
-        sumRow('{Ten_VAT}', '{Tien_VAT}'), sumRow('Tổng thanh toán', '{Tong_Thanh_Toan}'),
-        [{ h: B(I('Bằng chữ: {Tong_Thanh_Toan_Bang_Chu}.')), span: 6 }],
+        sumRow('{Ten_VAT}', '{Tien_VAT}'), sumRow('Tổng thanh toán', '{Tong_Thanh_Toan_DDH}'),
+        sumRow('Đặt cọc', '{Dat_Coc_DDH}'), sumRow('Còn thanh toán', '{Con_Thanh_Toan_DDH}'),
+        [{ h: B(I('Bằng chữ: {Bang_Chu_DDH}.')), span: 6 }],
       ], { size: 12.5 })
       + ln(B('{Ghi_Chu_Don_Gia}'), 'margin-top:4pt') + ln(`${B('Ghi chú:')} {Ghi_Chu}`)
       + ln(B('II. ĐIỀU KHOẢN GIAO NHẬN')) + P('{Dieu_Khoan_Giao_Nhan}')

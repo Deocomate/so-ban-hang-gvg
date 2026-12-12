@@ -12,7 +12,7 @@ import { syncAllHoleProducts } from '../domain/hole-products.js';
 import { DEFAULT_ROLES, ADDED_ROLES } from '../lib/labels.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
-const SCHEMA_VERSION = 20;
+const SCHEMA_VERSION = 21;
 
 // Bảng ghi nhật ký chỉnh sửa; cột bỏ qua khi so sánh UPDATE (do hệ thống tự cập nhật)
 const AUDIT_TABLES = {
@@ -301,6 +301,16 @@ function defaultToHousehold(db) {
   }
 }
 
+// Hộ kinh doanh Mai Hiếu chưa ghi người đại diện: điền Vũ Thanh Mai (in ở mục Đại diện bên B của đơn đặt hàng, hợp đồng…); đã tự ghi thì giữ nguyên
+function fillHouseholdRep(db) {
+  for (const b of db.prepare(`select id, settings from books`).all()) {
+    const s = JSON.parse(b.settings || '{}'); const profiles = s.docs?.profiles || [];
+    if (!profiles.some((p) => p.id === 'mai_hieu' && !String(p.representative || '').trim())) continue;
+    const next = profiles.map((p) => (p.id === 'mai_hieu' && !String(p.representative || '').trim() ? { ...p, representative: 'Vũ Thanh Mai' } : p));
+    db.prepare(`update books set settings = ? where id = ?`).run(JSON.stringify({ ...s, docs: { ...s.docs, profiles: next } }), b.id);
+  }
+}
+
 // Bảng doanh thu theo từng nhân viên (dùng thử một ngày, chưa có dữ liệu) đã đổi sang doanh thu chung của nhóm (team_revenues)
 function dropEmptyStaffRevenues(db) {
   if (!db.prepare(`select 1 from sqlite_master where type = 'table' and name = 'staff_revenues'`).get()) return;
@@ -349,6 +359,7 @@ function migrate(db, from) {
   if (from > 0 && from < 11) keepSourceValues(db);
   if (from > 0 && from < 14) mergeCustomerType(db);
   if (from > 0 && from < 19) defaultToHousehold(db);
+  if (from > 0 && from < 21) fillHouseholdRep(db);
   dropEmptyStaffRevenues(db);
   syncEmployeeCodes(db);
   relinkReplacedOrders(db);
