@@ -156,6 +156,29 @@ function PayTable({ title, rows, lastPay }) {
   );
 }
 
+// Ô "Tình trạng TT" của một lần nhập: chọn Đã TT / Chưa TT (lưu cố định). Chưa chọn thì hiện theo tự tính (tiền đã trả cấn vào lần nhập cũ trước).
+const PAY_ST = { da: 'Đã TT', chua: 'Chưa TT' };
+function PayStatusCell({ g, auto, canEdit }) {
+  const { run, busy } = useAction();
+  const [st, setSt] = useState(g.pay_status || null);
+  useEffect(() => setSt(g.pay_status || null), [g.pay_status]);
+  const cur = st || auto;
+  const tip = st ? 'Đã chọn tay' : 'Tự tính theo tiền đã trả (cấn vào lần nhập cũ trước) — chọn để ghi cố định';
+  if (!canEdit) return <span className={`sbuy-st ${cur}${st ? '' : ' auto'}`} title={tip}>{PAY_ST[cur]}</span>;
+  const save = async (v) => {
+    const next = v === 'auto' ? null : v; const prev = st; setSt(next);
+    if (!(await run('set_buy_pay_status', { receipt_ids: g.receipt_ids, status: next }))) setSt(prev);
+  };
+  return (
+    <select className={`sbuy-st ${cur}${st ? '' : ' auto'}`} value={cur} disabled={busy} title={tip} aria-label="Tình trạng thanh toán"
+      onClick={(e) => e.stopPropagation()} onChange={(e) => save(e.target.value)}>
+      <option value="da">Đã TT</option>
+      <option value="chua">Chưa TT</option>
+      {st && <option value="auto">↺ Tự tính ({PAY_ST[auto]})</option>}
+    </select>
+  );
+}
+
 export function SupplierBuysPage() {
   const { open, can } = useApp();
   const [edit, setEdit] = useState(null);
@@ -196,7 +219,7 @@ export function SupplierBuysPage() {
   const firsts = rows.filter((r) => r.first);
   const shipTotal = firsts.reduce((t, r) => t + grp(r).ship, 0);
   const exRow = (l, i, ls) => (i === 0 || ls[i - 1].receipt_id !== l.receipt_id
-    ? { ...l, g_total: sum(ls.filter((x) => x.receipt_id === l.receipt_id)), g_ship: grp(l).ship || '', g_pay: sum(ls.filter((x) => x.receipt_id === l.receipt_id)) + grp(l).ship, g_funds: fundsOf(grp(l)).join(', ') }
+    ? { ...l, g_total: sum(ls.filter((x) => x.receipt_id === l.receipt_id)), g_ship: grp(l).ship || '', g_pay: sum(ls.filter((x) => x.receipt_id === l.receipt_id)) + grp(l).ship, g_funds: fundsOf(grp(l)).join(', '), g_st: PAY_ST[stOf(l)] }
     : l);
   const openPo = (r) => r.po_id && open('po', { id: r.po_id });
 
@@ -220,11 +243,24 @@ export function SupplierBuysPage() {
     return { key: bm.month, month: bm.month, receipts: bm.receipts, empty: !bm.lines.length, buy, ret, cost, charge: buy - ret + cost, paid: sum(inM(allPays, bm.month), 'paid') };
   }));
   const hasRet = debt.rows.some((r) => r.ret); const hasCost = debt.rows.some((r) => r.cost);
+  // Tình trạng TT tự tính: tiền đã trả + trả hàng cấn lần lượt vào nợ cũ, rồi các lần nhập / chi phí khác theo ngày (cũ trước)
+  const autoSt = useMemo(() => {
+    const items = [...lines.filter((l, i, ls) => i === 0 || ls[i - 1].receipt_id !== l.receipt_id)
+      .map((l) => ({ id: l.receipt_id, day: l.day, amount: sum(lines.filter((x) => x.receipt_id === l.receipt_id)) + grp(l).ship })),
+    ...(xq.data?.costs || []).map((c) => ({ day: c.day, amount: c.amount }))].sort((a, b) => (a.day < b.day ? -1 : a.day > b.day ? 1 : 0));
+    const opening = bd?.opening || 0;
+    let pool = sum(allPays, 'paid') + sum(xq.data?.returns || []) - opening;
+    const out = {};
+    for (const it of items) { pool -= it.amount; if (it.id) out[it.id] = pool >= -0.5 ? 'da' : 'chua'; }
+    return out;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [lines, d, pd, xq.data, bd]);
+  const stOf = (r) => grp(r).pay_status || autoSt[r.receipt_id] || 'chua';
   const payTitle = month ? `THANH TOÁN T${pad(month)}.${year}` : `THANH TOÁN NĂM ${year}`;
 
   const lineCols = [{ key: 'day', label: 'Ngày', type: 'date' }, { key: 'customer_name', label: 'Khách hàng' }, { key: 'product_name', label: 'Tên hàng', width: 50 },
     { key: 'unit', label: 'ĐVT' }, { key: 'qty', label: 'Số lượng' }, { key: 'price', label: 'Đơn giá' }, { key: 'amount', label: 'Thành tiền', width: 14 },
-    { key: 'g_total', label: 'Tổng tiền', width: 14 }, { key: 'g_ship', label: 'Vận chuyển', width: 12 }, { key: 'g_pay', label: 'Tổng thanh toán', width: 16 }, { key: 'g_funds', label: 'Tiền về đâu', width: 18 },
+    { key: 'g_total', label: 'Tổng tiền', width: 14 }, { key: 'g_ship', label: 'Vận chuyển', width: 12 }, { key: 'g_pay', label: 'Tổng thanh toán', width: 16 }, { key: 'g_funds', label: 'Tiền về đâu', width: 18 }, { key: 'g_st', label: 'Tình trạng TT', width: 14 },
     { key: 'receipt_code', label: 'Phiếu nhập' }];
   const withTotal = (ls) => [...ls, { product_name: 'TỔNG CỘNG', amount: sum(ls) }];
   const doExport = () => exportXlsx(`nhap-hang-${supName}-${year}.xlsx`, [
@@ -267,7 +303,7 @@ export function SupplierBuysPage() {
           <section className="dbb-panel sbuy-month">
             <div className="dbb-bar"><span>NHẬP HÀNG T{pad(month)}.{year}</span><b>{money(total)}</b></div>
             <Table dense rowKey="id" rows={rows} onRow={openPo} empty={`Không nhập hàng trong tháng ${month}/${year}`}
-              rowClass={(r) => (r.first ? 'sbuy-first' : '')}
+              rowClass={(r) => `${r.first ? 'sbuy-first ' : ''}sbuy-row-${stOf(r)}`}
               columns={[
                 { key: 'd', label: 'Ngày', className: 'nowrap', render: (r) => (r.first ? dmy(r.day) : '') },
                 { key: 'c', label: 'Khách hàng', render: (r) => {
@@ -286,6 +322,7 @@ export function SupplierBuysPage() {
                 { key: 'gs', label: 'Vận chuyển', align: 'right', className: 'sbuy-g', render: (r) => (r.first && grp(r).ship ? money(grp(r).ship) : '') },
                 { key: 'gp', label: 'Tổng thanh toán', align: 'right', className: 'sbuy-g', render: (r) => (r.first ? <b>{money(grpTotal[r.receipt_id] + grp(r).ship)}</b> : '') },
                 { key: 'gf', label: 'Tiền về đâu', className: 'sbuy-g', render: (r) => (r.first ? <FundCell g={grp(r)} options={d.fund_options || []} canEdit={canEdit && grp(r).receipt_ids.length > 0} /> : '') },
+                { key: 'st', label: 'Tình trạng TT', className: 'sbuy-g', render: (r) => (r.first ? <PayStatusCell g={grp(r)} auto={autoSt[r.receipt_id] || 'chua'} canEdit={canEdit && grp(r).receipt_ids.length > 0} /> : '') },
               ]}
               foot={rows.length ? { d: <b>Tổng tháng {month}</b>, a: <b>{money(total)}</b>, gt: <b>{money(total)}</b>, gs: <b>{money(shipTotal)}</b>, gp: <b>{money(total + shipTotal)}</b> } : null} />
           </section>

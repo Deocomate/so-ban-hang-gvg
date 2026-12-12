@@ -83,6 +83,16 @@ r = await api.call('rpt_supplier_buys', { book_id: TH, year });
 C('Bỏ chọn: quay về tự lấy theo phiếu thu', r.groups[g[0].receipt_id].picked, null);
 await E('Phiếu nhập không thuộc sổ bị chặn', () => api.call('set_buy_funds', { book_id: TH, receipt_ids: ['khong-co'], funds: ['TK Công ty'] }), 'không thuộc sổ');
 
+G('Tình trạng TT: chọn tay cho cả lần nhập');
+C('Chưa chọn: trống (tự tính)', r.groups[g[0].receipt_id].pay_status, null);
+await api.call('set_buy_pay_status', { book_id: TH, receipt_ids: gk.receipt_ids, status: 'da' });
+r = await api.call('rpt_supplier_buys', { book_id: TH, year });
+C('Đã TT lưu cho cả lần giao', r.groups[g[0].receipt_id].pay_status, 'da');
+await api.call('set_buy_pay_status', { book_id: TH, receipt_ids: gk.receipt_ids, status: null });
+r = await api.call('rpt_supplier_buys', { book_id: TH, year });
+C('Bỏ chọn: quay về tự tính', r.groups[g[0].receipt_id].pay_status, null);
+await E('Tình trạng lạ bị chặn', () => api.call('set_buy_pay_status', { book_id: TH, receipt_ids: gk.receipt_ids, status: 'x' }), 'không hợp lệ');
+
 G('Quyền');
 const staff = await api.user('nv@gomsu.vn');
 await api.call('upsert_member', { book_id: TH, email: 'nv@gomsu.vn', role: 'staff', perms: ['ban_hang'] });

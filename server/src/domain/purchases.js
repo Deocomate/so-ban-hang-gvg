@@ -271,6 +271,22 @@ export function set_buy_funds(p) {
   return { ok: true, options: opts, funds };
 }
 
+// "Tình trạng TT" chọn tay cho một lần nhập (Sổ công nợ / Thanh Hải Xưởng): 'da' (đã thanh toán) / 'chua'; trống là quay về tự tính.
+// Chỉ là đánh dấu: không đổi tiền, quỹ hay công nợ.
+export function set_buy_pay_status(p) {
+  const b = p.book_id;
+  requirePerm(b, 'nhap_hang');
+  const ids = [...new Set((Array.isArray(p.receipt_ids) ? p.receipt_ids : []).map(String))];
+  if (!ids.length) fail('Chưa chọn lần nhập');
+  if (ids.length > 50) fail('Chọn quá nhiều phiếu nhập');
+  const st = p.status || null;
+  if (st && !['da', 'chua'].includes(st)) fail('Tình trạng không hợp lệ');
+  const found = val(`select count(*) from goods_receipts where book_id = ? and id in (select value from json_each(?))`, b, JSON.stringify(ids));
+  if (found !== ids.length) fail('Có phiếu nhập không thuộc sổ này');
+  run(`update goods_receipts set pay_status = ? where book_id = ? and id in (select value from json_each(?))`, st, b, JSON.stringify(ids));
+  return { ok: true, status: st };
+}
+
 export function cancel_purchase_order(p) {
   const po = getPo(p.id);
   requirePerm(po.book_id, 'nhap_hang');

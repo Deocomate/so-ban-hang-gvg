@@ -1876,3 +1876,13 @@ tr:hover .sbuy-fund, .sbuy-fund:focus-visible, .sbuy-fund.on { border-color: var
 .debt-roll .end { background: var(--gold); color: var(--gold-ink); }
 .debt-roll .end span { color: inherit; opacity: .85; }
 @media (max-width: 700px) { .debt-roll { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+/* Cột "Tình trạng TT" (Sổ công nợ / Thanh Hải Xưởng): Chưa TT đỏ cam, Đã TT xanh; nhạt hơn khi đang tự tính */
+.sbuy-st { appearance: none; -webkit-appearance: none; border: 1px solid transparent; border-radius: 999px; padding: 3px 12px; font: inherit; font-size: 12.5px; font-weight: 700; white-space: nowrap; cursor: pointer; }
+span.sbuy-st { cursor: default; display: inline-block; }
+.sbuy-st.da { background: #1f8a4c; color: #fff; }
+.sbuy-st.chua { background: #e2522b; color: #fff; }
+.sbuy-st.auto.da { background: #dcf3e4; color: #17673a; border-color: #9fd9b4; }
+.sbuy-st.auto.chua { background: #fde3d9; color: #b23a17; border-color: #f4ad95; }
+.sbuy-st option { background: #fff; color: #222; }
+.sbuy-month tr.sbuy-row-chua td { background: color-mix(in srgb, #e2522b 9%, transparent); }
+.sbuy-month tr.sbuy-row-da td { background: color-mix(in srgb, #1f8a4c 6%, transparent); }

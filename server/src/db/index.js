@@ -146,7 +146,8 @@ const ADDED_COLUMNS = [
   ['funds', 'account_owner', 'text'],   // tài khoản ngân hàng của công ty ('cong_ty') hay cá nhân ('ca_nhan'); tiền mặt để trống
   ['purchase_orders', 'src_delivery_id', 'text'],   // phiếu nhập tự lập khi NCC / xưởng giao thẳng cho khách (hóa đơn bán tương ứng)
   ['purchase_order_lines', 'customer_note', 'text'],   // tên khách ghi tay cho dòng hàng nhập (Mua hàng → Thanh Hải Xưởng); ưu tiên hơn khách của đơn bán liên kết
-  ['goods_receipts', 'fund_note', 'text'],   // "Tiền về đâu" chọn tay cho lần nhập (Mua hàng → Thanh Hải Xưởng): mảng JSON tên nơi nhận tiền
+  ['goods_receipts', 'fund_note', 'text'],
+  ['goods_receipts', 'pay_status', 'text'],   // "Tình trạng TT" chọn tay cho lần nhập (Sổ công nợ / Thanh Hải Xưởng): 'da' | 'chua'; trống = tự tính   // "Tiền về đâu" chọn tay cho lần nhập (Mua hàng → Thanh Hải Xưởng): mảng JSON tên nơi nhận tiền
   ['users', 'phone', 'text'],
   ['users', 'status', "text not null default 'active' check (status in ('invited','active','disabled'))"],
   ['users', 'is_admin', 'integer not null default 0'],

@@ -410,7 +410,7 @@ export function rpt_supplier_buys(p) {
     || suppliers.find((s) => /xưởng/i.test(s.name))?.id || suppliers.find((s) => s.receipts > 0)?.id || suppliers[0]?.id || null;
   // Khách: tên ghi tay trên dòng (nếu có) → đơn bán của dòng → đơn bán của phiếu → hóa đơn nguồn → hóa đơn xưởng giao thẳng
   // Ngày ghi nhận: phiếu gắn với một lần giao hàng cho khách (xưởng giao thẳng / lập theo hóa đơn) lấy ngày giao hàng, còn lại lấy ngày nhập
-  const lines = sid ? allN(`select x.id, l.id as po_line_id, g.id as receipt_id, g.code as receipt_code, g.extra_costs, g.fund_note, po.id as po_id, po.code as po_code,
+  const lines = sid ? allN(`select x.id, l.id as po_line_id, g.id as receipt_id, g.code as receipt_code, g.extra_costs, g.fund_note, g.pay_status, po.id as po_id, po.code as po_code,
       coalesce(gd.id, dl.id, case when so3.kind = 'ban_san' then 'o:' || so3.id end) as delivery_key, coalesce(gd.code, dl.code) as delivery_code,
       coalesce(gd.delivery_date, dl.delivery_date, case when so3.kind = 'ban_san' then coalesce((select min(d3.delivery_date) from deliveries d3 where d3.order_id = so3.id), so3.order_date) end,
         g.receipt_date) as day,
@@ -448,11 +448,12 @@ export function rpt_supplier_buys(p) {
   for (const l of lines) {
     if (l.day < o.d1 || l.day > o.d2) continue;
     const grp = l.delivery_key ? `d:${l.delivery_key}` : `r:${l.receipt_id}`;
-    const gr = groups[grp] || (groups[grp] = { ship: 0, funds: [], picked: null, receipt_ids: [], delivery_key: l.delivery_key, order_id: l.order_id });
+    const gr = groups[grp] || (groups[grp] = { ship: 0, funds: [], picked: null, pay_status: null, receipt_ids: [], delivery_key: l.delivery_key, order_id: l.order_id });
     if (!gr.order_id) gr.order_id = l.order_id;
     if (!seenRc.has(l.receipt_id)) {
       seenRc.add(l.receipt_id);
       gr.receipt_ids.push(l.receipt_id);
+      if (!gr.pay_status && l.pay_status) gr.pay_status = l.pay_status;
       if (!gr.picked && l.fund_note) { try { const v = JSON.parse(l.fund_note); if (Array.isArray(v) && v.length) gr.picked = v; } catch (e) { /* bỏ qua */ } }
       let xs = l.extra_costs;
       if (typeof xs === 'string') { try { xs = JSON.parse(xs || '[]'); } catch (e) { xs = []; } }
