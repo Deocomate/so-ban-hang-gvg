@@ -8,6 +8,7 @@ import { money, qty as fq, dmy, todayVN } from '../lib/format.js';
 import { exportXlsx } from '../lib/excel.js';
 import { Btn, Select, Loading, ErrorBox, Table, Section, Modal, Field, Input, Check, Icon } from '../components/ui.jsx';
 import { SupplierExtras } from './SupplierExtras.jsx';
+import { DebtSummary, debtByMonth } from './SupplierDebt.jsx';
 
 const LS_KEY = 'gomsu.supplier_buys_supplier';
 const lsGet = () => { try { return localStorage.getItem(LS_KEY) || ''; } catch (e) { return ''; } };
@@ -133,10 +134,9 @@ function payTone(n) {
 }
 const FundTag = ({ name }) => <span className={`pay-tag ${payTone(name)}`}>{name}</span>;
 
-function PayTable({ title, rows, lastPay, buyTotal, ret = 0, cost = 0 }) {
+function PayTable({ title, rows, lastPay }) {
   const { open } = useApp();
   const paid = sum(rows, 'paid');
-  const left = buyTotal - ret + cost - paid;
   return (
     <section className="dbb-panel sbuy-pay">
       <div className="dbb-bar"><span>{title}</span><b>{money(paid)}</b></div>
@@ -150,12 +150,6 @@ function PayTable({ title, rows, lastPay, buyTotal, ret = 0, cost = 0 }) {
           { key: 'n', label: 'Ghi chú', render: (r) => <>{r.note || <span className="muted">—</span>}{r.auto && <span className="cell-sub">Tự tính theo nơi nhận tiền của khách</span>}</> },
         ]}
         foot={rows.length ? { d: <b>Tổng</b>, a: <b>{money(sum(rows, 'amount'))}</b>, p: <b>{money(paid)}</b> } : null} />
-      <div className="dbb-sum">
-        <span>Tổng nhập (gồm vận chuyển) <b>{money(buyTotal)}</b></span>
-        {ret ? <span>− Trả hàng <b>{money(ret)}</b></span> : null}{cost ? <span>+ Chi phí khác <b>{money(cost)}</b></span> : null}
-        <span>− Đã trả <b className="good">{money(paid)}</b></span>
-        <span>= Còn lại <b className={left > 0 ? 'bad' : 'good'}>{money(left)}</b></span>
-      </div>
       <div className="muted small sbuy-pay-note">Tiền vào <b>TK Công ty</b> tính thực trả sau trừ 8%; tiền vào <b>TK Công ty</b> và <b>tiền mặt Mẹ</b> mặc định là đã trả xưởng.
         {lastPay ? <> Phiếu trả tiền ghi trên sổ đến {dmy(lastPay)}; các lần nhập sau ngày đó được tự tính theo ô “Tiền về đâu”.</> : null}</div>
     </section>
@@ -174,6 +168,7 @@ export function SupplierBuysPage() {
   const { data: d, error } = useRpcData('rpt_supplier_buys', { year, supplier_id: sid || null });
   const { data: pd } = useRpcData('rpt_supplier_pays', { year, supplier_id: d?.supplier_id }, !!d?.supplier_id);
   const xq = useRpcData('rpt_supplier_extras', { year, supplier_id: d?.supplier_id }, !!d?.supplier_id); // trả hàng, chi phí khác
+  const { data: bd, loading: bdLoading } = useRpcData('supplier_debt_board', { year, supplier_id: d?.supplier_id }, !!d?.supplier_id && can('xem_thu_chi')); // nợ chuyển từ năm trước
   const pick = (v) => { setSid(v); lsSet(v); };
   const sup = d?.suppliers.find((s) => s.id === d.supplier_id);
   const supName = sup?.name || 'Thanh Hải Xưởng';
@@ -208,17 +203,23 @@ export function SupplierBuysPage() {
   // Thanh toán trong kỳ đang xem: phiếu trả tiền trên sổ + lần nhập sau ngày trả tiền gần nhất có tiền về TK Công ty / tiền mặt Mẹ (mặc định đã trả xưởng)
   const inPeriod = (day) => !month || Number(day.slice(5, 7)) === month;
   const lastPay = pd?.last_pay_date || null;
-  const payRows = [...(pd?.pays || []).filter((p) => inPeriod(p.day)).map((p) => ({ ...p, key: p.id })),
-    ...shown.filter((l, i, ls) => i === 0 || ls[i - 1].receipt_id !== l.receipt_id).flatMap((l) => {
+  const allPays = [...(pd?.pays || []).map((p) => ({ ...p, key: p.id })),
+    ...lines.filter((l, i, ls) => i === 0 || ls[i - 1].receipt_id !== l.receipt_id).flatMap((l) => {
       if (lastPay && l.day <= lastPay) return [];
       const g = grp(l); const fund = fundsOf(g).find((n) => isCty(n) || isMe(n));
       if (!fund) return [];
-      const amount = sum(shown.filter((x) => x.receipt_id === l.receipt_id)) + g.ship;
+      const amount = sum(lines.filter((x) => x.receipt_id === l.receipt_id)) + g.ship;
       return [{ key: 'auto:' + l.receipt_id, day: l.day, fund, amount, paid: isCty(fund) ? Math.round(amount / VAT_DIV) : amount, note: l.customer_name, auto: true }];
     })].sort((a, b) => (a.day < b.day ? -1 : a.day > b.day ? 1 : 0));
-  const buyTotal = total + (month ? shipTotal : lines.filter((l, i, ls) => i === 0 || ls[i - 1].receipt_id !== l.receipt_id).reduce((t, l) => t + grp(l).ship, 0));
-  const xIn = (k) => (xq.data?.[k] || []).filter((x) => !month || Number(x.day.slice(5, 7)) === month).reduce((t, x) => t + x.amount, 0);
-  const xs = { ret: xIn('returns'), cost: xIn('costs') };
+  const payRows = allPays.filter((p) => inPeriod(p.day));
+  // Công nợ từng tháng: phát sinh = hàng nhập (gồm vận chuyển) − trả hàng + chi phí khác; đã trả theo bảng Thanh toán
+  const inM = (list, m) => list.filter((x) => Number(x.day.slice(5, 7)) === m);
+  const debt = debtByMonth(bd?.opening || 0, byMonth.map((bm) => {
+    const buy = bm.amount + bm.lines.filter((l, i, ls) => i === 0 || ls[i - 1].receipt_id !== l.receipt_id).reduce((t, l) => t + grp(l).ship, 0);
+    const ret = sum(inM(xq.data?.returns || [], bm.month)); const cost = sum(inM(xq.data?.costs || [], bm.month));
+    return { key: bm.month, month: bm.month, receipts: bm.receipts, empty: !bm.lines.length, buy, ret, cost, charge: buy - ret + cost, paid: sum(inM(allPays, bm.month), 'paid') };
+  }));
+  const hasRet = debt.rows.some((r) => r.ret); const hasCost = debt.rows.some((r) => r.cost);
   const payTitle = month ? `THANH TOÁN T${pad(month)}.${year}` : `THANH TOÁN NĂM ${year}`;
 
   const lineCols = [{ key: 'day', label: 'Ngày', type: 'date' }, { key: 'customer_name', label: 'Khách hàng' }, { key: 'product_name', label: 'Tên hàng', width: 50 },
@@ -233,6 +234,9 @@ export function SupplierBuysPage() {
     { name: 'Theo mặt hàng', rows: withTotal(products), columns: [{ key: 'product_name', label: 'Tên hàng', width: 50 }, { key: 'unit', label: 'ĐVT' }, { key: 'qty', label: 'Số lượng' }, { key: 'amount', label: 'Thành tiền', width: 16 }] },
     { name: 'Theo khách hàng', rows: withTotal(customers).map((c) => ({ ...c, customer_name: c.product_name === 'TỔNG CỘNG' ? 'TỔNG CỘNG' : c.customer_name || '(không theo đơn khách)' })),
       columns: [{ key: 'customer_name', label: 'Khách hàng', width: 30 }, { key: 'receipts', label: 'Số lần nhập' }, { key: 'amount', label: 'Thành tiền', width: 16 }] },
+    { name: `Công nợ ${year}`, rows: [{ m: `Nợ trước năm ${year}`, e: debt.rows[0].opening }, ...debt.rows.map((r) => ({ m: `Tháng ${r.month}`, buy: r.buy, ret: r.ret, cost: r.cost, charge: r.charge, paid: r.paid, left: r.left, e: r.closing }))],
+      columns: [{ key: 'm', label: 'Tháng', width: 16 }, { key: 'buy', label: 'Hàng nhập (gồm VC)', width: 18 }, { key: 'ret', label: 'Trả hàng', width: 14 }, { key: 'cost', label: 'Chi phí khác', width: 14 }, { key: 'charge', label: 'Phát sinh', width: 16 },
+        { key: 'paid', label: 'Đã trả', width: 16 }, { key: 'left', label: 'Còn nợ hàng tháng này', width: 20 }, { key: 'e', label: 'Nợ cuối tháng', width: 16 }] },
     { name: 'Thanh toán', rows: pd?.pays || [], columns: [{ key: 'day', label: 'Ngày', type: 'date' }, { key: 'fund', label: 'Tài khoản', width: 18 }, { key: 'amount', label: 'Số tiền', width: 16 }, { key: 'paid', label: 'Thực trả', width: 16 }, { key: 'note', label: 'Ghi chú', width: 30 }] },
     ...byMonth.filter((m) => m.lines.length).map((m) => ({ name: `T${pad(m.month)}.${year}`, rows: [...m.lines.map(exRow), { product_name: 'TỔNG CỘNG', amount: sum(m.lines), g_total: sum(m.lines), g_ship: m.lines.filter((l, i, ls) => i === 0 || ls[i - 1].receipt_id !== l.receipt_id).reduce((t, l) => t + grp(l).ship, 0) }].map((x) => (x.product_name === 'TỔNG CỘNG' ? { ...x, g_pay: x.g_total + x.g_ship } : x)), columns: lineCols })),
   ]);
@@ -256,6 +260,8 @@ export function SupplierBuysPage() {
           <button type="button" className={month === 0 ? 'on' : ''} onClick={() => setMonth(0)}>Cả năm</button>
           {MONTHS.map((m) => <button type="button" key={m} className={month === m ? 'on' : ''} onClick={() => setMonth(m)}>T{m}</button>)}
         </div>
+
+        {d.supplier_id && pd && xq.data && !bdLoading && <DebtSummary debt={debt} month={month} year={year} />}
 
         {month > 0 && (
           <section className="dbb-panel sbuy-month">
@@ -285,27 +291,24 @@ export function SupplierBuysPage() {
           </section>
         )}
         {month > 0 && <SupplierExtras q={xq} sid={d.supplier_id} supName={supName} year={year} month={month} />}
-        {month > 0 && <PayTable title={payTitle} rows={payRows} lastPay={lastPay} buyTotal={buyTotal} {...xs} />}
+        {month > 0 && <PayTable title={payTitle} rows={payRows} lastPay={lastPay} />}
 
         {month === 0 && <>
-          <div className="kpis kpis-4">
-            <div className="kpi key"><span className="kpi-label">Tổng nhập năm {year}</span><span className="kpi-value">{money(total)}</span><span className="kpi-sub">{supName}</span></div>
-            <div className="kpi"><span className="kpi-label">Số lần nhập</span><span className="kpi-value">{fq(sum(byMonth, 'receipts'))}</span><span className="kpi-sub">{fq(lines.length)} dòng hàng</span></div>
-            <div className="kpi"><span className="kpi-label">Khách hàng có đơn</span><span className="kpi-value">{fq(customers.filter((c) => c.customer_name).length)}</span></div>
-            <div className="kpi"><span className="kpi-label">Bình quân mỗi tháng có nhập</span><span className="kpi-value">{money(byMonth.some((m) => m.amount) ? total / byMonth.filter((m) => m.amount).length : 0)}</span></div>
-          </div>
-          <Section title={`Tổng hợp 12 tháng năm ${year}`} className="dbb-year">
-            <div className="muted small">Bấm vào một tháng để xem chi tiết.</div>
-            <Table dense rowKey="key" rows={byMonth} onRow={(r) => setMonth(r.month)} rowClass={(r) => (r.lines.length ? '' : 'dbb-empty')}
+          <Section title={`Công nợ 12 tháng năm ${year}`} className="dbb-year">
+            <div className="muted small">Bấm vào một tháng để xem chi tiết. Tiền trả cấn vào nợ cũ nhất trước{debt.rows[0].opening ? ' (nợ từ năm trước, rồi tháng 1, 2…)' : ' (tháng 1, 2…)'}.</div>
+            <Table dense rowKey="key" rows={debt.rows} onRow={(r) => setMonth(r.month)} rowClass={(r) => (r.empty && !r.paid && !r.charge ? 'dbb-empty' : '')}
               columns={[
                 { key: 'm', label: 'Tháng', render: (r) => <b>Tháng {r.month}</b> },
-                { key: 'r', label: 'Số lần nhập', align: 'right', render: (r) => (r.receipts ? fq(r.receipts) : '—') },
-                { key: 'l', label: 'Số dòng hàng', align: 'right', render: (r) => (r.lines.length ? fq(r.lines.length) : '—') },
-                { key: 'c', label: 'Số khách', align: 'right', render: (r) => (r.customers ? fq(r.customers) : '—') },
-                { key: 'a', label: 'Thành tiền', align: 'right', render: (r) => (r.amount ? <b>{money(r.amount)}</b> : '—') },
-                { key: 'p', label: 'Tỷ trọng', align: 'right', render: (r) => (r.amount && total ? `${Math.round((r.amount / total) * 1000) / 10}%` : '') },
+                { key: 'r', label: 'Lần nhập', align: 'right', render: (r) => (r.receipts ? fq(r.receipts) : '—') },
+                { key: 'b', label: 'Hàng nhập (gồm VC)', align: 'right', render: (r) => (r.buy ? money(r.buy) : '—') },
+                ...(hasRet ? [{ key: 'rt', label: 'Trả hàng', align: 'right', render: (r) => (r.ret ? `−${money(r.ret)}` : '—') }] : []),
+                ...(hasCost ? [{ key: 'ct', label: 'Chi phí khác', align: 'right', render: (r) => (r.cost ? money(r.cost) : '—') }] : []),
+                { key: 'p', label: 'Đã trả trong tháng', align: 'right', render: (r) => (r.paid ? <span className="good">{money(r.paid)}</span> : '—') },
+                { key: 'l', label: 'Còn nợ hàng tháng này', align: 'right', render: (r) => (r.charge > 0 ? (r.left ? <b className="bad">{money(r.left)}</b> : <span className="good">Đã trả đủ</span>) : '—') },
+                { key: 'e', label: 'Nợ cuối tháng', align: 'right', render: (r) => <b>{money(r.closing)}</b> },
               ]}
-              foot={{ m: <b>Cả năm {year}</b>, r: <b>{fq(sum(byMonth, 'receipts'))}</b>, l: <b>{fq(lines.length)}</b>, a: <b>{money(total)}</b>, p: total ? '100%' : '' }} />
+              foot={{ m: <b>Cả năm {year}</b>, r: <b>{fq(sum(byMonth, 'receipts'))}</b>, b: <b>{money(sum(debt.rows, 'buy'))}</b>, rt: <b>−{money(sum(debt.rows, 'ret'))}</b>, ct: <b>{money(sum(debt.rows, 'cost'))}</b>,
+                p: <b>{money(sum(debt.rows, 'paid'))}</b>, l: <b className="bad">{money(sum(debt.rows, 'left'))}</b>, e: <b>{money(debt.total)}</b> }} />
           </Section>
           <div className="dbb-grid">
             <section className="dbb-panel">
@@ -327,7 +330,7 @@ export function SupplierBuysPage() {
             </section>
           </div>
           <SupplierExtras q={xq} sid={d.supplier_id} supName={supName} year={year} month={0} />
-          <PayTable title={payTitle} rows={payRows} lastPay={lastPay} buyTotal={buyTotal} {...xs} />
+          <PayTable title={payTitle} rows={payRows} lastPay={lastPay} />
         </>}
       </>}
     </div>

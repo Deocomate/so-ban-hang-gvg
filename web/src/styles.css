@@ -1866,3 +1866,13 @@ tr:hover .sbuy-fund, .sbuy-fund:focus-visible, .sbuy-fund.on { border-color: var
 .sbuy-pay tr.pay-auto td { background: color-mix(in srgb, var(--warn-bg, #fff6e0) 60%, transparent); }
 .sbuy-pay .dbb-sum { border: 0; border-top: 1px solid var(--line); border-radius: 0; }
 .sbuy-pay-note { padding: 8px 14px 12px; }
+/* Sổ công nợ: khung tóm tắt đầu trang (4 ô + đối chiếu Nợ đầu kỳ + Phát sinh − Đã trả = Nợ cuối kỳ) */
+.debt-sum { padding: 12px; display: grid; gap: 10px; }
+.debt-sum .kpis { margin: 0; }
+.debt-roll { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.debt-roll div { background: var(--surface-2); border-radius: 8px; padding: 8px 12px; display: grid; gap: 2px; }
+.debt-roll span { color: var(--muted); font-size: 12.5px; }
+.debt-roll b { font-size: 16px; font-variant-numeric: tabular-nums; }
+.debt-roll .end { background: var(--gold); color: var(--gold-ink); }
+.debt-roll .end span { color: inherit; opacity: .85; }
+@media (max-width: 700px) { .debt-roll { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
