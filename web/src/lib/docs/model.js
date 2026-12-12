@@ -479,7 +479,11 @@ function baseFields(type, data, info) {
   // Đề nghị thanh toán lập từ bảng đối chiếu công nợ: chọn ngày chốt của bảng đối chiếu (số tiền đề nghị theo đúng bảng đó)
   if (type === 'de_nghi_tt') return [D, { key: 'date_doi_chieu_tt', label: 'Theo bảng đối chiếu công nợ chốt ngày', kind: 'date', hint: 'Số tiền đề nghị lấy đúng số "còn thanh toán" của bảng đối chiếu công nợ chốt đến hết ngày này.' }];
   if (data.kind === 'contract' || type === 'bao_gia' || RECONCILE.includes(type)) return type === 'bao_gia' ? quoteFields(data) : data.o ? [D, NOTE] : [D];
-  if (type === 'don_dat_hang_cn') return [D, { key: 'recv_phone', label: 'SĐT nhận hàng' }, { key: 'recv_address', label: 'Địa chỉ nhận hàng', wide: true }, NOTE];
+  // Đơn đặt hàng cá nhân: địa chỉ bên A theo địa chỉ khách; địa chỉ nhận hàng (mặc định = địa chỉ khách) in ở mục "1. Giao nhận hàng"
+  if (type === 'don_dat_hang_cn') return [D, { key: 'recv_phone', label: 'SĐT bên A' },
+    { key: 'recv_address', label: 'Địa chỉ nhận hàng', wide: true, hint: 'Mặc định lấy địa chỉ khách hàng; in ở dòng "- Địa chỉ nhận hàng" của mục 1. Giao nhận hàng.' }, NOTE,
+    { key: 'cn_giao_nhan', label: '1. Giao nhận hàng (các dòng sau dòng Địa chỉ nhận hàng)', kind: 'area', wide: true, hint: 'Mỗi ý một dòng, bắt đầu bằng "- "; ý con bắt đầu bằng "+ ".' },
+    { key: 'cn_thanh_toan', label: '2. Thanh toán (dòng Số tài khoản tự thêm ở cuối)', kind: 'area', wide: true }];
   // Đơn đặt hàng theo mẫu Word của công ty: số đơn, thông tin bên A, thuế VAT, số tiền thanh toán trước và các điều khoản
   if (type === 'don_dat_hang') return [D, { key: 'ddh_so', label: 'Số đơn đặt hàng' }, { key: 'ddh_a_ten', label: 'Bên đặt hàng (bên A)', wide: true },
     { key: 'ddh_a_dai_dien', label: 'Đại diện bên A', hint: 'Ghi cả "Ông / Bà", ví dụ: Ông Đặng Trần Ngữ' }, { key: 'ddh_a_chuc_vu', label: 'Chức vụ bên A' },
@@ -551,6 +555,7 @@ export function defaults(type, data, ds) {
   const cert = type === 'cn_xuat_xuong' ? { cert_buyer: String(x.tax_name || o.customer_name || '').toUpperCase(), cert_address: x.tax_address || c.address || o.customer_address || '',
     cert_project: '', cert_site: data.orderInfo?.recv_address || o.customer_address || '', cert_result: 'Sản phẩm đủ tiêu chuẩn xuất xưởng.' } : {};
   return { ...vat, ...cert, ...(type === 'don_dat_hang' ? orderFormDefaults(data, prof, docDate, ds) : {}),
+    ...(type === 'don_dat_hang_cn' ? { cn_giao_nhan: DDH_CN_GIAO_NHAN, cn_thanh_toan: DDH_CN_THANH_TOAN } : {}),
     [`date_${type}`]: docDate, recv_phone: o.customer_phone || '', recv_address: o.customer_address || '', recv_name: o.customer_name || '', recv_party: o.customer_name || '',
     box_total: '', old_debt: String(Math.round(oldDebt)), note: o.note || '',
     place: type === 'phieu_xuat_kho' ? 'Kho hàng' : `kho hàng thuộc ${prof.legal_name || prof.name}`, handover_rep: prof.representative || '',
@@ -560,6 +565,9 @@ export function defaults(type, data, ds) {
   };
 }
 
+// Đơn đặt hàng cá nhân: điều khoản mặc định mục II
+export const DDH_CN_GIAO_NHAN = '- Bên B có trách nhiệm bốc hàng lên, bên A có trách nhiệm hạ hàng xuống.\n- Thời gian nhận hàng: 20 ngày kể từ ngày nhận đặt cọc.';
+export const DDH_CN_THANH_TOAN = '- Thanh toán ngay sau khi nhận đủ hàng tại địa điểm nhận hàng.\n- Hồ sơ thanh toán bao gồm:\n+ Đơn đặt hàng (có chữ ký 2 bên)\n+ Biên bản bàn giao hàng hóa (có chữ ký 2 bên)\n- Hình thức thanh toán: Chuyển khoản';
 // Đơn đặt hàng: điều khoản mặc định theo mẫu Word "Đơn đặt hàng" của công ty
 export const DDH_GIAO_NHAN = '- Hàng có sẵn tại kho và sẽ được giao ngay sau khi nhận đủ tiền đặt cọc.\n- Địa chỉ nhận hàng: Theo yêu cầu bên A\n- Bên B có trách nhiệm bốc hàng lên, bên A có trách nhiệm hạ hàng xuống.';
 export const DDH_THANH_TOAN = '- Số tiền còn lại thanh toán sau khi giao hàng (có thể chia làm nhiều đợt thanh toán).\n- Thanh toán: Chuyển khoản hoặc Tiền mặt.\n- Hồ sơ thanh toán bao gồm:\n+ Biên bản giao nhận hàng hóa có chữ ký của hai bên\n+ Giấy đề nghị thanh toán\n+ Hóa đơn giá trị gia tăng';

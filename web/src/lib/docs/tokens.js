@@ -4,7 +4,7 @@
 // { h, block: true } là khối lớn (bảng) — đặt riêng một dòng trong mẫu thì thay luôn cả dòng đó.
 import { addDays } from '../format.js';
 import { invoiceMoney } from '../pay-term.js';
-import { fmtNum, phoneFmt, dateLine, moneyWords, profileFor, goodsLines, packLabel, boxText, totalKg, fmtKg, weightPerUnit, DEFAULT_TEXTS, runsOf, PER_DELIVERY, RECONCILE, qtyFigures, invoiceReturned, invoiceVat, progressRound, orderAdvance } from './model.js';
+import { fmtNum, phoneFmt, dateLine, moneyWords, profileFor, goodsLines, packLabel, boxText, totalKg, fmtKg, weightPerUnit, DEFAULT_TEXTS, DDH_CN_GIAO_NHAN, DDH_CN_THANH_TOAN, runsOf, PER_DELIVERY, RECONCILE, qtyFigures, invoiceReturned, invoiceVat, progressRound, orderAdvance } from './model.js';
 import { quoteGrid } from './quote-table.js';
 
 const T = (k, label, desc) => ({ k, label, desc: desc || label });
@@ -317,6 +317,14 @@ export function tokenValues(type, data, ds, info, sep = ',') {
       Tong_Thanh_Toan_DDH: dep > 0 && total === goods ? '' : N(total), Dat_Coc_DDH: dep > 0 ? N(dep) : '', Con_Thanh_Toan_DDH: dep > 0 ? N(rest) : '',
       Bang_Chu_DDH: moneyWords(dep > 0 ? rest : total) });
   }
+  // Đơn đặt hàng cá nhân: vận chuyển / đặt cọc bằng 0 thì ẩn dòng; mục II: địa chỉ nhận hàng (mặc định địa chỉ khách), điều khoản sửa được, số tài khoản bên B
+  if (type === 'don_dat_hang_cn') {
+    const P10 = 'font-size:10pt; line-height:1.4'; const addr = String(info.recv_address || c.address || o.customer_address || '').trim();
+    const bank = String(prof.bank_line || '').trim();
+    Object.assign(v, { Phi_Van_Chuyen: ship > 0 ? N(ship) : '', Da_Thanh_Toan: paid > 0 ? N(paid) : '',
+      Dieu_Khoan_Giao_Nhan: ddhTerms([`- Địa chỉ nhận hàng: ${addr}`, ...String(info.cn_giao_nhan ?? DDH_CN_GIAO_NHAN).split('\n')], P10),
+      Dieu_Khoan_Thanh_Toan: ddhTerms([...String(info.cn_thanh_toan ?? DDH_CN_THANH_TOAN).split('\n'), bank ? `- Số tài khoản: ${bank}` : ''], P10) });
+  }
   return { v, items, pays, due };
 }
 
@@ -331,12 +339,12 @@ function repNames(raw) {
 }
 // Điều khoản nhiều dòng: "- " gạch đầu dòng, "+ " ý con thụt vào; **đậm**, *nghiêng*
 const DDH_P = 'font-size:13pt; line-height:1.5';
-function ddhTerms(lines) {
+function ddhTerms(lines, p = DDH_P) {
   const rich = (x) => esc(x).replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>').replace(/\*(.+?)\*/g, '<em>$1</em>');
   const html = lines.map((ln) => String(ln || '').trimEnd()).filter((ln) => ln.trim()).map((ln) => {
     const t = ln.trim();
-    if (t.startsWith('+ ')) return `<p style="${DDH_P}; margin-left:1.2em; text-align:justify">+ ${rich(t.slice(2))}</p>`;
-    return `<p style="${DDH_P}; text-align:justify">${rich(t)}</p>`;
+    if (t.startsWith('+ ')) return `<p style="${p}; margin-left:1.2em; text-align:justify">+ ${rich(t.slice(2))}</p>`;
+    return `<p style="${p}; text-align:justify">${rich(t)}</p>`;
   }).join('');
   return html ? { h: html, block: true } : '';
 }

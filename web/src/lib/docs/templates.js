@@ -164,7 +164,7 @@ const BUILDERS = {
     return letterhead({ size: 9, gap: 2 })
       + P(`<span style="font-size:18pt">${B('ĐƠN ĐẶT HÀNG')}</span>`, `${center}; margin-top:8pt; margin-bottom:2pt`)
       + P('{Ngay_Thang_Nam}', `${center}; font-size:9.5pt; margin-bottom:10pt`)
-      + P(B('Bên đặt hàng (Bên A): {Khach_Hang}'), s) + P('Địa chỉ: {Dia_Chi_Nhan_Hang}', s) + P('SĐT: {SDT_Nhan_Hang}', s)
+      + P(B('Bên đặt hàng (Bên A): {Khach_Hang}'), s) + P('Địa chỉ: {Dia_Chi_Khach_Hang}', s) + P('SĐT: {SDT_Nhan_Hang}', s)
       + P(B('Bên nhận đặt hàng (Bên B): {Ten_Phap_Ly}'), s) + P('Địa chỉ: {Dia_Chi_Don_Vi}', s) + P('Người đại diện: {Nguoi_Dai_Dien}', s) + P('SĐT: {Dien_Thoai_Don_Vi}', s)
       + P(B('I. TÊN HÀNG, SỐ LƯỢNG VÀ ĐƠN GIÁ'), `${s}; margin-top:6pt; margin-bottom:4pt`)
       + table([36, '*', 44, 44, 72, 82], [
@@ -175,7 +175,14 @@ const BUILDERS = {
         [{ h: B(I('Bằng chữ: {Con_Thanh_Toan_Bang_Chu}.')), span: 6 }],
         [{ h: B(I('Ghi chú: {Ghi_Chu}')), span: 6 }],
       ], { size: 9.5 })
-      + (ft ? P(B(I(esc(ft))), `${center}; font-size:9.5pt; margin-top:18pt`) : '');
+      + (ft ? P(B(I(esc(ft))), `${center}; font-size:9.5pt; margin-top:14pt`) : '')
+      + P(B('II. ĐIỀU KHOẢN ĐẶT HÀNG'), `${s}; margin-top:12pt`)
+      + P(B('1. Giao nhận hàng:'), s) + P('{Dieu_Khoan_Giao_Nhan}')
+      + P(B('2. Thanh toán:'), s) + P('{Dieu_Khoan_Thanh_Toan}')
+      + table(['*', '*'], [
+        ['', { h: P(B(I('Hà Nội, {Ngay_Thang_Nam_Thuong}')), `${center}; ${s}`) }],
+        [{ h: P(B('Đại diện bên A'), `${center}; ${s}`) + P('', s).repeat(5) }, { h: P(B('Đại diện bên B'), `${center}; ${s}`) + P('', s).repeat(5) }],
+      ], { border: false, mt: 12 });
   },
   // Đơn đặt hàng theo mẫu Word "Đơn đặt hàng" của công ty: logo + tên, địa chỉ, điện thoại, email; số đơn; thông tin bên A / bên B;
   // bảng hàng có Tổng tiền hàng → VAT → Tổng thanh toán → Đặt cọc → Còn thanh toán, dòng bằng chữ; ghi chú đơn giá; điều khoản giao nhận, thanh toán; ngày và chữ ký hai bên
