@@ -73,7 +73,7 @@ export const TOKEN_GROUPS = [
     T('Con_Thanh_Toan', 'Còn thanh toán'), T('Con_Thanh_Toan_Bang_Chu', 'Còn thanh toán bằng chữ'),
     T('Tong_Thanh_Toan_Bang_Chu', 'Tổng thanh toán bằng chữ'),
   ] },
-  { id: 'don_dat_hang', label: 'Đơn đặt hàng', icon: 'order', tokens: [
+  { id: 'don_dat_hang', label: 'Đơn đặt hàng công ty', icon: 'order', tokens: [
     T('So_Don_Dat_Hang', 'Số đơn đặt hàng', '"0912/2026/ĐĐHTH-TX"'), T('Ben_A_Ten', 'Tên bên A (bên đặt hàng)'),
     T('Ben_A_Dai_Dien', 'Đại diện bên A', '"Ông ĐẶNG TRẦN NGỮ"'), T('Ben_A_Ky_Ten', 'Tên ký bên A', '"Đặng Trần Ngữ"'), T('Ben_A_Chuc_Vu', 'Chức vụ bên A'),
     T('Ben_A_Dia_Chi', 'Địa chỉ bên A'), T('Ben_A_MST', 'Mã số thuế bên A'), T('Ben_A_Dien_Thoai', 'Điện thoại bên A'), T('Ben_A_Tai_Khoan', 'Tài khoản bên A'),
@@ -127,7 +127,7 @@ export const TOKEN_GROUPS = [
 // Nhóm biến dùng được cho từng loại chứng từ
 const GOODS = ['don_vi', 'chung_tu', 'khach_hang', 'giao_nhan', 'hang_hoa', 'tong'];
 export const GROUPS_FOR = {
-  hoa_don: [...GOODS, 'dot_tt'], don_dat_hang: [...GOODS, 'don_dat_hang'], bien_ban: GOODS, phieu_xuat_kho: GOODS, hd_van_chuyen: GOODS, phieu_dong_hang: GOODS,
+  hoa_don: [...GOODS, 'dot_tt'], don_dat_hang: [...GOODS, 'don_dat_hang'], don_dat_hang_cn: GOODS, bien_ban: GOODS, phieu_xuat_kho: GOODS, hd_van_chuyen: GOODS, phieu_dong_hang: GOODS,
   phieu_thu: ['don_vi', 'chung_tu', 'phieu'],
   de_nghi_tam_ung: ['don_vi', 'chung_tu', 'khach_hang', 'hop_dong'], de_nghi_tt: ['don_vi', 'chung_tu', 'khach_hang', 'hop_dong'],
   doi_chieu_sl: ['don_vi', 'chung_tu', 'khach_hang', 'hop_dong'], doi_chieu_tt: ['don_vi', 'chung_tu', 'khach_hang', 'hop_dong', 'tong'],

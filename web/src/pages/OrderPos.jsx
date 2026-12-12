@@ -7,7 +7,7 @@ import { useApp, useAction, useQ } from '../lib/store.jsx';
 import { money, qty as fq, todayVN, match, searchRank } from '../lib/format.js';
 import { useProducts, useCustomers, useFunds, productSub, priceOf, unitsOf, findUnit, usePriceBooks, booksFor, autoBookFor, groupNames, priceSourceOptions, parsePriceSource, priceSourceValue, levelTier, priceChoices } from '../lib/lookups.js';
 import { DealPriceButton } from '../components/DealPrice.jsx';
-import { packing, packSpec, weightOf, fmtKg, groupLabel } from '../lib/docs/model.js';
+import { packing, packSpec, weightOf, fmtKg, groupLabel, isCompany } from '../lib/docs/model.js';
 import { Btn, Icon, Input, Select, DateInput, NumInput, Loading, Picker, Modal } from '../components/ui.jsx';
 import { ChargesDialog } from './Charges.jsx';
 import { ChannelSelect } from '../components/ChannelSelect.jsx';
@@ -392,7 +392,7 @@ export function OrderPos({ id, copy_id, copy_delivery_id, kind: kind0, customer_
       if (r.checks?.length) toast(`Giấy tờ liên quan cần kiểm tra (đã ghi vào lịch sử đơn ${r.code}): ${r.checks.join('; ')}`, 'err');
       if (r.warnings?.length) toast('Lưu ý tồn kho: ' + r.warnings.join('; '), 'err');
       if (then_contract) open('contract-form', { order_id: r.id });
-      else if (print) open('doc', { kind: 'order', id: r.id, type: isDat ? 'don_dat_hang' : 'hoa_don' });
+      else if (print) open('doc', { kind: 'order', id: r.id, type: isDat ? (isCompany(cust, settings) ? 'don_dat_hang' : 'don_dat_hang_cn') : 'hoa_don' });
       else if (!editing) open('order', { id: r.id });
     }
   };

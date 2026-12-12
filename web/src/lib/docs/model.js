@@ -8,7 +8,9 @@ import { specText, qty as fq } from '../format.js';
 
 export const DOC_TYPES = {
   hoa_don: { label: 'Hóa đơn bán hàng', from: ['order'], font: 'Arimo', sep: ',' },
-  don_dat_hang: { label: 'Đơn đặt hàng', from: ['order'], font: 'Tinos', sep: '.' },
+  // Đơn đặt hàng công ty: theo mẫu Word của công ty (bên A / bên B, điều khoản). Đơn đặt hàng cá nhân: mẫu gọn như trước
+  don_dat_hang: { label: 'Đơn đặt hàng công ty', from: ['order'], font: 'Tinos', sep: '.' },
+  don_dat_hang_cn: { label: 'Đơn đặt hàng cá nhân', from: ['order'], font: 'Arimo', sep: ',' },
   bien_ban: { label: 'Biên bản bàn giao', from: ['order', 'delivery'], font: 'Tinos', sep: '.' },
   phieu_xuat_kho: { label: 'Phiếu xuất kho', from: ['order', 'delivery'], font: 'Tinos', sep: '.' },
   phieu_thu: { label: 'Phiếu thu / chi', from: ['payment'], font: 'Tinos', sep: '.' },
@@ -49,6 +51,7 @@ export const DEFAULT_TEXTS = {
     'Cửa hàng luôn nỗ lực mang đến dịch vụ tối ưu, mong Quý khách hàng thông cảm và hợp tác để đảm bảo quyền lợi chung!',
   ].join('\n'),
   order_footer: 'Đơn giá trên đã bao gồm thuế GTGT và phí vận chuyển.',
+  order_footer_cn: 'Đơn giá trên chưa bao gồm thuế GTGT và chưa bao gồm vận chuyển.',
   handover_closing: 'Bên giao đã bàn giao cho bên nhận đầy đủ số lượng hàng chi tiết như trên, bên nhận đã nhận và đồng ý ký vào biên bản bàn giao này.\nBiên bản được lập thành 02 bản, mỗi bên giữ 01 bản và có giá trị pháp lý như nhau.',
   goods_condition: 'Hàng nguyên kiện, không sứt vỡ',
   form_thu: 'Mẫu số 01 - TT\n(Ban hành kèm theo Thông tư số 88/2021/TT-BTC\nngày 11 tháng 10 năm 2021 của Bộ trưởng Bộ Tài chính)',
@@ -429,12 +432,18 @@ export function progressRound(data, info = {}) {
   return { st, ratio, cutoff, cur, prev: st.offset - cur, left: st.deposit - st.offset };
 }
 // Ô sửa quy cách đóng gói từng dòng hàng (in dưới tên hàng / ở cột quy cách); trống = tự tính theo quy cách sản phẩm
-const PACK_DOCS = ['hoa_don', 'don_dat_hang', 'bien_ban', 'phieu_xuat_kho', 'phieu_dong_hang', 'hd_van_chuyen'];
-function packFields(type, data) {
+const PACK_DOCS = ['hoa_don', 'don_dat_hang', 'don_dat_hang_cn', 'bien_ban', 'phieu_xuat_kho', 'phieu_dong_hang', 'hd_van_chuyen'];
+// Chọn hiện hay không hiện quy cách dưới tên hàng (phiếu đóng hàng luôn có cột quy cách); không hiện thì ẩn luôn các ô sửa quy cách từng dòng
+export const PACK_SHOW_KEY = 'pack_show';
+const packHidden = (type, info) => type !== 'phieu_dong_hang' && info?.[PACK_SHOW_KEY] === 'an';
+function packFields(type, data, info) {
   if (!PACK_DOCS.includes(type) || !data.o) return [];
-  return goodsLines(type, data).map((l) => ({ key: l.key, label: `Quy cách: ${l.name}`, wide: true, placeholder: l.autoPack || 'Trống = không ghi quy cách' }));
+  const pick = type === 'phieu_dong_hang' ? [] : [{ key: PACK_SHOW_KEY, label: 'Quy cách dưới tên hàng', kind: 'select', wide: true,
+    options: [{ value: '', label: 'Hiện quy cách' }, { value: 'an', label: 'Không hiện quy cách' }] }];
+  if (packHidden(type, info)) return pick;
+  return [...pick, ...goodsLines(type, data).map((l) => ({ key: l.key, label: `Quy cách: ${l.name}`, wide: true, placeholder: l.autoPack || 'Trống = không ghi quy cách' }))];
 }
-export function editableFields(type, data, info) { return [...baseFields(type, data, info), ...packFields(type, data)]; }
+export function editableFields(type, data, info) { return [...baseFields(type, data, info), ...packFields(type, data, info)]; }
 function quoteFields(data) {
   const cur = prodTime(data.q?.body?.terms);
   return cur === null ? [] : [{ key: 'prod_time', label: 'Thời gian sản xuất', placeholder: cur || 'VD: 20 ngày', hint: 'Điền vào dòng "Thời gian sản xuất" ở phần Lưu ý; để trống thì giữ như báo giá.' }];
@@ -470,6 +479,7 @@ function baseFields(type, data, info) {
   // Đề nghị thanh toán lập từ bảng đối chiếu công nợ: chọn ngày chốt của bảng đối chiếu (số tiền đề nghị theo đúng bảng đó)
   if (type === 'de_nghi_tt') return [D, { key: 'date_doi_chieu_tt', label: 'Theo bảng đối chiếu công nợ chốt ngày', kind: 'date', hint: 'Số tiền đề nghị lấy đúng số "còn thanh toán" của bảng đối chiếu công nợ chốt đến hết ngày này.' }];
   if (data.kind === 'contract' || type === 'bao_gia' || RECONCILE.includes(type)) return type === 'bao_gia' ? quoteFields(data) : data.o ? [D, NOTE] : [D];
+  if (type === 'don_dat_hang_cn') return [D, { key: 'recv_phone', label: 'SĐT nhận hàng' }, { key: 'recv_address', label: 'Địa chỉ nhận hàng', wide: true }, NOTE];
   // Đơn đặt hàng theo mẫu Word của công ty: số đơn, thông tin bên A, thuế VAT, số tiền thanh toán trước và các điều khoản
   if (type === 'don_dat_hang') return [D, { key: 'ddh_so', label: 'Số đơn đặt hàng' }, { key: 'ddh_a_ten', label: 'Bên đặt hàng (bên A)', wide: true },
     { key: 'ddh_a_dai_dien', label: 'Đại diện bên A', hint: 'Ghi cả "Ông / Bà", ví dụ: Ông Đặng Trần Ngữ' }, { key: 'ddh_a_chuc_vu', label: 'Chức vụ bên A' },
@@ -531,7 +541,7 @@ export function defaults(type, data, ds) {
   const oldDebt = c.balance !== undefined && c.balance !== null ? Number(c.balance) - own : 0;
   // Phiếu đóng hàng của cả đơn: đóng hàng hôm nay (trước khi giao); theo đợt giao thì là ngày giao
   const today = new Date(Date.now() + 7 * 3600e3).toISOString().slice(0, 10);
-  const docDate = type === 'don_dat_hang' ? o.order_date : useDel ? data.d.delivery_date : type === 'phieu_dong_hang' ? today : (o.last_delivery_date || o.order_date);
+  const docDate = type === 'don_dat_hang' || type === 'don_dat_hang_cn' ? o.order_date : useDel ? data.d.delivery_date : type === 'phieu_dong_hang' ? today : (o.last_delivery_date || o.order_date);
   const x = custExtra(c);
   // Phiếu yêu cầu xuất hóa đơn: lấy thông tin xuất hóa đơn của khách; thuế suất theo đơn, đơn chưa khai VAT thì mặc định 8%
   const vat = type === 'yeu_cau_vat' ? { vat_unit: x.tax_name || o.customer_name || '', vat_tax_code: x.tax_code || '', vat_buyer: x.tax_buyer || '',
@@ -615,7 +625,7 @@ export function goodsLines(type, data, info) {
     const auto = conv === 1 ? packing(bq, ps.per, ps.unit, l.unit) : { text: `= ${bq.toLocaleString('vi-VN')} ${String(l.unit || '').toLowerCase()}`, boxes: bq / conv };
     // Thứ tự: sửa trên hộp in → quy cách sửa tay khi lập đơn → tự tính
     const own = String(info?.[packKey(ol, i)] ?? '').trim() || String(ol?.pack_note ?? '').trim();
-    const pk = own ? { ...auto, text: own } : auto;
+    const pk = packHidden(type, info) ? { ...auto, text: '' } : own ? { ...auto, text: own } : auto;
     // Hóa đơn / chứng từ giao hàng: không in ghi chú dòng của đơn đặt (ghi chú tính khối lượng…), chỉ in chia thùng
     const note = useDel ? '' : ol?.note || '';
     return { ...l, key: packKey(ol, i), autoPack: String(ol?.pack_note ?? '').trim() || auto.text, unit: conv === 1 ? l.unit : ol.unit_name, qty: bq / conv, price: bprice * conv, note, pack: pk.text, boxes: pk.boxes,
@@ -658,7 +668,7 @@ export function buildDoc(type, data, ds, info) {
   const text = (k) => (cfg.text && cfg.text[k] !== undefined && cfg.text[k] !== null ? cfg.text[k] : DEFAULT_TEXTS[k]);
   const blocks = [];
 
-  if (type === 'hoa_don' || type === 'don_dat_hang') {
+  if (type === 'hoa_don' || type === 'don_dat_hang' || type === 'don_dat_hang_cn') {
     const o = data.o; const isInv = type === 'hoa_don';
     const g = goodsLines(type, data, info);
     blocks.push({ t: 'letterhead', logo: prof.logo, lines: headerLines(prof, { nameSize: 12 }), size: isInv ? 10.5 : 9, gap: isInv ? 2.5 : 2 });
@@ -736,7 +746,7 @@ export function buildDoc(type, data, ds, info) {
       }
       blocks.push({ t: 'sign', cols: [{ title: 'Người mua hàng' }, { title: 'Người bán hàng' }], mt: 10, size: 9.5, space: 30 });
     } else {
-      const ft = text('order_footer');
+      const ft = type === 'don_dat_hang_cn' ? (cfg.text?.order_footer ?? DEFAULT_TEXTS.order_footer_cn) : text('order_footer');
       if (ft) blocks.push(P([{ text: ft, b: true, i: true }], { align: 'center', size: 9.5, mt: 18 }));
     }
     return { font, blocks, filename: `${isInv ? 'hoa-don' : 'don-dat-hang'}_${perDel ? data.d.code : o.code}.pdf`, title: isInv ? 'Hóa đơn bán hàng' : 'Đơn đặt hàng', code: perDel ? data.d.code : o.code, due };

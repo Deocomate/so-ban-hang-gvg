@@ -155,6 +155,28 @@ const BUILDERS = {
       ], { size: 9.5 })
       + noteHtml + sign([{ title: 'Người mua hàng' }, { title: 'Người bán hàng' }], { size: 9.5, space: 2, mt: 10 });
   },
+  // Đơn đặt hàng cá nhân: mẫu gọn (bên A tên, địa chỉ, SĐT; bên B; bảng hàng đến Đặt cọc / Còn thanh toán; ghi chú đơn giá cuối trang)
+  don_dat_hang_cn(ds) {
+    const s = 'font-size:10pt';
+    const sumRow = (label, tok) => ['', { h: B(label), span: 4, pst: right }, { h: B(tok), pst: right }];
+    const t = ds?.types?.don_dat_hang_cn?.text?.order_footer;
+    const ft = t !== undefined && t !== null ? t : DEFAULT_TEXTS.order_footer_cn;
+    return letterhead({ size: 9, gap: 2 })
+      + P(`<span style="font-size:18pt">${B('ĐƠN ĐẶT HÀNG')}</span>`, `${center}; margin-top:8pt; margin-bottom:2pt`)
+      + P('{Ngay_Thang_Nam}', `${center}; font-size:9.5pt; margin-bottom:10pt`)
+      + P(B('Bên đặt hàng (Bên A): {Khach_Hang}'), s) + P('Địa chỉ: {Dia_Chi_Nhan_Hang}', s) + P('SĐT: {SDT_Nhan_Hang}', s)
+      + P(B('Bên nhận đặt hàng (Bên B): {Ten_Phap_Ly}'), s) + P('Địa chỉ: {Dia_Chi_Don_Vi}', s) + P('Người đại diện: {Nguoi_Dai_Dien}', s) + P('SĐT: {Dien_Thoai_Don_Vi}', s)
+      + P(B('I. TÊN HÀNG, SỐ LƯỢNG VÀ ĐƠN GIÁ'), `${s}; margin-top:6pt; margin-bottom:4pt`)
+      + table([36, '*', 44, 44, 72, 82], [
+        head(['STT', 'Tên hàng', 'ĐVT', 'Số lượng', 'Đơn giá', 'Thành tiền']),
+        [C('{STT}'), L(`{Ten_Hang}<br>${I('{Quy_Cach_Ghi_Chu}')}`), C('{Don_Vi_Tinh}'), C('{So_Luong}'), R('{Don_Gia}'), R('{Thanh_Tien}')],
+        sumRow('Tổng tiền hàng:', '{Tong_Tien_Hang}'), sumRow('Chiết khấu:', '{Chiet_Khau}'), sumRow('{Ten_VAT}', '{Tien_VAT}'), sumRow('Tiền vận chuyển:', '{Phi_Van_Chuyen}'),
+        sumRow('Hàng trả lại:', '{Hang_Tra_Lai}'), sumRow('Đặt cọc:', '{Da_Thanh_Toan}'), sumRow('Còn thanh toán:', '{Con_Thanh_Toan}'),
+        [{ h: B(I('Bằng chữ: {Con_Thanh_Toan_Bang_Chu}.')), span: 6 }],
+        [{ h: B(I('Ghi chú: {Ghi_Chu}')), span: 6 }],
+      ], { size: 9.5 })
+      + (ft ? P(B(I(esc(ft))), `${center}; font-size:9.5pt; margin-top:18pt`) : '');
+  },
   // Đơn đặt hàng theo mẫu Word "Đơn đặt hàng" của công ty: logo + tên, địa chỉ, điện thoại, email; số đơn; thông tin bên A / bên B;
   // bảng hàng có Tổng tiền hàng → VAT → Tổng thanh toán → Đặt cọc → Còn thanh toán, dòng bằng chữ; ghi chú đơn giá; điều khoản giao nhận, thanh toán; ngày và chữ ký hai bên
   don_dat_hang() {
@@ -564,7 +586,7 @@ export function unknownTokens(html) {
 }
 
 // ---------- Chứng từ in hoàn chỉnh ----------
-const FILE_PREFIX = { hoa_don: 'hoa-don', don_dat_hang: 'don-dat-hang', bien_ban: 'bien-ban-ban-giao', phieu_xuat_kho: 'phieu-xuat-kho', hd_van_chuyen: 'hop-dong-van-chuyen',
+const FILE_PREFIX = { hoa_don: 'hoa-don', don_dat_hang: 'don-dat-hang', don_dat_hang_cn: 'don-dat-hang', bien_ban: 'bien-ban-ban-giao', phieu_xuat_kho: 'phieu-xuat-kho', hd_van_chuyen: 'hop-dong-van-chuyen',
   de_nghi_tam_ung: 'de-nghi-tam-ung', de_nghi_tt: 'de-nghi-thanh-toan', doi_chieu_sl: 'doi-chieu-so-luong', doi_chieu_tt: 'doi-chieu-cong-no', bao_gia: 'bao-gia',
   yeu_cau_vat: 'yeu-cau-xuat-hoa-don', cn_xuat_xuong: 'chung-nhan-xuat-xuong', phieu_dong_hang: 'phieu-dong-hang' };
 // Dựng chứng từ theo mẫu: { html, font, paper, orient, margin, filename, title, code, tplId }

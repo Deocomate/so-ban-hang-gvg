@@ -18,11 +18,11 @@ import { SignatureLibrary, SignLayers, SIGN_DRAG } from '../components/Signature
 
 // Thẻ xếp theo trình tự công việc: bán hàng → đóng & giao hàng → đối chiếu sau giao
 const TYPES_FOR = { quote: ['bao_gia'], contract: ['de_nghi_tam_ung', 'doi_chieu_sl', 'doi_chieu_tt', 'de_nghi_tt'],
-  order: ['hoa_don', 'don_dat_hang', 'yeu_cau_vat', 'de_nghi_tam_ung', 'phieu_dong_hang', 'bien_ban', 'phieu_xuat_kho', 'hd_van_chuyen', 'cn_xuat_xuong', 'doi_chieu_tt', 'doi_chieu_sl', 'de_nghi_tt'],
+  order: ['hoa_don', 'don_dat_hang', 'don_dat_hang_cn', 'yeu_cau_vat', 'de_nghi_tam_ung', 'phieu_dong_hang', 'bien_ban', 'phieu_xuat_kho', 'hd_van_chuyen', 'cn_xuat_xuong', 'doi_chieu_tt', 'doi_chieu_sl', 'de_nghi_tt'],
   delivery: ['hoa_don', 'yeu_cau_vat', 'phieu_dong_hang', 'bien_ban', 'phieu_xuat_kho', 'hd_van_chuyen', 'cn_xuat_xuong'], payment: ['phieu_thu'],
   invoices: ['doi_chieu_tt', 'doi_chieu_sl', 'de_nghi_tt'] };
 // Giai đoạn của từng loại chứng từ: thẻ khác giai đoạn được tách bằng một vạch ngăn
-const TAB_STAGE = { hoa_don: 'ban', don_dat_hang: 'ban', yeu_cau_vat: 'ban', bao_gia: 'ban', phieu_thu: 'thu', phieu_dong_hang: 'giao', bien_ban: 'giao', phieu_xuat_kho: 'giao', hd_van_chuyen: 'giao',
+const TAB_STAGE = { hoa_don: 'ban', don_dat_hang: 'ban', don_dat_hang_cn: 'ban', yeu_cau_vat: 'ban', bao_gia: 'ban', phieu_thu: 'thu', phieu_dong_hang: 'giao', bien_ban: 'giao', phieu_xuat_kho: 'giao', hd_van_chuyen: 'giao',
   cn_xuat_xuong: 'giao', doi_chieu_tt: 'doi_chieu', doi_chieu_sl: 'doi_chieu', de_nghi_tam_ung: 'ban', de_nghi_tt: 'doi_chieu' };
 const STAGE_LABEL = { ban: 'Bán hàng', thu: 'Sổ quỹ', giao: 'Đóng & giao hàng', doi_chieu: 'Đối chiếu sau giao hàng', hop_dong: 'Hợp đồng' };
 // Chứng từ không lập theo một đơn / phiếu giao (không đổi được "Lập theo")
@@ -761,7 +761,7 @@ const PROFILE_FIELDS = [
 ];
 // Nhóm loại chứng từ ở cột trái (giống "Quản lý mẫu in" của KiotViet)
 const TYPE_GROUPS = [
-  ['Bán hàng', ['hoa_don', 'don_dat_hang', 'bao_gia', 'yeu_cau_vat']],
+  ['Bán hàng', ['hoa_don', 'don_dat_hang', 'don_dat_hang_cn', 'bao_gia', 'yeu_cau_vat']],
   ['Giao hàng', ['phieu_dong_hang', 'bien_ban', 'phieu_xuat_kho', 'hd_van_chuyen', 'cn_xuat_xuong']],
   ['Đối chiếu sau giao hàng', ['doi_chieu_tt', 'doi_chieu_sl', 'de_nghi_tt']],
   ['Tạm ứng (hợp đồng / đơn đặt hàng)', ['de_nghi_tam_ung']],
